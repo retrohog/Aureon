@@ -4,9 +4,9 @@
 
 <br/><br/>
 
-[![Download for Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-Download-f0b45f?style=for-the-badge&logo=apple&logoColor=111111)](https://github.com/retrohog/Aureon/releases/download/v0.6.0/Aureon-0.6.0.dmg)
-[![Download for Intel](https://img.shields.io/badge/Intel%20Mac-Download-1c2747?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/retrohog/Aureon/releases/download/v0.6.0/Aureon-0.6.0-universal.dmg)
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-f0b45f?style=for-the-badge&logo=buymeacoffee&logoColor=111111)](https://buymeacoffee.com/retrohog0327)
+<a href="https://github.com/retrohog/Aureon/releases/download/v0.6.0/Aureon-0.6.0.dmg"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.6.0/assets/readme/btn-apple-silicon.svg" alt="Download for Apple Silicon Macs" height="48" /></a>&nbsp;
+<a href="https://github.com/retrohog/Aureon/releases/download/v0.6.0/Aureon-0.6.0-universal.dmg"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.6.0/assets/readme/btn-intel.svg" alt="Download for Intel Macs" height="48" /></a>&nbsp;
+<a href="https://buymeacoffee.com/retrohog0327"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.6.0/assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
 
 </div>
 
