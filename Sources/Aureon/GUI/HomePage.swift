@@ -395,7 +395,7 @@ struct SettingsPage: View {
         } else {
             PageScaffold(title: m.settingsSection.rawValue, subtitle: nil, trailing: { if m.settingsSection == .appearance, m.look != LookSettings.defaults { resetLook } }) {
                 switch m.settingsSection {
-                case .general: VStack(spacing: 16) { GeneralSettings(); SoulseekSettingsCard() }
+                case .general: VStack(spacing: 16) { GeneralSettings(); SystemSettingsCards(); SoulseekSettingsCard() }
                 case .appearance: AppearanceSettings()
                 case .nowPlaying: NowPlayingSettings()
                 case .miniPlayer: MiniPlayerSettings()

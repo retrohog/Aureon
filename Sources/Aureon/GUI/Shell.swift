@@ -81,6 +81,7 @@ struct ContentView: View {
         }
         .onChangeCompat(of: m.djMode) { _, dj in if dj, stage.immersive { stage.immersive = false } }
         .animation(.smooth(duration: 0.22), value: dropping.v)
+        .overlay { SleepDimOverlay() }
         // popovers are drawn in a layer over the window so they can never hang outside it (the objects they need are added by the modifiers that follow)
         .overlay { WindowPopoverLayer(center: m.popovers) }
         .coordinateSpace(name: WindowPopovers.space)

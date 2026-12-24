@@ -476,7 +476,7 @@ struct NPTransport: View {
     }
 }
 
-/// The output chip, the queue, the mini player and the volume. When there is not room for all of it the chip goes first, then the volume slider shrinks and
+/// The output chip, the queue, the mini player, the sleep timer and the volume. When there is not room for all of it the chip goes first, then the volume slider shrinks and
 /// then goes; the buttons stay.
 struct NPCluster: View {
     @EnvironmentObject var m: PlayerModel
@@ -491,6 +491,7 @@ struct NPCluster: View {
                 .buttonStyle(RoundIconStyle(on: stage.panel == .queue)).help("Queue").accessibilityLabel("Queue")
             Button { m.mini.toggle() } label: { Image(systemName: "pip") }
                 .buttonStyle(RoundIconStyle(on: m.mini.isFloatingOpen)).help("Mini player").accessibilityLabel("Mini player").layoutProbe("cluster.mini")
+            SleepTimerButton()
             if let volume { Color.clear.frame(width: 4); VolumeControl(width: volume, readout: false) }
         }
         .fixedSize()

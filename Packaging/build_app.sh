@@ -85,6 +85,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSRemovableVolumesUsageDescription</key><string>Aureon plays music from your external drives and USB DACs.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>Aureon plays music from your network shares and NAS.</string>
   <key>NSBonjourServices</key><array><string>_aureon._tcp</string><string>_googlecast._tcp</string><string>_aureonsync._tcp</string><string>_aureonpair._tcp</string></array>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>org.aureon.player.link</string>
+    <key>CFBundleURLSchemes</key><array><string>aureon</string></array>
+  </dict></array>
   <key>CFBundleDocumentTypes</key><array><dict>
     <key>CFBundleTypeName</key><string>Audio</string>
     <key>CFBundleTypeRole</key><string>Viewer</string>

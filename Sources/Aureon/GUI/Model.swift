@@ -931,6 +931,7 @@ final class PlayerModel: ObservableObject {
         if started && s.trackID != lastDeepDiveID && tab == .deepDive { loadDeepDiveForCurrent() }
         let playing = started && s.state == .playing
         social.update(started ? nowPlayingInfo() : nil, position: s.position, playing: playing)
+        SystemFeatures.tick(self)
     }
 
     // MARK: queue sync, now playing

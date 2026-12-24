@@ -10,8 +10,8 @@ struct AureonApp: App {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: model.djMode ? model.djMinimum.width : 860, minHeight: model.djMode ? model.djMinimum.height : 540)     // the two decks and the mixer need the extra width; the window grows to it when DJ mode starts
-                .onOpenURL { model.add(urls: [$0], play: true) }
-                .onAppear { AppDelegate.model = model; model.mini.start(); model.restoreSession(); MiniCycleCheck.runIfAsked(model); SoulseekModel.shared.attach(player: model) }
+                .onOpenURL { url in if url.isFileURL { model.add(urls: [url], play: true) } else { PlayerLink(url)?.run(model) } }
+                .onAppear { AppDelegate.model = model; SystemFeatures.start(model); model.mini.start(); model.restoreSession(); MiniCycleCheck.runIfAsked(model); SoulseekModel.shared.attach(player: model) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 700)
@@ -84,7 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { AppDelegate.model?.saveSession(); WindowMemoryController.shared.saveNow() }
+        MainActor.assumeIsolated {
+            if let m = AppDelegate.model { SystemFeatures.willQuit(m); m.saveSession() }
+            WindowMemoryController.shared.saveNow()
+        }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)

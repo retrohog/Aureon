@@ -26,6 +26,7 @@ func extraTests() -> [(String, TestFn)] {
     t += creditGraphTests()
     t += performanceTests()
     t += midiTests()
+    t += systemFeatureTests()
     let d = DSDTests()
     t += [("dsd.dsfDoPExact", d.dsfParsesAndDoPPacksExactly), ("dsd.dffEqualsDsf", d.dffAndDsfGiveIdenticalBits),
           ("dsd.dopMarkerContinuity", d.dopMarkerContinuesAcrossTracks), ("dsd.toPcmSignal", d.dsdToPcmRecoversTheSignal),
