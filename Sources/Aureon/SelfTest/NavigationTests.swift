@@ -13,7 +13,7 @@ struct NavigationTests {
             for t in d.tabs { expect(seen[t] == nil, "\(t) belongs to two destinations"); seen[t] = d }
         }
         for t in Tab.allCases { expect(seen[t] != nil && RailDestination.of(t) == seen[t], "\(t) has no destination") }
-        expect(RailDestination.rail.map(\.rawValue) == ["Library", "Playlists", "Radio", "Podcasts", "Rooms", "Sound"], "the rail's six destinations, in plain words")
+        expect(RailDestination.rail.map(\.rawValue) == ["Library", "Playlists", "Radio", "Podcasts", "Rooms", "Sound", "Soulseek"], "the rail's seven destinations, in plain words")
         expect(!RailDestination.rail.contains(.home) && !RailDestination.rail.contains(.listen) && !RailDestination.rail.contains(.settings), "Home, Now Playing and Settings are not on the rail")
         // …and can be reached from it: every page is the destination's home or an item of its one-line sub-header (nothing hides behind a menu)
         for d in RailDestination.allCases {

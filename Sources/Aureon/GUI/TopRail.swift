@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The top bar and the rail of the Pulse shell. The top bar holds the window buttons, the mark, Back and Forward, Home, the always-visible search,
-// the output chip and Settings; the rail down the left holds Library, Playlists, Radio, Rooms and Sound. On Now Playing the bar rests: it fades after
+// the output chip and Settings; the rail down the left holds Library, Playlists, Radio, Podcasts, Rooms, Sound and Soulseek. On Now Playing the bar rests: it fades after
 // a few seconds without the pointer, and returns with any movement or key.
 
 /// Whether the interface is awake. Pointer movement and keys wake it; a few seconds of nothing lets the Gallery's controls and the rail fall away.
@@ -120,7 +120,7 @@ struct PulseTopBar: View {
     var body: some View {
         ZStack {
             HStack(spacing: 0) {
-                Color.clear.frame(width: 84, height: 1)          // the window buttons are placed over the left of this row by `WindowChrome`
+                Color.clear.frame(width: 92, height: 1)          // room for the window buttons (placed by `WindowChrome`, ending at 78) and clear space after them
                 PlanetMark(size: 28).help("Aureon")
                 NavButtons().padding(.leading, 12)
                 Spacer(minLength: 0)
@@ -327,14 +327,12 @@ struct OutputChip: View {
     }
 }
 
-/// The rail down the left: five destinations, each a symbol over a small label. The one you are in sits on a raised plate.
+/// The rail down the left: seven destinations, each a symbol over a small label. The one you are in sits on a raised plate.
 struct PulseRail: View {
     @EnvironmentObject var m: PlayerModel
-    @ObservedObject private var slsk = SoulseekModel.shared
-
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(RailDestination.rail(soulseek: slsk.enabled)) { RailItem(destination: $0).layoutPriority(1) }
+            ForEach(RailDestination.rail) { RailItem(destination: $0).layoutPriority(1) }
             Spacer(minLength: 0)
         }
         .padding(.top, 8).frame(width: Metrics.railWidth)

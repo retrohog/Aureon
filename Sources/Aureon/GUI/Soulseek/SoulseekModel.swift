@@ -6,7 +6,7 @@ import SlskCore
 // The Soulseek user-interface layer. The client (SlskCore) lives on its own queues and publishes a snapshot four times a second; this model turns that
 // into what the pages draw, off the main thread where it is more than a copy. The player never calls into any of it.
 
-/// One line of the results: the files one user offers from one folder.
+/// One line of the folder view: the files one user offers from one folder.
 struct SlskRow: Identifiable, Equatable {
     var id: String { user + "|" + folder }
     var user: String
@@ -19,11 +19,71 @@ struct SlskRow: Identifiable, Equatable {
     /// "FLAC 24-bit 96 kHz" for the most common format in the folder.
     var format: String {
         guard let f = files.first(where: { $0.isLossless }) ?? files.first else { return "" }
-        var parts = [f.ext.uppercased()]
-        if let b = f.bitDepth { parts.append("\(b)-bit") }
-        if let r = f.sampleRate { parts.append(String(format: r % 1000 == 0 ? "%.0f kHz" : "%.1f kHz", Double(r) / 1000)) }
-        if f.bitDepth == nil, let br = f.bitrate { parts.append("\(br) kbps") }
-        return parts.joined(separator: " ")
+        return SlskAudio.format(f)
+    }
+    /// The heading: the song when there is only one, else "Artist · Album".
+    var title: String {
+        if files.count == 1, let f = files.first { return SlskAudio.displayName(f) }
+        let place = SlskAudio.place(folder)
+        return place.isEmpty ? files.first?.name ?? "" : place
+    }
+}
+
+/// One line of the song view: one file from one user.
+struct SlskSong: Identifiable, Equatable {
+    let id: String
+    var user: String
+    var file: SlskFileResult
+    var name: String
+    var place: String
+    var freeSlot: Bool
+    var queueLength: Int
+    var speed: Int
+}
+
+enum SlskView: String, CaseIterable, Identifiable {
+    case songs = "Songs", folders = "Folders"
+    var id: String { rawValue }
+}
+
+enum SlskSort: String, CaseIterable, Identifiable {
+    case best = "Best match", name = "Song name", size = "Size", quality = "Quality", length = "Length", speed = "Speed", queue = "Shortest queue"
+    var id: String { rawValue }
+    /// Whether the usual order of this choice counts upwards.
+    var ascending: Bool { self == .name || self == .queue }
+}
+
+enum SlskFormatFilter: String, CaseIterable, Identifiable {
+    case all = "Any", flac = "FLAC", pcm = "ALAC/WAV/AIFF", dsd = "DSD", mp3 = "MP3", other = "Other"
+    var id: String { rawValue }
+    func matches(_ f: SlskFileResult) -> Bool {
+        if self == .all { return true }
+        return SlskAudio.isAudio(f) && SlskFormatFilter.kind(f) == self
+    }
+    private static func kind(_ f: SlskFileResult) -> SlskFormatFilter {
+        switch f.ext.lowercased() {
+        case "flac": return .flac
+        case "alac", "wav", "aiff", "aif": return .pcm
+        case "m4a": return f.bitDepth == nil ? .other : .pcm     // a bit depth means Apple Lossless
+        case "dsf", "dff": return .dsd
+        case "mp3": return .mp3
+        default: return .other
+        }
+    }
+}
+
+enum SlskSizeFilter: String, CaseIterable, Identifiable {
+    case all = "Any", small = "Under 10 MB", medium = "10–50 MB", large = "50–200 MB", huge = "Over 200 MB"
+    var id: String { rawValue }
+    func matches(_ size: UInt64) -> Bool {
+        let mb: UInt64 = 1_048_576
+        switch self {
+        case .all: return true
+        case .small: return size < 10 * mb
+        case .medium: return size >= 10 * mb && size < 50 * mb
+        case .large: return size >= 50 * mb && size <= 200 * mb
+        case .huge: return size > 200 * mb
+        }
     }
 }
 
@@ -32,46 +92,187 @@ struct SlskFilters: Equatable {
     var minBitrate = 0
     var freeSlotsOnly = false
     var minBitDepth = 0
+    var format = SlskFormatFilter.all
+    var size = SlskSizeFilter.all
+
+    func allows(_ f: SlskFileResult) -> Bool {
+        if losslessOnly && !f.isLossless { return false }
+        if minBitrate > 0, !f.isLossless, (f.bitrate ?? 0) < minBitrate { return false }
+        if minBitDepth > 0, (f.bitDepth ?? 0) < minBitDepth { return false }
+        return format.matches(f) && size.matches(f.size)
+    }
+}
+
+/// What a file name and its figures say about a song.
+enum SlskAudio {
+    /// Lossy formats; the lossless ones are those of `SlskFileResult.isLossless`.
+    static let lossy: Set<String> = ["mp3", "m4a", "aac", "ogg", "opus", "wma"]
+    static func isAudio(_ f: SlskFileResult) -> Bool { f.isLossless || lossy.contains(f.ext.lowercased()) }
+
+    static func fileName(_ path: String) -> String {
+        guard let i = path.lastIndex(where: { $0 == "\\" || $0 == "/" }) else { return path }
+        return String(path[path.index(after: i)...])
+    }
+
+    /// Some users send no extension field: take it from the name.
+    static func filled(_ f: SlskFileResult) -> SlskFileResult {
+        guard f.ext.isEmpty, let dot = f.path.lastIndex(of: ".") else { return f }
+        var g = f; g.ext = String(f.path[f.path.index(after: dot)...]).lowercased()
+        return g
+    }
+
+    // "1-03 ", "01 ", "01. ", "01 - ", "7. ", "7 - "; never "99 Problems", "24K Magic" or "1979"
+    private static let trackNumber = try? NSRegularExpression(pattern: #"^(?:\d{1,2}-\d{2}(?!\d)|0\d{0,2}(?!\d)|\d{1,3}(?=\.|\s+-\s))(?:\s*[-_]\s*|\s*\.(?!\d)\s*|\s+)"#)
+
+    /// The file name without its extension and leading track number.
+    static func songName(_ file: String) -> String {
+        var stem = file[...]
+        if let dot = file.lastIndex(of: "."), dot != file.startIndex {
+            let tail = file[file.index(after: dot)...]
+            if (1...5).contains(tail.count), tail.allSatisfy({ $0.isLetter || $0.isNumber }) { stem = file[..<dot] }
+        }
+        let name = stem.trimmingCharacters(in: .whitespaces)
+        guard let re = trackNumber, let m = re.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)), let r = Range(m.range, in: name) else { return name }
+        let rest = name[r.upperBound...].trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? name : rest
+    }
+
+    /// Songs are named cleanly; other files (covers, notes) keep their full name.
+    static func displayName(_ f: SlskFileResult) -> String { isAudio(filled(f)) ? songName(f.name) : f.name }
+
+    /// The last two folders: "Artist · Album".
+    static func place(_ folder: String) -> String { folder.split(separator: "\\").suffix(2).joined(separator: " · ") }
+
+    static func format(_ f: SlskFileResult) -> String {
+        var parts = [f.ext.uppercased()]
+        if let b = f.bitDepth { parts.append("\(b)-bit") }
+        if let r = f.sampleRate { parts.append(String(format: r % 1000 == 0 ? "%.0f kHz" : "%.1f kHz", Double(r) / 1000)) }
+        if f.bitDepth == nil, let br = f.bitrate { parts.append("\(br) kbps") }
+        return parts.joined(separator: " ")
+    }
+
+    static func length(_ seconds: Int?) -> String {
+        guard let s = seconds, s > 0 else { return "" }
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    /// Lossless above lossy, then bit depth and sample rate, or bitrate.
+    static func quality(_ f: SlskFileResult) -> Int {
+        guard f.isLossless else { return f.bitrate ?? 0 }
+        let dsd = f.ext.lowercased() == "dsf" || f.ext.lowercased() == "dff"
+        return 10_000_000_000 + (dsd ? 24 : f.bitDepth ?? 16) * 10_000_000 + (f.sampleRate ?? 44_100)
+    }
+}
+
+/// One line's sort values, worked out once. Bigger numbers come first, text runs A to Z, and `tie` keeps equal lines still.
+private struct SlskSortKey {
+    var a = 0, b = 0, c = 0, d = 0
+    var text = ""
+    var tie: String
+    var unknown = false      // nothing to sort by: last in either direction
+
+    static func before(_ x: SlskSortKey, _ y: SlskSortKey, reversed: Bool) -> Bool {
+        if x.unknown != y.unknown { return y.unknown }
+        if x.a != y.a { return (x.a > y.a) != reversed }
+        if x.b != y.b { return (x.b > y.b) != reversed }
+        if x.c != y.c { return (x.c > y.c) != reversed }
+        if x.d != y.d { return (x.d > y.d) != reversed }
+        if x.text != y.text { return (x.text < y.text) != reversed }
+        return x.tie < y.tie
+    }
+
+    /// The positions of `keys` in sorted order.
+    static func order(_ keys: [SlskSortKey], reversed: Bool) -> [Int] {
+        Array(keys.indices).sorted { before(keys[$0], keys[$1], reversed: reversed) }
+    }
 }
 
 enum SlskRows {
-    /// Groups responses by user and folder and applies the filters. Capped, so a huge search stays light; sorted by what helps most (free slot, size of the folder).
-    static func build(_ responses: [SlskSearchResponse], filters: SlskFilters, cap: Int = 5000) -> [SlskRow] {
+    /// Groups responses by user and folder, applies the filters and sorts. Capped, so a huge search stays light.
+    static func build(_ responses: [SlskSearchResponse], filters: SlskFilters, cap: Int = 5000, sort: SlskSort = .best, reversed: Bool = false) -> [SlskRow] {
         var rows: [SlskRow] = []
-        rows.reserveCapacity(min(cap, 4096))
         // one row per user and folder, however many answers the user sent, so every row has its own identity
         var index: [String: Int] = [:]
+        var seen = Set<String>()
         for r in responses {
+            if Task.isCancelled { return [] }
             if filters.freeSlotsOnly && !r.freeSlot { continue }
-            var byFolder: [String: [SlskFileResult]] = [:]
-            var order: [String] = []
-            for f in r.files {
-                if filters.losslessOnly && !f.isLossless { continue }
-                if filters.minBitrate > 0, !f.isLossless, (f.bitrate ?? 0) < filters.minBitrate { continue }
-                if filters.minBitDepth > 0, (f.bitDepth ?? 0) < filters.minBitDepth { continue }
-                let key = f.folder
-                if byFolder[key] == nil { order.append(key) }
-                byFolder[key, default: []].append(f)
-            }
-            for k in order {
-                let key = r.user + "|" + k
+            for raw in r.files {
+                let f = SlskAudio.filled(raw)
+                if !filters.allows(f) || !seen.insert(r.user + "|" + f.path).inserted { continue }
+                let folder = f.folder
+                let key = r.user + "|" + folder
                 if let i = index[key] {
-                    let known = Set(rows[i].files.map(\.path))
-                    rows[i].files += byFolder[k]!.filter { !known.contains($0.path) }.sorted { $0.path < $1.path }
-                    rows[i].freeSlot = rows[i].freeSlot || r.freeSlot
-                    continue
+                    rows[i].files.append(f)
+                    if r.freeSlot { rows[i].freeSlot = true }
+                } else {
+                    index[key] = rows.count
+                    rows.append(SlskRow(user: r.user, folder: folder, files: [f], freeSlot: r.freeSlot, queueLength: Int(r.queueLength), speed: Int(r.speed)))
                 }
-                index[key] = rows.count
-                rows.append(SlskRow(user: r.user, folder: k, files: byFolder[k]!.sorted { $0.path < $1.path }, freeSlot: r.freeSlot, queueLength: Int(r.queueLength), speed: Int(r.speed)))
-                if rows.count >= cap { break }
             }
-            if rows.count >= cap { break }
         }
-        return rows.sorted { a, b in
-            if a.freeSlot != b.freeSlot { return a.freeSlot }
-            if a.files.count != b.files.count { return a.files.count > b.files.count }
-            return a.speed > b.speed
+        let keys = rows.map { key(for: $0, sort: sort) }
+        return SlskSortKey.order(keys, reversed: reversed).prefix(cap).map { i -> SlskRow in
+            var row = rows[i]; row.files.sort { $0.path < $1.path }
+            return row
         }
+    }
+
+    /// One line per audio file. The same user and path is listed once; different users are never merged.
+    static func songs(_ responses: [SlskSearchResponse], filters: SlskFilters, query: String = "", sort: SlskSort = .best, reversed: Bool = false, cap: Int = 5000) -> [SlskSong] {
+        let words = query.lowercased().split(separator: " ").map(String.init).filter { !$0.hasPrefix("-") }
+        var found: [(response: Int, file: SlskFileResult)] = []
+        var keys: [SlskSortKey] = []
+        var seen = Set<String>()
+        for (n, r) in responses.enumerated() {
+            if Task.isCancelled { return [] }
+            if filters.freeSlotsOnly && !r.freeSlot { continue }
+            for raw in r.files {
+                let f = SlskAudio.filled(raw)
+                if !SlskAudio.isAudio(f) || !filters.allows(f) { continue }
+                let id = r.user + "|" + f.path
+                if !seen.insert(id).inserted { continue }
+                found.append((n, f))
+                keys.append(key(for: f, from: r, id: id, words: words, sort: sort))
+            }
+        }
+        return SlskSortKey.order(keys, reversed: reversed).prefix(cap).map { i -> SlskSong in
+            let r = responses[found[i].response], f = found[i].file
+            return SlskSong(id: keys[i].tie, user: r.user, file: f, name: SlskAudio.songName(SlskAudio.fileName(f.path)), place: SlskAudio.place(f.folder), freeSlot: r.freeSlot, queueLength: Int(r.queueLength), speed: Int(r.speed))
+        }
+    }
+
+    private static func key(for f: SlskFileResult, from r: SlskSearchResponse, id: String, words: [String], sort: SlskSort) -> SlskSortKey {
+        var k = SlskSortKey(tie: id)
+        switch sort {
+        case .best:
+            let name = words.isEmpty ? "" : SlskAudio.fileName(f.path).lowercased()
+            k.a = r.freeSlot ? 1 : 0
+            k.b = words.reduce(0) { $0 + (name.contains($1) ? 1 : 0) }      // a word may be the artist, which is in the folder
+            k.c = SlskAudio.quality(f)
+            k.d = Int(r.speed)
+        case .name: k.text = SlskAudio.songName(SlskAudio.fileName(f.path)).lowercased()
+        case .size: k.a = Int(clamping: f.size)
+        case .quality: k.a = SlskAudio.quality(f)
+        case .length: k.a = f.duration ?? 0; k.unknown = f.duration == nil
+        case .speed: k.a = Int(r.speed)
+        case .queue: k.a = r.freeSlot ? 1 : 0; k.b = -Int(r.queueLength)
+        }
+        return k
+    }
+
+    private static func key(for row: SlskRow, sort: SlskSort) -> SlskSortKey {
+        var k = SlskSortKey(tie: row.id)
+        switch sort {
+        case .best: k.a = row.freeSlot ? 1 : 0; k.b = row.files.count; k.c = row.speed
+        case .name: k.text = row.title.lowercased()
+        case .size: k.a = Int(clamping: row.bytes)
+        case .quality: k.a = row.files.map(SlskAudio.quality).max() ?? 0
+        case .length: k.a = row.files.reduce(0) { $0 + ($1.duration ?? 0) }; k.unknown = k.a == 0
+        case .speed: k.a = row.speed
+        case .queue: k.a = row.freeSlot ? 1 : 0; k.b = -row.queueLength
+        }
+        return k
     }
 }
 
@@ -96,11 +297,13 @@ enum SlskKeychain {
 @MainActor
 final class SoulseekModel: ObservableObject {
     static let shared = SoulseekModel()
+    /// A snapshot or a self-test is running.
+    nonisolated static let sandboxed = ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] != nil || ProcessInfo.processInfo.arguments.contains("selftest")
     /// Snapshots and tests keep their own throw-away preferences, so a picture never reads or changes the real settings.
-    private let d: UserDefaults = (ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] != nil || ProcessInfo.processInfo.arguments.contains("selftest")) ? (UserDefaults(suiteName: "aureon.snapshot.soulseek") ?? .standard) : .standard
+    private let d: UserDefaults = SoulseekModel.sandboxed ? (UserDefaults(suiteName: "aureon.snapshot.soulseek") ?? .standard) : .standard
 
     // settings (the switch is off until the listener turns it on)
-    @Published var enabled: Bool { didSet { d.set(enabled, forKey: "aureon.slsk.enabled"); if !enabled { disconnect() } } }
+    @Published var enabled: Bool { didSet { d.set(enabled, forKey: "aureon.slsk.enabled"); if !enabled { disconnect(); pressedDisconnect = false } } }
     @Published var username: String { didSet { d.set(username, forKey: "aureon.slsk.user") } }
     @Published var sharing: Bool { didSet { d.set(sharing, forKey: "aureon.slsk.sharing"); client?.setSharing(sharing); if sharing { scheduleShareRebuild() } } }
     @Published var sharedFolders: [String] { didSet { d.set(sharedFolders, forKey: "aureon.slsk.shared"); scheduleShareRebuild() } }
@@ -108,12 +311,18 @@ final class SoulseekModel: ObservableObject {
     @Published var pauseWhileHiRes: Bool { didSet { d.set(pauseWhileHiRes, forKey: "aureon.slsk.pauseHiRes") } }
     @Published var connectAtLaunch: Bool { didSet { d.set(connectAtLaunch, forKey: "aureon.slsk.launch") } }
     @Published var uploadLimitKB: Int { didSet { d.set(uploadLimitKB, forKey: "aureon.slsk.uploadKB"); client?.config.uploadLimit = uploadLimitKB * 1024 } }
+    /// Ask the router to open the listening port while connected.
+    @Published var openRouterPort: Bool { didSet { d.set(openRouterPort, forKey: "aureon.slsk.mapPort"); client?.config.mapPort = openRouterPort } }
     @Published var firstRunDone: Bool { didSet { d.set(firstRunDone, forKey: "aureon.slsk.firstRun") } }
 
     // what the pages draw
     @Published private(set) var snapshot = SlskSnapshot()
     @Published private(set) var rows: [SlskRow] = []
+    @Published private(set) var songs: [SlskSong] = []
     @Published var filters = SlskFilters() { didSet { rebuildRows() } }
+    @Published var view: SlskView { didSet { d.set(view.rawValue, forKey: "aureon.slsk.view"); shownRows = Self.rowStep; rebuildRows() } }
+    @Published var sort: SlskSort { didSet { d.set(sort.rawValue, forKey: "aureon.slsk.sort"); rebuildRows() } }
+    @Published var sortReversed: Bool { didSet { d.set(sortReversed, forKey: "aureon.slsk.sortReversed"); rebuildRows() } }
     @Published var query = ""
     /// The result groups that are open (kept here so a rebuilt list keeps them open, and so a test can open them).
     @Published var expanded: Set<String> = []
@@ -135,6 +344,9 @@ final class SoulseekModel: ObservableObject {
     private var rowTask: Task<Void, Never>?
     private var shareTask: Task<Void, Never>?
     private var lastResultCount = -1
+    /// The words of the search whose results are shown (the field may hold something newer).
+    private var searched = ""
+    private var pressedDisconnect = false
     private weak var libraryRef: LibraryModel?
     private var importTimer: Timer?
     private var protectTimer: Timer?
@@ -153,6 +365,10 @@ final class SoulseekModel: ObservableObject {
         pauseWhileHiRes = d.object(forKey: "aureon.slsk.pauseHiRes") as? Bool ?? true
         connectAtLaunch = d.bool(forKey: "aureon.slsk.launch")
         uploadLimitKB = d.object(forKey: "aureon.slsk.uploadKB") as? Int ?? 0
+        openRouterPort = d.object(forKey: "aureon.slsk.mapPort") as? Bool ?? true
+        view = SlskView(rawValue: d.string(forKey: "aureon.slsk.view") ?? "") ?? .songs
+        sort = SlskSort(rawValue: d.string(forKey: "aureon.slsk.sort") ?? "") ?? .best
+        sortReversed = d.bool(forKey: "aureon.slsk.sortReversed")
         firstRunDone = d.bool(forKey: "aureon.slsk.firstRun")
     }
 
@@ -174,7 +390,8 @@ final class SoulseekModel: ObservableObject {
             responses.append(SlskSearchResponse(user: "user_\(u)", token: 1, files: fs, freeSlot: u % 3 == 0, speed: 1_000_000, queueLength: UInt32(u % 9)))
         }
         s.results = responses; s.resultCount = users * folders * files
-        snapshot = s; rows = SlskRows.build(responses, filters: SlskFilters()); expanded = []; page = .search
+        view = .folders; sort = .best; sortReversed = false      // the timing test opens folder groups
+        snapshot = s; showAll(responses); expanded = []; page = .search
     }
 
     /// A made-up state for pictures (`AUREON_SLSK_FIXTURE`): invented users and files, never the network.
@@ -195,7 +412,16 @@ final class SoulseekModel: ObservableObject {
         }
         s.downloads = [t(1, "01 Neon Coast", 1, .finished, 0), t(2, "02 Midnight Run", 0.62, .transferring, 4_300_000), t(3, "03 Glass Hours", 0.18, .transferring, 3_100_000), t(4, "04 Afterglow", 0, .queued(place: 3), 0)]
         s.downSpeed = 7_400_000
-        snapshot = s; rows = SlskRows.build(s.results, filters: SlskFilters()); query = "night drive"; page = .search
+        view = .songs; sort = .best; sortReversed = false
+        query = "night drive"; searched = query
+        snapshot = s; showAll(s.results); page = .search
+    }
+
+    /// Fills both lists at once, for the made-up states.
+    private func showAll(_ responses: [SlskSearchResponse]) {
+        rowTask?.cancel()
+        rows = SlskRows.build(responses, filters: SlskFilters())
+        songs = SlskRows.songs(responses, filters: SlskFilters(), query: searched)
     }
 
     /// Called once with the models the page works with. Connects at launch when the listener asked for it.
@@ -215,12 +441,31 @@ final class SoulseekModel: ObservableObject {
         let pw = password ?? SlskKeychain.password(for: username)
         guard !pw.isEmpty else { lastError = "Enter your password"; return }
         lastError = nil
+        pressedDisconnect = false
         let c = ensureClient()
         c.config.username = username; c.config.password = pw
         c.connect()
     }
 
-    func disconnect() { client?.disconnect(); client?.pauseAll(false) }
+    /// Signs in with the saved password when the page opens, unless the listener disconnected.
+    func connectIfReady() {
+        let env = ProcessInfo.processInfo.environment
+        if Self.sandboxed || env["AUREON_TESTING"] != nil || env["AUREON_SLSK_FIXTURE"] != nil { return }
+        guard enabled, !username.isEmpty, state == .offline, !pressedDisconnect else { return }
+        if !SlskKeychain.password(for: username).isEmpty { connect() }
+    }
+
+    func disconnect() { pressedDisconnect = true; client?.disconnect(); client?.pauseAll(false) }
+
+    /// The same port every time, picked once.
+    private func listeningPort() -> UInt16 {
+        let range = 50_000...59_999
+        let saved = d.integer(forKey: "aureon.slsk.port")
+        if range.contains(saved) { return UInt16(saved) }
+        let picked = Int.random(in: range)
+        d.set(picked, forKey: "aureon.slsk.port")
+        return UInt16(picked)
+    }
 
     private func ensureClient() -> SlskClient {
         if let client { return client }
@@ -230,6 +475,7 @@ final class SoulseekModel: ObservableObject {
         var u = incompleteFolder; var rv = URLResourceValues(); rv.isHidden = true; try? u.setResourceValues(rv)
         var cfg = SlskConfig(downloadsDir: downloadsFolder, incompleteDir: incompleteFolder)
         cfg.sharing = sharing; cfg.uploadLimit = uploadLimitKB * 1024
+        cfg.listenPort = listeningPort(); cfg.mapPort = openRouterPort
         cfg.verifyFile = { url in
             // the file must be readable as audio before it is moved into place
             let probe = url.deletingPathExtension().lastPathComponent
@@ -256,20 +502,34 @@ final class SoulseekModel: ObservableObject {
 
     private func rebuildRows() {
         rowTask?.cancel()
-        let responses = snapshot.results, f = filters
+        let responses = snapshot.results, f = filters, words = searched, order = sort, reversed = sortReversed
+        let bySong = view == .songs
         rowTask = Task.detached(priority: .userInitiated) { [weak self] in
-            let r = SlskRows.build(responses, filters: f)
-            if Task.isCancelled { return }
-            await MainActor.run { self?.rows = r }
+            if bySong {
+                let r = SlskRows.songs(responses, filters: f, query: words, sort: order, reversed: reversed)
+                if Task.isCancelled { return }
+                await MainActor.run { self?.songs = r }
+            } else {
+                let r = SlskRows.build(responses, filters: f, sort: order, reversed: reversed)
+                if Task.isCancelled { return }
+                await MainActor.run { self?.rows = r }
+            }
         }
     }
 
     // MARK: actions
 
+    /// Choosing the sort already in use turns it round.
+    func choose(sort new: SlskSort) {
+        if new == sort { sortReversed.toggle(); return }
+        sortReversed = false; sort = new
+    }
+
     func search() {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
-        lastResultCount = -1; rows = []; expanded = []; shownRows = Self.rowStep; shownFiles = [:]
+        rowTask?.cancel()
+        searched = q; lastResultCount = -1; rows = []; songs = []; expanded = []; shownRows = Self.rowStep; shownFiles = [:]
         client?.search(q)
     }
     func download(_ files: [SlskFileResult], from user: String) {

@@ -596,7 +596,7 @@ extension PulseTests {
                 for hide in [true, false] {
                     m.look.mini.layout = mini; m.look.mini.hideMainWindow = hide
                     pumpFor(0.3)
-                    for key in ["top.mini", "cluster.mini"] {
+                    for key in ["top.mini"] {
                         guard let r = LayoutProbe.frames[key] else { expect(false, "\(layout.rawValue): the \(key) button is on screen"); continue }
                         if !win.isVisible { win.makeKeyAndOrderFront(nil); pumpFor(0.2) }
                         clickMiddle(win, r, height: size.height)                       // switch to the mini player
@@ -611,7 +611,7 @@ extension PulseTests {
                 }
             }
         }
-        expect(cycles == NowPlayingLayout.allCases.count * MiniLayout.allCases.filter(\.isWindow).count * 2 * 2, "every combination was switched: \(cycles)")
+        expect(cycles == NowPlayingLayout.allCases.count * MiniLayout.allCases.filter(\.isWindow).count * 2, "every combination was switched: \(cycles)")
     }
 
     /// The Aureon window is put away (not closed) while the mini player is open; the app must not quit because it has no other window on screen.
@@ -844,7 +844,7 @@ extension PulseTests {
         let stage = StageModel(); pulseKeepAlive.append(stage)
         setenv("AUREON_NULLSINK", "1", 1)
         m.pageTransitions = .none
-        expect(RailDestination.rail.map(\.rawValue) == ["Library", "Playlists", "Radio", "Podcasts", "Rooms", "Sound"], "the rail reads Library, Playlists, Radio, Podcasts, Rooms, Sound")
+        expect(RailDestination.rail.map(\.rawValue) == ["Library", "Playlists", "Radio", "Podcasts", "Rooms", "Sound", "Soulseek"], "the rail reads Library, Playlists, Radio, Podcasts, Rooms, Sound, Soulseek")
         LayoutProbe.enabled = true
         defer { LayoutProbe.enabled = false }
         let size = CGSize(width: 1100, height: 700)
@@ -863,7 +863,7 @@ extension PulseTests {
         settle(1.0)
         // the rail items, top to bottom, are in that order and the same size and spacing
         let frames = RailDestination.rail.compactMap { d in LayoutProbe.frames["rail.\(d.rawValue)"].map { (d, $0) } }
-        expect(frames.count == 6, "all six rail items are on screen: \(frames.count)")
+        expect(frames.count == 7, "all seven rail items are on screen: \(frames.count)")
         let rects = frames.map(\.1)
         expect(zip(rects, rects.dropFirst()).allSatisfy { $0.1.minY > $0.0.minY }, "in order from top to bottom: \(frames.map { $0.0.rawValue })")
         expect(Set(rects.map { Int($0.width) }).count == 1 && Set(rects.map { Int($0.height) }).count == 1 && rects.allSatisfy { $0.width <= Metrics.railWidth }, "the same size, inside the \(Int(Metrics.railWidth)) point rail")

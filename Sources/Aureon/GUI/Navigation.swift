@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The shape of the interface: a top bar (Home, search, the output, Settings), a rail of six destinations on the left, and Now Playing as the
+// The shape of the interface: a top bar (Home, search, the output, Settings), a rail of seven destinations on the left, and Now Playing as the
 // whole window. Every page of the old sidebar belongs to one of them, and the command palette (⌘K) reaches all of them, so nothing is out of reach.
 //
 //   HOME         the day's mix: what to play now, from the time and your history
@@ -10,6 +10,7 @@ import SwiftUI
 //   PODCASTS     shows and episodes
 //   ROOMS        where the sound goes: output devices, speaker groups, cast, multi-room zones, remote control
 //   SOUND        the tools: sound, equaliser, DJ, ripping, converting, ABX
+//   SOULSEEK     the Soulseek network (off until turned on)
 //   (gear)       settings: look, playback and sound, connected services (and cloud), system and diagnostics
 //   NOW PLAYING  the whole window: the song
 
@@ -17,11 +18,8 @@ enum RailDestination: String, CaseIterable, Identifiable {
     case listen = "Now Playing", home = "Home", library = "Library", playlists = "Playlists", radio = "Radio", podcasts = "Podcasts", rooms = "Rooms", sound = "Sound", soulseek = "Soulseek", settings = "Settings"
     var id: String { rawValue }
 
-    /// The six on the rail, top to bottom. Home and Settings sit in the top bar.
-    static let rail: [RailDestination] = [.library, .playlists, .radio, .podcasts, .rooms, .sound]
-
-    /// The rail with Soulseek as its last destination, when the listener turned Soulseek on.
-    static func rail(soulseek: Bool) -> [RailDestination] { soulseek ? rail + [.soulseek] : rail }
+    /// The seven on the rail, top to bottom. Home and Settings sit in the top bar.
+    static let rail: [RailDestination] = [.library, .playlists, .radio, .podcasts, .rooms, .sound, .soulseek]
 
     /// The pages that belong to the destination.
     var tabs: [Tab] {
