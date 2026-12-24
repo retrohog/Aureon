@@ -220,7 +220,11 @@ struct NPDetailPanel: View {
 
     @ViewBuilder private var content: some View {
         switch kind {
-        case .quality: Text(NPDetailContent.quality(model, input)).font(Typo.sans(13.5)).fixedSize(horizontal: false, vertical: true)
+        case .quality:
+            VStack(alignment: .leading, spacing: 8) {
+                Text(NPDetailContent.quality(model, input)).font(Typo.sans(13.5)).fixedSize(horizontal: false, vertical: true)
+                if let p = info.track?.path { HiResLine(path: p) }
+            }
         case .format:
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(NPDetailContent.format(input, track: info.track)) { r in row(r.label, r.value) }

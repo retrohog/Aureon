@@ -925,6 +925,8 @@ final class PlayerModel: ObservableObject {
         if player.queueRevision != lastQueueRev { reconcileItems() }
         refreshHero()
         countPlay()
+        let heard = current.flatMap { $0.isStream ? nil : $0 }
+        PlayLog.shared.feed(id: heard?.id, path: heard?.path ?? "", title: heard?.title ?? "", artist: heard?.artist ?? "", album: heard?.album ?? "", duration: status.duration, playing: status.state == .playing)
         rememberSessionIfChanged()
         if started, s.trackID != metaFor { metaFor = s.trackID; if let id = s.trackID, let i = items.firstIndex(where: { $0.id == id }) { if !items[i].isStream { playedLog.note(path: items[i].path, title: items[i].title, artist: items[i].artist, album: items[i].album) }; requestMetadata(id, urgent: true); for k in 1...Self.artworkLookahead where i + k < items.count { requestMetadata(items[i + k].id) } } }
         if started, s.state == .playing || s.state == .paused { analyzeIfNeeded(s.trackID) }

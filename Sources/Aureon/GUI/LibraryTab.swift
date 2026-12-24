@@ -165,6 +165,12 @@ struct LibraryPage: View {
                 }
             }
             Button { lib.scanDuplicates(prompt: false) } label: { Image(systemName: "square.on.square.dashed") }.buttonStyle(IconButtonStyle()).disabled(lib.scanningDuplicates).help("Find duplicate songs and albums")
+            Menu {
+                Button("Best version of what you own twice") { InsightNav.shared.page = .versions(nil) }
+                Button("Is it really hi-res?") { InsightNav.shared.page = .hiRes(nil) }
+                Button("Listening report") { InsightNav.shared.page = .report }
+            } label: { Image(systemName: "chart.bar") }
+            .menuStyle(.button).buttonStyle(IconButtonStyle()).menuIndicator(.hidden).fixedSize().help("Versions, hi-res check and listening report")
             Button { lib.rescan() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(IconButtonStyle()).disabled(lib.folders.isEmpty || lib.importing).help("Rescan")
             if lib.importing { ProgressView().controlSize(.small) }
         }

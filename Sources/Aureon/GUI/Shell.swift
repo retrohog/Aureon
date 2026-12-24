@@ -70,6 +70,7 @@ struct ContentView: View {
             Button("Cancel", role: .cancel) { m.resolveConflict(accept: false) }
         } message: { Text(m.conflict?.message ?? "") }
         .background(DuplicateSheetHost(lib: m.library))
+        .background(InsightSheetHost())
         .animation(.easeOut(duration: 0.2), value: m.djMode)
         // page changes fade quickly, unless the change comes with its own animation (opening Now Playing from the bar springs)
         .transactionCompat(value: m.tab) { t in if t.animation == nil { t.animation = TabMotion.animation } }
