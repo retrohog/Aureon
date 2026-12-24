@@ -18,6 +18,10 @@ public final class SlskLink: @unchecked Sendable {
     fileprivate unowned let loop: SlskLoop
     /// Set by the owner of a link that must stay open while idle (the server link).
     public var keepOpen = false
+    /// Set by the owner of a link that carries, or is wanted for, a transfer: it is not closed to make room for others.
+    public var isProtected: Bool { get { loop.isHeld(self) } set { loop.setHeld(self, newValue) } }
+    fileprivate var held = false
+    fileprivate var leaving = false              // chosen to make room, not closed yet
     /// While true, nothing is read from the socket (the receiver is behind).
     public var readPaused: Bool { get { loop.isPaused(self) } set { loop.setPaused(self, newValue) } }
     fileprivate var paused = false
@@ -52,8 +56,10 @@ public final class SlskLoop: @unchecked Sendable {
     private var thread: Thread?
     private var running = false
     private var closing: [(SlskLink, String?)] = []
+    private var leaving = 0
 
-    public init(maxLinks: Int = 120) { self.maxLinks = maxLinks }
+    // the default leaves most of an app's 256 file descriptors to everything else
+    public init(maxLinks: Int = 200) { self.maxLinks = maxLinks }
 
     public var liveLinks: Int { lock.lock(); defer { lock.unlock() }; return links.count }
 
@@ -77,13 +83,28 @@ public final class SlskLoop: @unchecked Sendable {
 
     private func poke() { lock.lock(); if wake.1 >= 0 { var b: UInt8 = 1; _ = write(wake.1, &b, 1) }; lock.unlock() }
 
+    // MARK: room for new links (all called with the lock held)
+
+    private var full: Bool { links.count - leaving >= maxLinks }
+
+    /// The longest quiet link that may be closed for a newcomer.
+    private func spare() -> SlskLink? {
+        links.values.filter { !$0.leaving && !$0.keepOpen && !$0.held && !$0.closeAfterFlush && $0.out.isEmpty }.min { $0.lastActivity < $1.lastActivity }
+    }
+
+    private func evict() -> SlskLink? {
+        guard full, let v = spare() else { return nil }
+        v.leaving = true; leaving += 1
+        return v
+    }
+
     // MARK: opening
 
-    /// Starts a connection; `onConnect` or `onClose` follows on the loop thread. Returns nil when the link limit is reached.
+    /// Starts a connection; `onConnect` or `onClose` follows on the loop thread. At the link limit the quietest idle link makes room; returns nil when none can.
     /// `setup` runs before the loop sees the link: handlers set there cannot miss a connection that opens or is refused at once.
     public func connect(host: String, port: UInt16, label: String, timeout: TimeInterval = 10, setup: (SlskLink) -> Void = { _ in }) -> SlskLink? {
         lock.lock()
-        if links.count >= maxLinks { lock.unlock(); return nil }
+        if full && spare() == nil { lock.unlock(); return nil }
         lock.unlock()
         var hints = addrinfo(); hints.ai_family = AF_INET; hints.ai_socktype = SOCK_STREAM
         var res: UnsafeMutablePointer<addrinfo>?
@@ -94,6 +115,7 @@ public final class SlskLoop: @unchecked Sendable {
         guard fd >= 0 else { return nil }
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         var one: Int32 = 1; setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, socklen_t(MemoryLayout<Int32>.size))
         let r = Darwin.connect(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen)
         if r != 0 && errno != EINPROGRESS { Darwin.close(fd); return nil }
         lock.lock()
@@ -101,7 +123,12 @@ public final class SlskLoop: @unchecked Sendable {
         lock.unlock()
         l.deadline = Date().addingTimeInterval(timeout)
         setup(l)
-        lock.lock(); if l.isOpen { links[l.id] = l }; lock.unlock()
+        lock.lock()
+        if l.isOpen {
+            if let v = evict() { closing.append((v, "making room")) }
+            links[l.id] = l
+        }
+        lock.unlock()
         poke(); return l
     }
 
@@ -145,6 +172,8 @@ public final class SlskLoop: @unchecked Sendable {
         lock.unlock()
         if changed { poke() }               // reading starts again at once, not at the next half-second
     }
+    fileprivate func isHeld(_ l: SlskLink) -> Bool { lock.lock(); defer { lock.unlock() }; return l.held }
+    fileprivate func setHeld(_ l: SlskLink, _ on: Bool) { lock.lock(); l.held = on; lock.unlock() }
     fileprivate func queued(_ l: SlskLink) -> Int { lock.lock(); defer { lock.unlock() }; return l.out.count }
     fileprivate func flushThenClose(_ l: SlskLink) { lock.lock(); l.closeAfterFlush = true; lock.unlock(); poke() }
     fileprivate func requestClose(_ l: SlskLink, reason: String?) { lock.lock(); closing.append((l, reason)); lock.unlock(); poke() }
@@ -196,17 +225,22 @@ public final class SlskLoop: @unchecked Sendable {
             let fd = withUnsafeMutablePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.accept(lfd, $0, &len) } }
             if fd < 0 { break }
             lock.lock()
-            let full = links.count >= maxLinks, cb = listeners[lfd]
+            let cb = listeners[lfd]
+            let victim = cb == nil ? nil : evict()
+            let refuse = cb == nil || (victim == nil && full)
             lock.unlock()
-            if full || cb == nil { Darwin.close(fd); continue }
+            if refuse { Darwin.close(fd); continue }
+            if let victim { finish(victim, "making room") }      // this is the loop thread, so it can close here and now
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
             var one: Int32 = 1; setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, socklen_t(MemoryLayout<Int32>.size))
             lock.lock(); let l = SlskLink(id: nextID, fd: fd, label: "incoming", connecting: false, loop: self); nextID += 1; links[l.id] = l; lock.unlock()
             cb?(l)
         }
     }
 
     private func service(_ l: SlskLink, _ rev: Int16, _ scratch: inout [UInt8]) {
+        guard l.isOpen else { return }              // closed since poll() was set up
         if l.connecting {
             if rev & Int16(POLLOUT | POLLERR | POLLHUP) != 0 {
                 var err: Int32 = 0; var len = socklen_t(MemoryLayout<Int32>.size)
@@ -255,6 +289,7 @@ public final class SlskLoop: @unchecked Sendable {
     private func finish(_ l: SlskLink, _ reason: String?) {
         lock.lock()
         guard l.isOpen else { lock.unlock(); return }
+        if l.leaving { leaving -= 1 }
         l.isOpen = false; links[l.id] = nil; let fd = l.fd; l.fd = -1; lock.unlock()
         Darwin.close(fd)
         l.onClose?(reason)

@@ -28,6 +28,8 @@ private final class FakeServer: @unchecked Sendable {
     let logins = SBox(0)
     let links = SBox<[SlskLink]>([])
     let onSearch = SBox<((UInt32, String) -> Void)?>(nil)
+    /// Answers every ConnectToPeer as if the other person could not reach the client.
+    let cantConnect = SBox(false)
 
     init() {
         loop.start()
@@ -57,6 +59,8 @@ private final class FakeServer: @unchecked Sendable {
             if let a = addresses.value[u] { l.send(SlskPeerAddress.encode(user: u, host: a.0, port: a.1)) }
             else { l.send(SlskPeerAddress.encode(user: u, host: "0.0.0.0", port: 0)) }
         case SlskCode.fileSearch: onSearch.value?(r.u32() ?? 0, r.string() ?? "")
+        case SlskCode.connectToPeer:
+            if cantConnect.value, let t = r.u32() { var w = SlskWriter(); w.u32(t); l.send(SlskFrame(code: SlskCode.cantConnectToPeer, payload: w.data)) }
         default: break
         }
     }
@@ -535,11 +539,60 @@ extension SoulseekTests {
         let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
         expect(rows.count <= 5000 && rows.count == 4000, "20 000 files collapse to \(rows.count) folder rows")
         expect(ms < 400, "building the rows for 20 000 files takes \(Int(ms)) ms, off the main thread")
+        let t1 = CFAbsoluteTimeGetCurrent()
+        let many = SlskRows.songs(big, filters: SlskFilters())
+        let songMs = (CFAbsoluteTimeGetCurrent() - t1) * 1000
+        expect(many.count == 5000 && Set(many.map(\.id)).count == 5000, "the song list is capped, every line its own: \(many.count)")
+        expect(songMs < 400, "building the song list for 20 000 files takes \(Int(songMs)) ms")
+
+        // names: the extension and a track number go, numbers that belong to the title stay
+        let names = [("01 Neon Coast.flac", "Neon Coast"), ("01. Song.mp3", "Song"), ("01 - Song.flac", "Song"), ("1-03 Song.flac", "Song"), ("7 - Song.ogg", "Song"),
+                     ("99 Problems.mp3", "99 Problems"), ("7 rings.m4a", "7 rings"), ("24K Magic.flac", "24K Magic"), ("1979.mp3", "1979"), ("01.flac", "01"), ("Mr. Brightside.mp3", "Mr. Brightside")]
+        for (file, name) in names { expect(SlskAudio.songName(file) == name, "\(file) reads \(SlskAudio.songName(file))") }
+
+        // every order, both ways
+        func one(_ u: String, _ path: String, mb: Int, bits: Int?, rate: Int?, kbps: Int?, secs: Int, free: Bool, speed: UInt32, queue: UInt32) -> SlskSearchResponse {
+            let ext = String(path.split(separator: ".").last ?? "")
+            let f = SlskFileResult(path: path, size: UInt64(mb) * 1_048_576, ext: ext, bitrate: kbps, duration: secs, sampleRate: rate, bitDepth: bits, vbr: false)
+            return SlskSearchResponse(user: u, token: 1, files: [f], freeSlot: free, speed: speed, queueLength: queue)
+        }
+        let three = [one("x", "S\\A\\B\\01 Charlie.mp3", mb: 5, bits: nil, rate: nil, kbps: 128, secs: 300, free: false, speed: 500, queue: 1),
+                     one("y", "S\\A\\C\\02 alpha.flac", mb: 60, bits: 16, rate: 44100, kbps: nil, secs: 100, free: true, speed: 100, queue: 0),
+                     one("z", "S\\A\\D\\03 Bravo.flac", mb: 250, bits: 24, rate: 96000, kbps: nil, secs: 200, free: false, speed: 900, queue: 7)]
+        // the usual folder order (free slot, number of files, speed) agrees with the songs' here
+        let orders: [(SlskSort, [String])] = [(.best, ["y", "z", "x"]), (.name, ["y", "z", "x"]), (.size, ["z", "y", "x"]), (.quality, ["z", "y", "x"]),
+                                              (.length, ["x", "z", "y"]), (.speed, ["z", "x", "y"]), (.queue, ["y", "x", "z"])]
+        for (sort, usual) in orders {
+            for reversed in [false, true] {
+                let want: [String] = reversed ? usual.reversed() : usual
+                let songs = SlskRows.songs(three, filters: SlskFilters(), sort: sort, reversed: reversed).map(\.user)
+                expect(songs == want, "songs by \(sort.rawValue), reversed \(reversed): \(songs)")
+                let folders = SlskRows.build(three, filters: SlskFilters(), sort: sort, reversed: reversed).map(\.user)
+                expect(folders == want, "folders by \(sort.rawValue), reversed \(reversed): \(folders)")
+            }
+        }
+        expect(SlskRows.songs(three, filters: SlskFilters(), query: "charlie").map(\.name) == ["alpha", "Charlie", "Bravo"], "after free slots, names with the words searched for come first")
+
+        // format and size filters, in both views
+        func users(_ f: SlskFilters) -> [String] {
+            let songs = SlskRows.songs(three, filters: f).map(\.user).sorted()
+            expect(SlskRows.build(three, filters: f).map(\.user).sorted() == songs, "both views filter alike: \(f)")
+            return songs
+        }
+        expect(users(SlskFilters(format: .flac)) == ["y", "z"] && users(SlskFilters(format: .mp3)) == ["x"] && users(SlskFilters(format: .dsd)) == [], "format filter")
+        expect(users(SlskFilters(size: .small)) == ["x"] && users(SlskFilters(size: .medium)) == [] && users(SlskFilters(size: .large)) == ["y"] && users(SlskFilters(size: .huge)) == ["z"], "size filter")
+
+        // one user's songs from different folders are separate lines; repeats are dropped, other users are not; pictures are not songs
+        let a = one("u", "S\\A\\B\\1.flac", mb: 30, bits: 16, rate: 44100, kbps: nil, secs: 200, free: true, speed: 1, queue: 0)
+        let b = one("u", "S\\A\\C\\1.flac", mb: 30, bits: 16, rate: 44100, kbps: nil, secs: 200, free: true, speed: 1, queue: 0)
+        var other = a; other.user = "v"
+        let cover = one("u", "S\\A\\B\\cover.jpg", mb: 1, bits: nil, rate: nil, kbps: nil, secs: 0, free: true, speed: 1, queue: 0)
+        let mixed = SlskRows.songs([a, b, a, other, cover], filters: SlskFilters())
+        expect(mixed.map(\.id) == ["u|S\\A\\B\\1.flac", "u|S\\A\\C\\1.flac", "v|S\\A\\B\\1.flac"], "songs: \(mixed.map(\.id))")
     }
 
     func soulseekIsOffUntilTurnedOn() {
-        expect(RailDestination.rail(soulseek: false) == RailDestination.rail, "with Soulseek off the rail is unchanged")
-        expect(RailDestination.rail(soulseek: true).last == .soulseek && RailDestination.rail(soulseek: true).count == RailDestination.rail.count + 1, "turned on, Soulseek is the last destination")
+        expect(RailDestination.rail.last == .soulseek && RailDestination.rail.filter { $0 == .soulseek }.count == 1, "Soulseek is always on the rail, last")
         expect(RailDestination.of(.soulseek) == .soulseek, "its page belongs to it")
         let fresh = SlskConfig(downloadsDir: URL(fileURLWithPath: "/tmp/d"), incompleteDir: URL(fileURLWithPath: "/tmp/i"))
         expect(!fresh.sharing && fresh.maxDownloads == 3 && fresh.uploadSlots == 3, "sharing is off and three downloads run at once by default")
@@ -633,9 +686,76 @@ extension SoulseekTests {
     }
 }
 
+extension SoulseekTests {
+    /// With the link table full, idle links make room for new ones in both directions; protected and keepOpen links stay.
+    func fullLinkTableMakesRoom() {
+        let other = SlskLoop(); other.start(); defer { other.stop() }
+        let otherPort = other.listen(port: 0, loopbackOnly: true) { _ in } ?? 0
+        let loop = SlskLoop(maxLinks: 4); loop.start(); defer { loop.stop() }
+        let incoming = SBox<SlskLink?>(nil)
+        let myPort = loop.listen(port: 0, loopbackOnly: true) { incoming.value = $0 } ?? 0
+        func open(_ label: String, _ setup: (SlskLink) -> Void = { _ in }) -> SlskLink? {
+            let up = SBox(false)
+            let l = loop.connect(host: "127.0.0.1", port: otherPort, label: label) { l in setup(l); l.onConnect = { up.value = true } }
+            if l != nil { expect(wait(2) { up.value }, "\(label) connects") }
+            return l
+        }
+        let kept = open("kept") { $0.keepOpen = true }
+        let shielded = open("protected") { $0.isProtected = true }
+        let idle1 = open("idle 1"), idle2 = open("idle 2")
+        expect(loop.liveLinks == 4, "the table is full: \(loop.liveLinks)")
+        let new = open("new")
+        expect(new?.isOpen == true, "a new outgoing connection gets in")
+        expect(wait(2) { idle1?.isOpen == false }, "the longest idle link made room")
+        let caller = other.connect(host: "127.0.0.1", port: myPort, label: "caller")
+        expect(wait(2) { incoming.value != nil && idle2?.isOpen == false }, "a new incoming connection gets in too")
+        expect(caller?.isOpen == true && incoming.value?.isOpen == true && new?.isOpen == true, "the newcomers stay")
+        expect(kept?.isOpen == true && shielded?.isOpen == true, "keepOpen and protected links survive")
+        expect(loop.liveLinks == 4, "still at the limit: \(loop.liveLinks)")
+    }
+
+    func unreachableUsersDoNotHoldUpOthers() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        rig.client.config.peerTimeout = 10; rig.client.config.maxAttempts = 1
+        let file = bytes(1000)
+        let up = FakeUploader(name: "alice", data: file, clientPort: { rig.client.listeningPort }); defer { up.stop() }
+        rig.server.addresses.value["alice"] = ("127.0.0.1", up.port)
+        for i in 0..<3 { rig.client.download(user: "ghost\(i)", path: "S\\A\\B\\\(i).flac", size: 10) }
+        rig.client.download(user: "alice", path: "S\\A\\B\\mine.flac", size: UInt64(file.count))
+        expect(wait(2.5) { rig.client.snapshotNow().downloads.last?.state == .finished }, "a reachable user's song does not wait for three unreachable ones: \(rig.client.snapshotNow().downloads.map(\.state))")
+    }
+
+    func bothRoutesDeadFailsAtOnce() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        rig.client.config.peerTimeout = 10; rig.client.config.maxAttempts = 1
+        rig.server.addresses.value["gone"] = ("127.0.0.1", 1)     // nothing listens there
+        rig.client.download(user: "gone", path: "S\\A\\B\\1.flac", size: 10)
+        Thread.sleep(forTimeInterval: 0.4)
+        expect(rig.client.snapshotNow().downloads.first?.state == .connecting, "a refused direct link alone does not fail the attempt")
+        rig.server.cantConnect.value = true
+        rig.client.download(user: "gone2", path: "S\\A\\B\\2.flac", size: 10)     // unknown user: address 0.0.0.0, and the server says no
+        rig.server.addresses.value["gone3"] = ("127.0.0.1", 1)
+        rig.client.download(user: "gone3", path: "S\\A\\B\\3.flac", size: 10)
+        expect(wait(2) { rig.client.snapshotNow().downloads.dropFirst().allSatisfy { if case .needsAttention(let r) = $0.state { return r.contains("gone") } else { return false } } }, "both routes dead fails well before the timeout: \(rig.client.snapshotNow().downloads.map(\.state))")
+    }
+
+    func routerIsLeftAloneOnLoopback() {
+        let fresh = SlskConfig(downloadsDir: FileManager.default.temporaryDirectory, incompleteDir: FileManager.default.temporaryDirectory)
+        expect(!fresh.mapPort, "port forwarding is off unless the app turns it on")
+        let rig = Rig(); defer { rig.close() }
+        rig.client.config.mapPort = true
+        expect(rig.online())
+        Thread.sleep(forTimeInterval: 0.2)
+        expect(rig.client.snapshotNow().diag.mappedPort == 0 && !rig.client.log.all().contains { $0.text.contains("router") }, "a loopback session never asks for a mapping")
+    }
+}
+
 func soulseekTests() -> [(String, TestFn)] {
     let t = SoulseekTests()
     return [("slsk.longNames", t.longNamesAndLargeInputs), ("slsk.connectTwice", t.connectingTwiceOpensOneLink), ("slsk.deadOffers", t.offersThatLeadNowhere), ("slsk.wire", t.wireFormat), ("slsk.login", t.loginAndReconnect), ("slsk.noRealNetwork", t.realNetworkIsBlocked), ("slsk.search", t.searchResults),
             ("slsk.relay", t.searchResultsViaRelayedConnect), ("slsk.crowd", t.manyPeersAnswerAtOnce), ("slsk.download", t.downloadResumeAbortAndSize), ("slsk.downloadLinks", t.downloadsFinishWhenTheLinkArrivesInOtherWays), ("slsk.unreachable", t.peerUnreachable), ("slsk.slots", t.queuedDownloadsDoNotBlockOthers), ("slsk.cancelAll", t.cancelAllRemovesUnfinishedAndKeepsFinished),
-            ("slsk.upload", t.uploadsMirrorTheShareList), ("slsk.log", t.protocolLogIsReadable), ("slsk.store", t.storeKeepsQueueAndLists), ("slsk.protection", t.playbackProtectionPausesTransfers), ("slsk.rows", t.rowsGroupFilterAndStayFast), ("slsk.off", t.soulseekIsOffUntilTurnedOn), ("slsk.expand", { MainActor.assumeIsolated { t.expandingResultsStaysResponsive() } })]
+            ("slsk.upload", t.uploadsMirrorTheShareList), ("slsk.log", t.protocolLogIsReadable), ("slsk.store", t.storeKeepsQueueAndLists), ("slsk.protection", t.playbackProtectionPausesTransfers), ("slsk.rows", t.rowsGroupFilterAndStayFast), ("slsk.off", t.soulseekIsOffUntilTurnedOn),  ("slsk.expand", { MainActor.assumeIsolated { t.expandingResultsStaysResponsive() } }),
+            ("slsk.fullTable", t.fullLinkTableMakesRoom), ("slsk.ghosts", t.unreachableUsersDoNotHoldUpOthers), ("slsk.deadRoutes", t.bothRoutesDeadFailsAtOnce), ("slsk.portMap", t.routerIsLeftAloneOnLoopback)]
 }

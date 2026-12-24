@@ -88,7 +88,7 @@ public enum SlskCode {
     public static let fileSearch: UInt32 = 26, setStatus: UInt32 = 28, ping: UInt32 = 32, sharedFoldersFiles: UInt32 = 35
     public static let haveNoParent: UInt32 = 71, joinRoom: UInt32 = 14, leaveRoom: UInt32 = 15, sayInRoom: UInt32 = 13
     public static let privateMessage: UInt32 = 22, ackPrivateMessage: UInt32 = 23, addUser: UInt32 = 5, wishlistSearch: UInt32 = 103
-    public static let roomList: UInt32 = 64
+    public static let roomList: UInt32 = 64, cantConnectToPeer: UInt32 = 1001
     // peer
     public static let sharedFileListRequest: UInt32 = 4, sharedFileListResponse: UInt32 = 5, fileSearchResponse: UInt32 = 9
     public static let transferRequest: UInt32 = 40, transferResponse: UInt32 = 41, queueUpload: UInt32 = 43, placeInQueue: UInt32 = 44

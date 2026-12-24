@@ -12,9 +12,13 @@ public struct SlskConfig {
     public var username = ""
     public var password = ""
     public var listenPort: UInt16 = 0
+    /// Ask the home router to forward the listening port, so others can reach us directly.
+    public var mapPort = false
     public var downloadsDir: URL
     public var incompleteDir: URL
     public var maxDownloads = 3
+    /// How many different people are being reached at once for waiting downloads; reaching someone does not use a download slot.
+    public var maxContacting = 8
     public var uploadSlots = 3
     public var sharing = false
     /// Bytes per second for uploads; 0 is no limit.
@@ -155,6 +159,12 @@ public final class SlskClient: @unchecked Sendable {
     private var peerByUser: [String: Peer] = [:]
     private var pendingConnect: [UInt32: String] = [:]          // reverse-connection tokens → user
     private var waiters: [String: [(Peer?, String?) -> Void]] = [:]
+    /// The attempt under way to reach a person: its ConnectToPeer token and which of the two routes are known to be dead.
+    private var dialing: [String: (token: UInt32, noDirect: Bool, noRelay: Bool)] = [:]
+#if canImport(dnssd)
+    private var portMap: SlskPortMap?
+#endif
+    private var mapRound = 0                                    // a report from a dropped mapping is ignored
     private var addressQueries: Set<String> = []
     private var addressWaiters: [String: [((String, UInt16)?) -> Void]] = [:]
 
@@ -174,6 +184,7 @@ public final class SlskClient: @unchecked Sendable {
         var part: URL
         var link: SlskLink?
         var retryAt: Date?
+        var contacting = false      // still reaching the person: no download slot used yet
         var windowBytes: UInt64 = 0
         init(info: SlskTransferInfo, dest: URL, part: URL) { self.info = info; self.dest = dest; self.part = part }
     }
@@ -196,6 +207,7 @@ public final class SlskClient: @unchecked Sendable {
     private var messages: [String: [String]] = [:]
     private var pausedUntil = Date.distantPast
     private var playbackGuard = false
+    private var pumping = false
     private var downSpeed = 0.0, upSpeed = 0.0
     private var browsed: [String: [SlskFileResult]] = [:]
     private var diag = SlskDiagnostics()
@@ -216,7 +228,7 @@ public final class SlskClient: @unchecked Sendable {
     // MARK: public control
 
     public func connect() { q.async { self.wantOnline = true; self.backoff = self.config.reconnectBase; self.openServer() } }
-    public func disconnect() { q.async { self.wantOnline = false; self.attempt += 1; self.opening = false; self.server?.close(); self.server = nil; self.addressQueries.removeAll(); self.setState(.offline) } }
+    public func disconnect() { q.async { self.wantOnline = false; self.attempt += 1; self.opening = false; self.server?.close(); self.server = nil; self.addressQueries.removeAll(); self.dropRouterPort(); self.setState(.offline) } }
     public func snapshotNow() -> SlskSnapshot { q.sync { self.makeSnapshot() } }
 
     public func search(_ query: String) {
@@ -286,7 +298,7 @@ public final class SlskClient: @unchecked Sendable {
     /// Playback protection: pause transfers for a while (a stall, a network cast, a live DJ deck).
     public func pauseTransfers(for seconds: TimeInterval) { q.async { self.pausedUntil = Date().addingTimeInterval(seconds); self.applyPause() } }
     /// Hi-res playback from the network: uploads drop to one slot while true.
-    public func setPlaybackGuard(_ on: Bool) { q.async { self.playbackGuard = on } }
+    public func setPlaybackGuard(_ on: Bool) { q.async { self.playbackGuard = on; if !on { self.scheduleUploads() } } }
     public func pauseAll(_ on: Bool) { q.async { self.pausedUntil = on ? .distantFuture : .distantPast; self.applyPause() } }
 
     public func sendPrivateMessage(to user: String, _ text: String) { q.async { self.sendServer(SlskMessages.privateMessage(user: user, text: text), "PrivateMessage to \(user)"); self.messages[user, default: []].append("me: \(text)"); self.dirty = true } }
@@ -340,16 +352,49 @@ public final class SlskClient: @unchecked Sendable {
         setState(.loggingIn)
         if listenPort == 0 {
             // handlers are set on the network thread, before the first bytes can be read, so nothing a peer sends first is lost
-            listenPort = loop.listen(port: config.listenPort, loopbackOnly: Self.isLoopback(config.host)) { [weak self] l in
+            let onLink: (SlskLink) -> Void = { [weak self] l in
                 guard let self else { return }
                 _ = self.makePeer(l, user: nil, type: nil)
                 self.q.async { self.diag.incomingLinks += 1; self.log.add("←", "Incoming link"); self.dirty = true }
-            } ?? 0
+            }
+            let local = Self.isLoopback(config.host)
+            // a fixed port keeps the router's forwarding steady; when it is taken, any free one will do
+            listenPort = loop.listen(port: config.listenPort, loopbackOnly: local, onAccept: onLink)
+                ?? (config.listenPort != 0 ? loop.listen(port: 0, loopbackOnly: local, onAccept: onLink) : nil) ?? 0
             diag.listening = listenPort != 0; diag.listenPort = listenPort
             if listenPort == 0 { log.add("·", "Could not open a listening port: others can only reach us through the server") }
         }
+        mapRouterPort()                                         // answers later; login does not wait for it
         log.add("→", "Login as \(config.username) (password hidden)")
         server?.send(SlskMessages.login(user: config.username, password: config.password))
+    }
+
+    /// The port others should use to reach us.
+    private var announcedPort: UInt16 { diag.mappedPort != 0 ? diag.mappedPort : listenPort }
+
+    private func mapRouterPort() {
+#if canImport(dnssd)
+        guard config.mapPort, portMap == nil, listenPort != 0, !Self.isLoopback(config.host) else { return }
+        mapRound += 1
+        let round = mapRound
+        log.add("·", "Asking the router to forward port \(listenPort)")
+        portMap = SlskPortMap(port: listenPort) { [weak self] external in self?.q.async { self?.routerPort(external, round: round) } }
+#endif
+    }
+
+    private func routerPort(_ external: UInt16, round: Int) {
+        guard round == mapRound, external != diag.mappedPort else { return }
+        diag.mappedPort = external; dirty = true
+        log.add("·", external != 0 ? "The router forwards port \(external)" : "The router forwards no port")
+        sendServer(SlskMessages.setListenPort(announcedPort), "SetListenPort \(announcedPort)")
+    }
+
+    private func dropRouterPort() {
+        mapRound += 1
+#if canImport(dnssd)
+        portMap?.stop(); portMap = nil
+#endif
+        diag.mappedPort = 0
     }
 
     private func serverClosed(_ why: String) {
@@ -377,10 +422,10 @@ public final class SlskClient: @unchecked Sendable {
             guard let r = SlskLoginResult.parse(f) else { return }
             if r.success {
                 backoff = config.reconnectBase; setState(.online(r.greeting)); log.add("←", "Login accepted")
-                server?.send(SlskMessages.setListenPort(listenPort)); server?.send(SlskMessages.setStatus(2))
+                server?.send(SlskMessages.setListenPort(announcedPort)); server?.send(SlskMessages.setStatus(2))
                 let c = config.sharing ? SlskShares.counts(shares) : (0, 0)
                 server?.send(SlskMessages.sharedFoldersFiles(folders: c.0, files: c.1)); server?.send(SlskMessages.haveNoParent(true))
-                log.add("→", "SetListenPort \(listenPort), SetStatus online, SharedFoldersFiles, HaveNoParent")
+                log.add("→", "SetListenPort \(announcedPort), SetStatus online, SharedFoldersFiles, HaveNoParent")
                 pump()
             } else { wantOnline = false; setState(.failed(r.reason)); log.add("←", "Login refused: \(r.reason)"); server?.close() }
         case SlskCode.getPeerAddress:
@@ -390,15 +435,24 @@ public final class SlskClient: @unchecked Sendable {
             if let ws = addressWaiters[a.user] { addressWaiters[a.user] = nil; for w in ws { w(a.host != "0.0.0.0" && a.port != 0 ? (a.host, a.port) : nil) } }
             guard waiters[a.user] != nil else { return }
             if a.host != "0.0.0.0", a.port != 0 { openPeer(user: a.user, host: a.host, port: a.port) }
+            else if let t = dialing[a.user]?.token { noDirectRoute(a.user, t) }
+        case SlskCode.cantConnectToPeer:
+            var r = SlskReader(f.payload)
+            guard let t = r.u32(), let u = pendingConnect[t], dialing[u]?.token == t else { return }
+            log.add("←", "CantConnectToPeer \(u)")
+            dialing[u]?.noRelay = true
+            if dialing[u]?.noDirect == true { giveUp(u, t) }
         case SlskCode.connectToPeer:
             guard let c = SlskConnectToPeer.parse(f) else { return }
             log.add("←", "ConnectToPeer \(c.user) \(c.type) \(c.host):\(c.port)")
             diag.relayRequests += 1; dirty = true
             if store.isBanned(c.user) { return }
             // they cannot reach us: we open the link and pierce their firewall
+            let wanted = c.type == "F" || (c.type == "P" && busyUsers().contains(c.user))
             DispatchQueue.global(qos: .utility).async {
                 _ = self.loop.connect(host: c.host, port: c.port, label: "\(c.type) \(c.user)") { l in
                     let p = self.makePeer(l, user: c.user, type: c.type, host: c.host, port: c.port, ready: true)
+                    l.isProtected = wanted
                     l.onConnect = { [weak self, unowned l] in
                         l.send(SlskMessages.pierceFirewall(token: c.token))
                         self?.q.async { self?.diag.relayConnected += 1; self?.dirty = true; if c.type == "P" { self?.peerReady(p) } }
@@ -443,8 +497,26 @@ public final class SlskClient: @unchecked Sendable {
         p.ready = true
         guard let u = p.user else { return }
         peerByUser[u] = p
+        if dialing.removeValue(forKey: u) != nil { addressQueries.remove(u) }
         let ws = waiters[u] ?? []; waiters[u] = nil
         for w in ws { w(p, nil) }
+        // the person is here now: their songs need not sit out a retry wait
+        for d in downloads where d.info.user == u { if case .retrying = d.info.state { d.info.state = .waiting; d.retryAt = nil } }
+        pump()
+    }
+
+    /// People with a transfer wanted or under way, or being reached right now.
+    private func busyUsers() -> Set<String> {
+        var users = Set(waiters.keys)
+        for d in downloads where d.info.state.isActive { users.insert(d.info.user) }
+        for u in uploads where u.info.state.isActive { users.insert(u.info.user) }
+        return users
+    }
+
+    /// Links to those people are not closed to make room for others.
+    private func shield() {
+        let busy = busyUsers()
+        for p in peers.values where p.type == "P" { p.link.isProtected = p.user.map { busy.contains($0) } ?? false }
     }
 
     /// Gives `done` a ready "P" link to `user`: an existing one, or a new one raced from both sides.
@@ -455,22 +527,48 @@ public final class SlskClient: @unchecked Sendable {
         guard first else { return }
         if !addressQueries.contains(user) { addressQueries.insert(user); sendServer(SlskMessages.getPeerAddress(user), "GetPeerAddress \(user)") }
         let t = token(); pendingConnect[t] = user
+        dialing[user] = (token: t, noDirect: false, noRelay: false)
         sendServer(SlskMessages.connectToPeer(token: t, user: user, type: "P"), "ConnectToPeer \(user) P token \(t)")
         q.asyncAfter(deadline: .now() + config.peerTimeout) {
-            self.pendingConnect[t] = nil; self.addressQueries.remove(user)      // unanswered: ask again next time
-            if let ws = self.waiters[user] { self.waiters[user] = nil; for w in ws { w(nil, "Can't connect to \(user)") } }
+            self.pendingConnect[t] = nil
+            self.giveUp(user, t)
         }
     }
 
+    /// Ends the attempt that carries `token`; a later attempt for the same person is left alone.
+    private func giveUp(_ user: String, _ token: UInt32) {
+        guard dialing[user]?.token == token else { return }
+        dialing[user] = nil; pendingConnect[token] = nil; addressQueries.remove(user)      // unanswered: ask again next time
+        let ws = waiters[user] ?? []; waiters[user] = nil
+        for w in ws { w(nil, "Can't connect to \(user)") }
+    }
+
+    /// We cannot connect to them. The attempt fails at once only when the server has said they cannot connect to us either.
+    private func noDirectRoute(_ user: String, _ token: UInt32) {
+        guard dialing[user]?.token == token else { return }
+        dialing[user]?.noDirect = true
+        if dialing[user]?.noRelay == true { giveUp(user, token) }
+    }
+
     private func openPeer(user: String, host: String, port: UInt16) {
+        let token = dialing[user]?.token ?? 0
         DispatchQueue.global(qos: .utility).async {
-            _ = self.loop.connect(host: host, port: port, label: "P \(user)", timeout: self.config.peerTimeout) { l in
+            let link = self.loop.connect(host: host, port: port, label: "P \(user)", timeout: self.config.peerTimeout) { l in
                 let p = self.makePeer(l, user: user, type: "P", host: host, port: port)
+                l.isProtected = true
+                var connected = false                           // only touched on the network thread
+                let closed = l.onClose
+                l.onClose = { [weak self] why in
+                    closed?(why)
+                    if !connected { self?.q.async { self?.noDirectRoute(user, token) } }
+                }
                 l.onConnect = { [weak self, unowned l] in
+                    connected = true
                     l.send(SlskMessages.peerInit(user: self?.config.username ?? "", type: "P", token: 0))
                     self?.q.async { self?.log.add("→", "PeerInit P to \(user)"); self?.peerReady(p) }
                 }
             }
+            if link == nil { self.q.async { self.noDirectRoute(user, token) } }
         }
     }
 
@@ -489,11 +587,11 @@ public final class SlskClient: @unchecked Sendable {
             case SlskCode.pierceFirewall:
                 guard let t = r.u32() else { p.link.close(); return }
                 if let u = pendingConnect[t] { pendingConnect[t] = nil; p.user = u; p.type = "P"; log.add("←", "PierceFirewall from \(u)"); peerReady(p) }
-                else { p.type = "F"; p.user = nil; log.add("←", "PierceFirewall for a file link") }
+                else { p.type = "F"; p.user = nil; p.link.isProtected = true; log.add("←", "PierceFirewall for a file link") }
             case SlskCode.peerInit:
                 guard let u = r.string(), let t = r.string(), r.u32() != nil else { p.link.close(); return }
                 p.user = u; p.type = t; log.add("←", "PeerInit \(t) from \(u)")
-                if t == "P" { peerReady(p) }
+                if t == "P" { peerReady(p) } else if t == "F" { p.link.isProtected = true }
             default: p.link.close(); return
             }
             if !rest.isEmpty { peerData(p, rest) }
@@ -535,10 +633,10 @@ public final class SlskClient: @unchecked Sendable {
                 d.token = t.token
                 if let s = t.size { d.info.size = s }
                 if Date() < pausedUntil { p.link.send(SlskMessages.transferResponse(token: t.token, allowed: false, reason: "Queued")); return }
-                d.info.state = .connecting
+                d.info.state = .connecting; d.contacting = false
                 p.link.send(SlskMessages.transferResponse(token: t.token, allowed: true)); log.add("→", "TransferResponse allowed"); dirty = true
                 // the file link should open now; without it the download would hold its slot for good
-                q.asyncAfter(deadline: .now() + config.peerTimeout * 3) { if d.token == t.token, d.info.state == .connecting { self.fail(d, "The other side did not open the file link", final: false) } }
+                q.asyncAfter(deadline: .now() + config.peerTimeout * 3) { if d.token == t.token, d.info.state == .connecting { self.fail(d, "The other side did not open the file link", final: false, quick: true) } }
             } else {
                 p.link.send(SlskMessages.transferResponse(token: t.token, allowed: false, reason: "Cancelled"))
             }
@@ -603,39 +701,56 @@ public final class SlskClient: @unchecked Sendable {
         }
     }
 
-    /// Starts waiting downloads up to the limit.
+    /// Starts waiting downloads. Only those about to move or moving count against the limit; reaching a person has its own, wider one.
     private func pump() {
+        // begin() can finish at once over an open link and come back here: the loop below is already on it
+        guard !pumping else { return }
+        shield()
         guard state.isOnline, Date() >= pausedUntil else { dirty = true; return }
-        // only transfers that are connecting or moving use a slot: songs waiting in another person's queue, or waiting to try again, do not
-        let running = downloads.filter { $0.info.state == .connecting || $0.info.state == .transferring }.count
-        var free = config.maxDownloads - running
-        for d in downloads where free > 0 {
-            if case .retrying = d.info.state, let at = d.retryAt, Date() < at { continue }
-            guard d.info.state == .waiting || { if case .retrying = d.info.state { return true }; return false }() else { continue }
-            free -= 1; begin(d)
+        // songs waiting in another person's queue, or waiting to try again, use no slot either
+        let moving = downloads.filter { $0.info.state == .transferring || ($0.info.state == .connecting && !$0.contacting) }.count
+        guard moving < config.maxDownloads else { dirty = true; return }
+        pumping = true; defer { pumping = false }
+        var calling = Set(downloads.filter { $0.contacting && $0.info.state == .connecting }.map(\.info.user))
+        for d in downloads {
+            if case .retrying = d.info.state { if let at = d.retryAt, Date() < at { continue } }
+            else if d.info.state != .waiting { continue }
+            let user = d.info.user
+            // someone already linked or being reached takes all their songs along
+            guard calling.contains(user) || waiters[user] != nil || peerByUser[user]?.link.isOpen == true || calling.count < config.maxContacting else { continue }
+            begin(d)
+            if d.contacting { calling.insert(user) }
         }
         dirty = true
     }
 
     private func begin(_ d: Download) {
-        d.info.state = .connecting; d.info.attempts += 1; dirty = true
+        d.info.state = .connecting; d.contacting = true; d.info.attempts += 1; dirty = true
         let user = d.info.user
         ensurePeer(user) { [self] p, why in
-            guard let p else { fail(d, why ?? "Can't connect", final: false); return }
-            guard d.info.state == .connecting else { return }
+            // cancelled, or their offer for the file arrived first: nothing left to ask
+            let stillWanted = d.contacting && d.info.state == .connecting
+            d.contacting = false
+            guard stillWanted else { return }
+            guard let p else { fail(d, why ?? "Can't connect", final: false, quick: true); return }
             p.link.send(SlskMessages.queueUpload(d.info.path)); log.add("→", "QueueUpload \(d.info.path)")
             d.info.state = .queued(place: nil); dirty = true
-            pump()                                              // a song waiting in the other side's queue frees its slot for the next one
+            pump()                                              // a slot may be free for the next one
             q.asyncAfter(deadline: .now() + 3) { if case .queued = d.info.state, p.link.isOpen { p.link.send(SlskMessages.placeInQueueRequest(d.info.path)) } }
         }
     }
 
-    private func fail(_ d: Download, _ why: String, final: Bool) {
-        d.link?.close(); d.link = nil; d.token = nil
+    /// `quick` marks a mere connection problem: the first two tries after one come sooner.
+    private func fail(_ d: Download, _ why: String, final: Bool, quick: Bool = false) {
+        d.link?.close(); d.link = nil; d.token = nil; d.contacting = false
         if final || d.info.attempts >= config.maxAttempts { d.info.state = .needsAttention(why) }
         else {
             d.info.state = .retrying(why)
-            let delay = min(config.retryCap, config.retryBase * pow(2, Double(d.info.attempts - 1))); d.retryAt = Date().addingTimeInterval(delay)
+            // in units of retryBase: quick ones 0.4, 1, 2, 4... (2 s, 5 s, 10 s...), others 1, 2, 4...
+            let step: Double
+            if quick && d.info.attempts <= 1 { step = 0.4 }
+            else { step = pow(2, Double(d.info.attempts - (quick ? 2 : 1))) }
+            let delay = min(config.retryCap, config.retryBase * step); d.retryAt = Date().addingTimeInterval(delay)
             q.asyncAfter(deadline: .now() + delay) { if case .retrying = d.info.state { self.pump() } }
         }
         persist(d.info, dest: d.dest); dirty = true; pump()
@@ -644,7 +759,7 @@ public final class SlskClient: @unchecked Sendable {
     private func transferLinkLost(_ d: Download) {
         guard d.info.state == .transferring || d.info.state == .connecting else { return }
         if d.info.done >= d.info.size, d.info.size > 0 { return }
-        fail(d, "Connection lost", final: false)
+        fail(d, "Connection lost", final: false, quick: true)
     }
 
     private func fileData(_ p: Peer, _ d: Data) {
@@ -728,6 +843,7 @@ public final class SlskClient: @unchecked Sendable {
 
     /// Takes the next waiting upload in round-robin order over users, while a slot is free.
     private func scheduleUploads() {
+        shield()
         let slots = playbackGuard ? 1 : config.uploadSlots
         guard Date() >= pausedUntil else { return }
         while uploads.filter({ $0.info.state == .connecting || $0.info.state == .transferring }).count < slots {
@@ -772,6 +888,7 @@ public final class SlskClient: @unchecked Sendable {
         DispatchQueue.global(qos: .utility).async {
             let l = self.loop.connect(host: host, port: port, label: "F \(user)") { l in
                 let fp = Peer(l), id = l.id; fp.type = "F"; fp.user = user; fp.fileToken = token
+                l.isProtected = true
                 self.q.async { self.peers[id] = fp; u.link = l }
                 var offsetBuf = Data(), started = false
                 l.onData = { [unowned l] d in
@@ -862,7 +979,7 @@ public final class SlskClient: @unchecked Sendable {
 
     /// For tests and shutdown.
     public func shutdown() {
-        q.sync { self.wantOnline = false; self.attempt += 1; self.timer?.cancel(); self.timer = nil; self.server?.close(); for p in self.peers.values { p.link.close() } }
+        q.sync { self.wantOnline = false; self.attempt += 1; self.timer?.cancel(); self.timer = nil; self.server?.close(); self.dropRouterPort(); for p in self.peers.values { p.link.close() } }
         loop.stopListening(); loop.stop()
     }
     public var listeningPort: UInt16 { q.sync { listenPort } }

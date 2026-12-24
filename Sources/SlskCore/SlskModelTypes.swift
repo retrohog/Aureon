@@ -55,6 +55,7 @@ public struct SlskRoomState: Equatable, Sendable {
 public struct SlskDiagnostics: Equatable {
     public var listening = false
     public var listenPort: UInt16 = 0
+    public var mappedPort: UInt16 = 0     // port the router forwards to us; 0 when it does not
     public var incomingLinks = 0          // peers that connected to us
     public var relayRequests = 0          // ConnectToPeer messages from the server (we connect out)
     public var relayConnected = 0         // of those, links that opened

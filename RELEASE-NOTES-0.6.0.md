@@ -91,17 +91,22 @@ Everything from 0.5.1 is included: steadier casting and multi-room, a more depen
 **New**
 
 - **Unplugging an output.** When the DAC or headphones in use disappear, Aureon moves to the system's output, keeps the queue and your place in the song, and waits on pause. Press play to go on. New outputs also show up in the list by themselves.
+- **Soulseek results by song.** The song name comes first now, with the folder and the person under it. Sort by best match, name, size, quality, length, speed or shortest queue, filter by format and size, or switch back to folders.
+- **Soulseek is on the side rail**, under Sound. If you have signed in before, opening the page signs you in again.
 
 **Fixes**
 
 - **Multi-room and casting.** Starting or stopping a zone while music was playing could corrupt its stream. This is the likely cause of the crashes listed as a known issue in 0.5.0. A speaker that joins mid-song also always gets the start of the stream it needs.
 - **Soulseek downloads that got stuck.** If the other side offered a file and then never sent it, the download held one of your three slots until you restarted. It now gives up after half a minute and tries again.
+- **Soulseek downloads that took ages to start.** After a search, the connections to everyone who answered left no room for the download itself, and people who were offline held up everyone behind them. Downloads now go first, and nobody waits for someone who is away.
+- **Reaching other people on Soulseek.** While you are connected, Aureon asks your router to let others reach you directly, which is faster than going through the server. You can turn this off on the Connection page.
+- **Two mini player buttons in Now Playing.** There is one now, in the top bar, as on every other page.
 - **Soulseek uploads** no longer hold a slot when the other side stops answering, start again after a pause, and stop when you cancel them. A finished upload is no longer sometimes shown as "Connection lost".
 - **Cancelled downloads stay cancelled**, even when the other side offers the file later.
 - **Soulseek reconnecting.** Signing out and in quickly could leave you offline or connected twice.
 - **Pausing Soulseek for more than a minute** no longer drops the transfers that were running.
 - **Long file names in Soulseek downloads.** A very long name with many accented letters could be too long for the disk. It is now shortened correctly.
-- **Smallest window with Soulseek on.** The extra button in the side rail made the page taller than the window, so the edges were cut off. The rail now fits.
+- **Smallest window with Soulseek on.** The extra button in the side rail made the page taller than the window, so the edges were cut off. That no longer happens.
 - **Users who seemed unreachable.** If the server never answered a request for someone's address, Aureon did not ask again until you restarted. Now it does.
 - **Very large search results** and share lists that compress well are read in full.
 - **"Searching…"** goes away when the search is over.
