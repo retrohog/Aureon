@@ -42,6 +42,8 @@ enum TagReader {
         case "flac": return FLACMetadata.read(path: path) ?? FileTags()
         case "m4a", "mp4", "alac", "m4b": return MP4Tags.readAll(path: path) ?? FileTags()
         case "aif", "aiff", "wav", "wave", "aifc": return ID3v2.readContainer(path: path) ?? FileTags()
+        case "wv": return APETags.read(path: path) ?? FileTags()
+        case "opus": return OpusTags.read(path: path) ?? FileTags()
         default:
             // unknown extension: sniff for a leading ID3v2 tag
             if let d = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe), let t = ID3v2.parse(d) { return t }

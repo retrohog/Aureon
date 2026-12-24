@@ -86,7 +86,7 @@ enum WaveformBuilder {
 
     /// Decodes the file once, start to end, and measures each column. Runs on a background task; never on the main or audio threads.
     static func build(path: String, buckets: Int = WaveformOverview.defaultBuckets, cancelled: () -> Bool = { false }) -> WaveformOverview? {
-        guard supports(path: path), buckets > 0, let f = try? LosslessFile(path: path) else { return nil }
+        guard supports(path: path), buckets > 0, let f = try? openLossless(path: path) else { return nil }
         let ch = max(1, f.info.channels), total = Int(f.info.totalFrames)
         guard total > 0 else { return nil }
         var peaks = [UInt32](repeating: 0, count: buckets)

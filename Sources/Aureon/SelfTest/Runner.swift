@@ -31,6 +31,7 @@ enum SelfTestRunner {
               ("resampler.targetSelection", s.targetSelection)]
         t += extraTests()
         t += upscalerTests()
+        t += formatDecoderTests()
         return t
     }
 

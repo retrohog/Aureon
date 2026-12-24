@@ -137,8 +137,10 @@ final class LosslessFile: FrameSource {
 }
 
 /// Opens a local file or a `cloud://` track (streamed from a bucket) for decoding.
-func openLossless(path: String) throws -> LosslessFile {
-    RemoteMedia.isRemote(path) ? try RemoteMedia.openFile(path) : try LosslessFile(path: path)
+func openLossless(path: String) throws -> FrameSource {
+    if RemoteMedia.isRemote(path) { return try RemoteMedia.openFile(path) }
+    if let source = try openExtraFormat(path: path) { return source }
+    return try LosslessFile(path: path)
 }
 
 /// Fully canonical path (every symlink resolved, `/var` → `/private/var`), as the file system itself reports it.

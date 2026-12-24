@@ -552,7 +552,7 @@ final class LibraryStore: @unchecked Sendable {
 
     // MARK: folder import
 
-    static let audioExtensions: Set<String> = ["flac", "m4a", "alac", "wav", "aif", "aiff", "caf"]
+    static let audioExtensions: Set<String> = ["flac", "m4a", "alac", "wav", "aif", "aiff", "caf", "wv", "opus"]
 
     /// Scans `folder`, reading tags (never decoding audio) and updating the library. Unchanged files are skipped by mtime/size.
     /// What the library already knows about the folder comes from one query, so rescanning an unchanged folder costs one stat per file and no database round trip.
@@ -890,7 +890,7 @@ extension LibraryStore {
         let fm = FileManager.default
         let attrs = try? fm.attributesOfItem(atPath: path)
         var facts = FileFacts(path: path, mtime: (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0, size: (attrs?[.size] as? NSNumber)?.int64Value ?? 0)
-        guard let f = try? LosslessFile(path: path) else { return false }
+        guard let f = try? openLossless(path: path) else { return false }
         facts.duration = f.info.duration; facts.sampleRate = f.info.sampleRate; facts.bitDepth = f.info.sourceBits; facts.channels = f.info.channels; facts.codec = f.info.codec
         upsert([(facts, TagInterpreter.interpret(tags, fileName: (path as NSString).lastPathComponent))])
         return true

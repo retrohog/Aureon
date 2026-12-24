@@ -111,7 +111,7 @@ func openAny(_ path: String) throws -> FrameSource {
         guard let s = DsdToPcmSource(f, codec: dsdRateName(f.dsdRate), pcmRate: 176_400, gainDB: 0) else { throw AureonError.message("cannot convert DSD") }
         return s
     }
-    return try LosslessFile(path: path)
+    return try openLossless(path: path)
 }
 
 func cmdInspect(_ path: String) throws {
@@ -123,7 +123,7 @@ func cmdInspect(_ path: String) throws {
         print("format:    1-bit, \(Int(f.dsdRate)) Hz, \(f.channels) ch  → DoP at \(Int(f.dsdRate / 16)) Hz")
         print(String(format: "duration:  %.2f s", Double(f.totalBits) / f.dsdRate))
     } else {
-        let f = try LosslessFile(path: path)
+        let f = try openLossless(path: path)
         let i = f.info
         print("codec:     \(i.codec)")
         print("format:    \(i.sourceBits)-bit, \(Int(i.sampleRate)) Hz, \(i.channels) ch")

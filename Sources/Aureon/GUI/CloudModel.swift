@@ -82,7 +82,7 @@ final class CloudModel: ObservableObject {
         Task {
             do {
                 let page = try await client.list(prefix: prefix, delimiter: nil, maxKeys: 1000)
-                let audio = page.objects.filter { LibraryStore.audioExtensions.contains(($0.key as NSString).pathExtension.lowercased()) }.count
+                let audio = page.objects.filter { CloudImporter.extensions.contains(($0.key as NSString).pathExtension.lowercased()) }.count
                 self.testOK = true
                 self.testResult = audio > 0 ? "Connected. \(audio)\(page.nextToken != nil ? "+" : "") audio files found." : (page.objects.isEmpty ? "Connected, but nothing is stored under this folder." : "Connected, but no FLAC, ALAC, WAV or AIFF files were found in the first \(page.objects.count) objects.")
             } catch {

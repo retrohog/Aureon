@@ -136,6 +136,7 @@ final class CloudRegistry: @unchecked Sendable {
     func openFile(_ path: String) throws -> LosslessFile {
         let r = try reader(for: path)
         let ext = (path as NSString).pathExtension
+        guard ext.lowercased() != "wv" else { throw AureonError.message("WavPack files cannot be streamed from a bucket yet: download them or keep them on disk.") }
         guard !["dsf", "dff"].contains(ext.lowercased()) else { throw AureonError.message("DSD files cannot be streamed from a bucket yet: download them or keep them on disk.") }
         let f = try RemoteAudioHandle.open(reader: r, fileExtension: ext)
         if f.info.duration > 0 { r.setBitrate(bytesPerSecond: Double(r.size) / f.info.duration) }
@@ -194,7 +195,7 @@ enum RemoteTags {
 
 /// Indexes a bucket into the library.
 enum CloudImporter {
-    static let extensions = LibraryStore.audioExtensions
+    static let extensions = LibraryStore.audioExtensions.subtracting(["wv", "opus"])
 
     struct Report: Equatable { var scanned = 0, added = 0, updated = 0, skipped = 0, removed = 0, failed = 0; var errors: [String] = [] }
 

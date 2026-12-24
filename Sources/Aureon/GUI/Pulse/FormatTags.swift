@@ -263,7 +263,8 @@ extension PlayerModel {
     func formatTagInput(bitrate: Int?, track: TrackDTO?) -> FormatTagInput? {
         if let live = formatTagInput(bitrate: bitrate) { return live }
         guard let t = track, t.path == focusItem?.path, t.sampleRate > 0, t.bitDepth > 0 || t.codec.uppercased().contains("DSD") else { return nil }
-        let lossy = ["MP3", "AAC", "OGG", "VORBIS", "OPUS", "WMA"].contains { t.codec.uppercased().contains($0) }
+        let marked = t.codec.lowercased().contains("lossy")
+        let lossy = !marked && ["MP3", "AAC", "OGG", "VORBIS", "OPUS", "WMA"].contains { t.codec.uppercased().contains($0) }
         var src = StreamInfo(sampleRate: t.sampleRate, channels: max(1, t.channels), sourceBits: t.bitDepth, totalFrames: Int64(t.duration * t.sampleRate), codec: lossy ? "\(t.codec) (lossy)" : t.codec)
         src.sourceRate = t.sampleRate
         return FormatTagInput(source: src, output: nil, bitrate: nil, bitPerfect: false, exclusive: exclusive, replayGainDB: nil, stages: [], dspActive: false, deviceName: "")

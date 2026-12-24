@@ -62,7 +62,7 @@ struct SourceTags {
 enum Transcoder {
     static func defaultConcurrency() -> Int { max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 1)) }
 
-    static let supportedExtensions: Set<String> = ["flac", "wav", "aif", "aiff", "aifc", "m4a", "mp4", "alac", "caf", "mp3", "aac", "dsf", "dff", "ogg", "opus"]
+    static let supportedExtensions: Set<String> = ["flac", "wav", "aif", "aiff", "aifc", "m4a", "mp4", "alac", "caf", "mp3", "aac", "dsf", "dff", "ogg", "opus", "wv"]
 
     /// The output file for a source: same name, new extension, never overwriting an existing file.
     static func destination(for source: URL, in folder: URL, format: TranscodeFormat, relativeTo base: URL? = nil, taken: Set<String> = []) -> URL {

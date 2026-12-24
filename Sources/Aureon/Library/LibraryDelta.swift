@@ -16,7 +16,7 @@ enum LibraryIngest {
     /// The stream facts and tags of an audio file (the audio itself is never decoded).
     static func record(url: URL, mtime: Double, size: Int64) throws -> (facts: FileFacts, tags: TrackMetadata) {
         var facts = FileFacts(path: url.path, mtime: mtime, size: size)
-        guard let f = try? LosslessFile(path: url.path) else { throw AureonError.message("unreadable audio") }
+        guard let f = try? openLossless(path: url.path) else { throw AureonError.message("unreadable audio") }
         facts.duration = f.info.duration; facts.sampleRate = f.info.sampleRate; facts.bitDepth = f.info.sourceBits; facts.channels = f.info.channels; facts.codec = f.info.codec
         return (facts, TagInterpreter.interpret(TagReader.read(path: url.path), fileName: url.lastPathComponent))
     }

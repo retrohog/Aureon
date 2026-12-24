@@ -108,6 +108,15 @@ enum ReplayGainReader {
 
     static func read(path: String) -> ReplayGainTags {
         if path.lowercased().hasSuffix(".flac"), let t = readFLAC(path: path) { return t }
+        let ext = (path as NSString).pathExtension.lowercased()
+        if ext == "wv" || ext == "opus" {
+            let raw = TagReader.read(path: path)
+            var tags = ReplayGainTags()
+            for key in ["REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_PEAK"] {
+                if let value = raw.first(key) { apply(key: key, value: value, to: &tags) }
+            }
+            return tags
+        }
         return readAVFoundation(url: URL(fileURLWithPath: path))
     }
 }
