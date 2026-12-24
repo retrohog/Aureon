@@ -125,7 +125,7 @@ struct CloudTests {
 
     private func bytes(_ n: Int, seed: UInt64 = 1) -> Data {
         var x = seed, out = Data(count: n)
-        out.withUnsafeMutableBytes { p in for i in 0..<n { x = x &* 6364136223846793005 &+ 1442695040888963407; p[i] = UInt8(truncatingIfNeeded: x >> 56) } }
+        out.withUnsafeMutableBytes { (p: UnsafeMutableRawBufferPointer) in for i in 0..<n { x = x &* 6364136223846793005 &+ 1442695040888963407; p[i] = UInt8(truncatingIfNeeded: x >> 56) } }
         return out
     }
 
