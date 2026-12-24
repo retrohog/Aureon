@@ -392,7 +392,7 @@ extension CastTests {
 
         for (file, name) in [(tone44, "resampled"), (exact, "exact")] {
             let out = CastOutput(format: CastFormat(sampleRate: 48_000, bitsPerSample: 24, channels: 2))
-            out.lead = 30
+            out.lead = 0.25          // close to real time, as with a speaker: far ahead, the stream would outrun the player and fill in with silence
             _ = try! out.startStreaming()
             var got = Data()
             let lock = NSLock()

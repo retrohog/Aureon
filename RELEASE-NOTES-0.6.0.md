@@ -98,6 +98,8 @@ Everything from 0.5.1 is included: steadier casting and multi-room, a more depen
 - **Cancelled downloads stay cancelled**, even when the other side offers the file later.
 - **Soulseek reconnecting.** Signing out and in quickly could leave you offline or connected twice.
 - **Pausing Soulseek for more than a minute** no longer drops the transfers that were running.
+- **Long file names in Soulseek downloads.** A very long name with many accented letters could be too long for the disk. It is now shortened correctly.
+- **Smallest window with Soulseek on.** The extra button in the side rail made the page taller than the window, so the edges were cut off. The rail now fits.
 - **Users who seemed unreachable.** If the server never answered a request for someone's address, Aureon did not ask again until you restarted. Now it does.
 - **Very large search results** and share lists that compress well are read in full.
 - **"Searching…"** goes away when the search is over.

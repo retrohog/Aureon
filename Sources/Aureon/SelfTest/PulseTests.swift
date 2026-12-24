@@ -1088,14 +1088,14 @@ extension PulseTests {
         let t0 = Date(timeIntervalSinceReferenceDate: 1000)
         expect(abs(TTSpin.angle(base: 0, since: t0, now: t0.addingTimeInterval(TTSpin.secondsPerTurn / 4)) - 90) < 1e-9, "a quarter of a turn in a quarter of the time")
         expect(TTSpin.angle(base: 40, since: nil, now: t0.addingTimeInterval(99)) == 40, "stopped, it holds its angle")
-        // the motor: spins up to speed in about 0.8 s and spools down the same way; the angle follows the speed
+        // the motor: spins up to speed in 0.3 s and spools down the same way; the angle follows the speed
         let spin = TurntableSpin()
         var clock = t0
         spin.advance(to: clock, target: TTMotor.cruise, reduceMotion: false)
-        for _ in 0..<40 { clock = clock.addingTimeInterval(0.02); spin.advance(to: clock, target: TTMotor.cruise, reduceMotion: false) }      // 0.8 s
+        for _ in 0..<30 { clock = clock.addingTimeInterval(TTMotor.ramp / 30); spin.advance(to: clock, target: TTMotor.cruise, reduceMotion: false) }
         expect(abs(spin.speed - TTMotor.cruise) < 1e-9, "at speed after the ramp: \(spin.speed)")
         expect(abs(spin.angle - TTMotor.cruise * TTMotor.ramp / 2) < 1.0, "the turning during the ramp is half of what full speed would give: \(spin.angle)")
-        for _ in 0..<20 { clock = clock.addingTimeInterval(0.02); spin.advance(to: clock, target: 0, reduceMotion: false) }
+        for _ in 0..<15 { clock = clock.addingTimeInterval(TTMotor.ramp / 30); spin.advance(to: clock, target: 0, reduceMotion: false) }
         expect(spin.speed > 0 && spin.speed < TTMotor.cruise, "spooling down takes time, it does not stop dead: \(spin.speed)")
         for _ in 0..<40 { clock = clock.addingTimeInterval(0.02); spin.advance(to: clock, target: 0, reduceMotion: false) }
         expect(spin.speed == 0 && spin.isSettled, "and has stopped after the ramp")
@@ -1310,7 +1310,7 @@ extension PulseTests {
         }
         // the sound page still has its own tab strip, and only the tools in it
         m.go(.tab(.audio))
-        expect(m.currentDestination == .sound && RailDestination.sound.subNav.count == 6, "the Sound page keeps its tools")
+        expect(m.currentDestination == .sound && RailDestination.sound.subNav.count == 7, "the Sound page keeps its tools")
     }
 
     /// Every layout of Now Playing, with the lyrics on and off, at the smallest, the usual and a large window: the dock (transport, seek, queue, mini player) is

@@ -465,8 +465,9 @@ struct UpscalerTests {
         let mark2 = sink.frameCount
         end = Date().addingTimeInterval(25)
         while sink.frameCount < mark2 + 10 * 48_000 && Date() < end { usleep(20_000) }
-        let late = Array(sink.samples.suffix(24_000 * 2))
-        let h3off = amplitude(late, channels: 2, rate: 48_000, freq: 1320, skip: 0, count: 24_000)
+        // the station repeats a six-second tone, and the click where it starts over is heard at every frequency: take the quietest of four half seconds
+        let late = Array(sink.samples.suffix(96_000 * 2))
+        let h3off = (0..<4).map { amplitude(late, channels: 2, rate: 48_000, freq: 1320, skip: $0 * 24_000, count: 24_000) }.min()!
         expect(db(h3off) < -60, "off again: the harmonic is gone without a rebuild: \(db(h3off)) dB")
         p.send(.stop); _ = p.waitUntilFinished(timeout: 8)
     }

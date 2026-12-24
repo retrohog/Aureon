@@ -53,7 +53,9 @@ struct StageInteractionTests {
         writeWAV(wav, rate: 8000, bits: 16, frames: 16_000) { f, _ in Int(6000 * sin(Double(f) * 0.2)) }
         m.add(urls: [wav])
         m.tab = .home
-        let host = NSHostingView(rootView: AnyView(ContentView(stage: stage).environmentObject(m).frame(width: 1200, height: 800).preferredColorScheme(.dark)))
+        LayoutProbe.enabled = true
+        let probe = LayoutProbe.begin()
+        let host = NSHostingView(rootView: AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, probe).frame(width: 1200, height: 800).preferredColorScheme(.dark)))
         host.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
         let win = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         win.contentView = host
@@ -107,7 +109,7 @@ struct StageInteractionTests {
         ud.set(false, forKey: "aureon.lyrics.show")
         let savedExpanded = ud.object(forKey: "aureon.lyrics.expanded")
         let r = makeRig()
-        defer { r.win.orderOut(nil); r.win.contentView = nil; ud.set(savedShow, forKey: "aureon.lyrics.show"); ud.set(savedExpanded, forKey: "aureon.lyrics.expanded") }
+        defer { LayoutProbe.enabled = false; r.win.orderOut(nil); r.win.contentView = nil; ud.set(savedShow, forKey: "aureon.lyrics.show"); ud.set(savedExpanded, forKey: "aureon.lyrics.expanded") }
         pump(1.0, r.host)
         let before = probe(r)
         expect(before.rail > 10 && before.bar > 0, "the window answers clicks to begin with: \(before)")

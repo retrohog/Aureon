@@ -153,7 +153,11 @@ struct RemoteTests {
         let wav = sineWAV(f.dir.appendingPathComponent("art.wav"), rate: 44_100, freq: 440, amp: 0.3, seconds: 0.5)
         let flac = f.dir.appendingPathComponent("art.flac"); expect(encode(wav, to: flac, alac: false))
         let img = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 400, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        for x in 0..<600 { for y in 0..<400 { img.setColor(NSColor(red: CGFloat(x) / 600, green: CGFloat(y) / 400, blue: 0.5, alpha: 1), atX: x, y: y) } }
+        let px = img.bitmapData!
+        for y in 0..<400 { for x in 0..<600 {
+            let at = y * img.bytesPerRow + x * 4
+            px[at] = UInt8(x * 255 / 600); px[at + 1] = UInt8(y * 255 / 400); px[at + 2] = 128; px[at + 3] = 255
+        } }
         injectFLACPicture(flac.path, image: img.representation(using: .png, properties: [:])!)
         var m = TrackMetadata(); m.title = "Art"
         f.library.upsert([(FileFacts(path: flac.path, duration: 1, sampleRate: 44_100, bitDepth: 16, channels: 2, codec: "FLAC", mtime: 1, size: 1), m)])

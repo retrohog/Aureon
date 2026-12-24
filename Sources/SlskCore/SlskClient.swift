@@ -47,12 +47,18 @@ public enum SlskPaths {
         return t == ".." ? "" : t
     }
     /// A Mac refuses names over 255 bytes. A longer one loses characters from its end, never the extension; the limit leaves room for the part file's prefix.
+    /// Counted the way file paths are stored, with accents as separate marks: é takes three bytes there, not two.
     static func fit(_ name: String, limit: Int = 230) -> String {
-        guard name.utf8.count > limit else { return name }
+        func bytes(_ s: String) -> Int { s.decomposedStringWithCanonicalMapping.utf8.count }
+        guard bytes(name) > limit else { return name }
         let ext = (name as NSString).pathExtension
         let tail = ext.isEmpty || ext.utf8.count > 10 ? "" : "." + ext
-        var stem = String(name.dropLast(tail.count))
-        while stem.utf8.count + tail.utf8.count > limit { stem.removeLast() }
+        var room = limit - bytes(tail), stem = ""
+        for c in name.dropLast(tail.count) {
+            room -= bytes(String(c))
+            if room < 0 { break }
+            stem.append(c)
+        }
         return stem + tail
     }
     public static func partName(user: String, remote: String) -> String {

@@ -334,7 +334,7 @@ struct PulseRail: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(RailDestination.rail(soulseek: slsk.enabled)) { RailItem(destination: $0) }
+            ForEach(RailDestination.rail(soulseek: slsk.enabled)) { RailItem(destination: $0).layoutPriority(1) }
             Spacer(minLength: 0)
         }
         .padding(.top, 8).frame(width: Metrics.railWidth)
@@ -358,7 +358,7 @@ struct RailItem: View {
                 Text(destination.rawValue).font(Typo.sans(11, on ? .medium : .regular)).lineLimit(1)
             }
             .foregroundStyle(on || hover.v ? Brand.ink : Brand.inkSecondary)
-            .frame(width: 60, height: 58)
+            .frame(width: 60).frame(minHeight: 48, maxHeight: 58)       // seven of them still fit the smallest window
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Brand.panel2 : Brand.ink.opacity(hover.v ? 0.06 : 0)))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
