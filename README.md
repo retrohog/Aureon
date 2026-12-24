@@ -4,7 +4,7 @@
 
 <br/>
 
-[![Download Aureon 0.5.1](https://img.shields.io/badge/Download-Aureon%200.5.1-f0b45f?style=for-the-badge&logo=apple&logoColor=111111)](https://github.com/retrohog/Aureon/releases/latest)
+[![Download Aureon 0.6.0](https://img.shields.io/badge/Download-Aureon%200.6.0-f0b45f?style=for-the-badge&logo=apple&logoColor=111111)](https://github.com/retrohog/Aureon/releases/latest)
 
 ![Apple Silicon and Intel](https://img.shields.io/badge/Apple%20Silicon%20%C2%B7%20Intel-macOS%2013%2B-1c2340?style=flat-square&logo=apple&logoColor=white)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)](Package.swift)
@@ -20,10 +20,10 @@ their own sample rate and bit depth into 32-bit integers, a lock-free ring buffe
 signal-path view shows every stage in the chain. Upsampling, EQ, crossfeed, room correction and DSD are there when you
 switch them on; when they are off they are out of the path, not set to neutral.
 
-> **Status: early (0.5).** What could not be verified without special hardware, accounts or signing is listed under
+> **Status: early (0.6).** What could not be verified without special hardware, accounts or signing is listed under
 > [Known issues](#known-issues) and [Not verified](#not-verified-on-real-hardware-or-accounts).
 >
-> **Platforms:** 0.5.1 runs on **Apple Silicon and Intel Macs, macOS 13 Ventura or later**. The Windows version follows
+> **Platforms:** 0.6.0 runs on **Apple Silicon and Intel Macs, macOS 13 Ventura or later**. The Windows version follows
 > separately. The app is not notarised yet, so the first launch needs right-click → **Open**.
 
 <br/>
@@ -32,10 +32,31 @@ switch them on; when they are off they are out of the path, not set to neutral.
 
 |  |  |  |
 |:--|:--|:--|
-| **Bit-perfect by default**<br/>FLAC, ALAC, WAV and AIFF at their native rate and depth, gapless, with exclusive mode and automatic rate switching. | **Sound shaping, opt-in**<br/>Sinc upsampling, PCM→DSD up to DSD512, EQ, AutoEQ, crossfeed, room correction and dither. | **Signal path**<br/>Shows every stage, and marks the first one that changes a sample. |
-| **Soulseek, built in**<br/>Search, download and share from inside the player, with finished albums joining your library. Off until you switch it on. | **Nine Now Playing layouts**<br/>Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax, with a quality tag that tells the truth about each file. | **DJ console**<br/>A new console in the style of professional DJ software. Optional, and off until you turn it on. |
+| **Bit-perfect by default**<br/>FLAC, ALAC, WAV, AIFF and WavPack at their native rate and depth, gapless, with exclusive mode and automatic rate switching. | **Sound shaping, opt-in**<br/>Sinc upsampling, PCM→DSD up to DSD512, EQ, AutoEQ, crossfeed, room correction and dither. | **Signal path**<br/>Shows every stage, and marks the first one that changes a sample. |
+| **Soulseek, built in**<br/>Search, download and share from inside the player, with finished albums joining your library. Off until you switch it on. | **Nine Now Playing layouts**<br/>Geek mode, VU meters, Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax, with a quality tag that tells the truth about each file. | **DJ console**<br/>A new console in the style of professional DJ software. Optional, and off until you turn it on. |
 
 <br/>
+
+## What's new in 0.6.0
+
+<img src="Docs/images/0.6/banner.svg" alt="Aureon 0.6" width="100%" />
+
+| | |
+|:--|:--|
+| **Geek mode and VU meters** | Two new Now Playing layouts. Geek mode is the default, with the format, the path to the DAC, levels and buffers next to the cover. |
+| **Your DACs** | A profile for each output, a page that shows what the DAC can do, and Aureon returns to a DAC when you plug it in again. |
+| **The Lab** | Prove that a digital path is bit-perfect, compare two DACs blind, and correct your room with a microphone. |
+| **Know your music** | A check for fake hi-res files, a best version finder, a listening report and Discogs pressings. |
+| **Library** | Smart playlists, M3U import and export, CUE sheets, WavPack and Opus. |
+| **Servers and network** | Jellyfin and Plex, streaming the file itself to a network DAC, and Aureon as a network player. |
+| **Phone remote** | Control Aureon from any phone's browser on your Wi-Fi. Off until you switch it on. |
+| **Everyday** | Media keys, global shortcuts, a sleep timer, two EQs side by side, and links for the Shortcuts app. |
+
+The full list is in the [release notes](RELEASE-NOTES-0.6.0.md).
+
+<img src="Docs/images/0.6/windows.svg" alt="Aureon is coming to Windows" width="100%" />
+
+**The same planet, a new window.** With 0.6 out, work turns to a Windows version: a native Windows 11 app with its own look, not a copy of the Mac one squeezed into a window. It starts with the part that matters most, sending your music to the DAC untouched. There is no date yet.
 
 ## What's new in 0.5.1
 
@@ -98,7 +119,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 
 | | |
 |:--|:--|
-| **Lossless playback** | FLAC, ALAC, WAV and AIFF decode to 32-bit integers. Gapless between tracks of one format; the device clock follows each track. |
+| **Lossless playback** | FLAC, ALAC, WAV, AIFF and WavPack decode to 32-bit integers. Gapless between tracks of one format; the device clock follows each track. |
 | **DSD** | DSF and DFF play as **DoP** (bits untouched, markers continue across tracks) or convert to PCM. DSD up to 1024 decodes faster than real time. |
 | **Transitions** | Gapless by default. Choose **crossfade** (1–12 s) or transitions that skip silence, keep existing fades and match loudness. Albums stay gapless. |
 | **Memory playback** | Whole tracks load into RAM first, so playback does no disk reads. |
@@ -106,6 +127,8 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 | **Multichannel** | 5.1 and 7.1 play at their own channel count when the device has the outputs, otherwise through an ITU-R BS.775 downmix. |
 | **Exclusive mode** | Hog mode and automatic sample-rate switching per track, with an integer physical format where the device offers one. |
 | **ABX testing** | Sample-aligned, loudness-matched, double-blind trials, scored with a p-value. |
+| **DAC profiles** | Each output keeps its own volume limit and sound settings, and Aureon returns to a DAC when it is plugged in again. |
+| **The Lab** | A digital loopback test that compares every sample, two DACs switched instantly with a blind test, and room correction from microphone sweeps. |
 
 ### Sound shaping
 
@@ -115,6 +138,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 | **PCM → DSD** | Turns any music into DSD64–DSD512 for a DoP DAC: your filter, half-band interpolation, then a 5th or 7th-order noise-shaping modulator. Off by default. [Details](Docs/DSD-OUTPUT.md) |
 | **EQ and correction** | 10-band parametric EQ, AutoEQ headphone profiles, BS2B crossfeed, partitioned-FFT room correction from REW impulse responses, Audio Unit plug-ins. |
 | **Dither** | TPDF and noise-shaped dither for the last bits. |
+| **EQ comparison** | Two EQs side by side while the music plays, matched in loudness by estimate, with a blind test. |
 
 
 ### Now Playing and interface
@@ -159,6 +183,11 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 | **Duplicates** | Finds songs and albums you have twice, recommends the best copy, and moves the rest to the Trash only after you confirm. |
 | **Deep Dive** | Identify untagged files (AcoustID), then MusicBrainz credits, Wikipedia biographies and cover art. |
 | **Booklets** | PDFs next to an album open in a digital booklet reader. |
+| **Playlists** | Smart playlists filled by rules, M3U import and export, and CUE sheets. |
+| **Is it really hi-res?** | Estimates from a file's spectrum whether it was made from a CD or a lossy file. |
+| **Best version** | Compares the copies you own by dynamic range, loudness and real resolution. |
+| **Listening report** | Your year in hours, artists, albums and formats, counted on your Mac. |
+| **Discogs** | Pressings, labels and credits of the playing album, with your own token. |
 
 ### Outputs, rooms and casting
 
@@ -167,7 +196,10 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 | **Speaker set-up** | Several outputs at once, each with a job (stereo, left, right, centre, ambience, bass), a distance, a level and a delay. Levels follow the volume in each device's own decibel steps, and outputs are time-aligned from their reported latency. |
 | **Cast and rooms** | The processed output as lossless FLAC to Chromecast and Nest speakers, multi-room zones across Sonos, DLNA and Chromecast, and the system AirPlay picker. |
 | **Radio and podcasts** | Free stations worldwide, including lossless FLAC streams, optionally upsampled to the DAC's best rate. A podcast directory and RSS. |
-| **Cloud and servers** | Your own Backblaze B2, S3, R2, Wasabi or MinIO bucket, Navidrome / Subsonic, and Lyrion Music Server. |
+| **Cloud and servers** | Your own Backblaze B2, S3, R2, Wasabi or MinIO bucket, Navidrome / Subsonic, Lyrion Music Server, Jellyfin and Plex. |
+| **Network DACs** | Hands a UPnP / DLNA streamer the file itself, or a FLAC copy at the same rate and depth. |
+| **Network player** | Aureon can appear as a UPnP / DLNA player that other apps send music to. Off by default. |
+| **Phone remote** | A web page for any phone on your Wi-Fi, paired with a one-time code. Off by default. |
 
 ### DJ mode and MIDI
 
@@ -184,6 +216,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 | **Rip and convert** | Secure CD ripping with AccurateRip and MusicBrainz; batch transcoding to AAC, Apple Lossless or FLAC. |
 | **Scrobbling and presence** | Last.fm, ListenBrainz and Discord Rich Presence, with an offline retry queue. Secrets live in the Keychain. |
 | **Headless and remote** | `Aureon daemon` serves JSON-RPC over WebSocket with Bonjour discovery and pairing, for a companion app. |
+| **Shortcuts and keys** | Media keys, the macOS Now Playing panel, global shortcuts, a sleep timer, and `aureon://` links for the Shortcuts app. |
 | **Diagnostics** | `Aureon hwdebug` tests exclusive mode, integer formats, rate switching and callback health on your DAC. |
 
 The complete list, with what each feature has been verified against, is in [Docs/FEATURES.md](Docs/FEATURES.md).
@@ -194,15 +227,15 @@ The complete list, with what each feature has been verified against, is in [Docs
 
 | | Status |
 |:--|:--|
-| **Apple Silicon Mac**, macOS 13 or later | Released: 0.5.1 (arm64 build) |
-| **Intel Mac**, macOS 13 or later | Released: 0.5.1 (universal build). Not yet tested on Intel hardware |
-| **Windows** | In development; follows separately |
+| **Apple Silicon Mac**, macOS 13 or later | Released: 0.6.0 (arm64 build) |
+| **Intel Mac**, macOS 13 or later | Released: 0.6.0 (universal build). Not yet tested on Intel hardware |
+| **Windows** | Coming next: a native Windows 11 app. No date yet |
 
 <br/>
 
 ## Install
 
-1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest) and drag **Aureon** to **Applications**: **Aureon-0.5.1.dmg** for Apple Silicon, or **Aureon-0.5.1-universal.dmg** for Intel Macs (it runs on both). Each has a matching `.pkg` installer.
+1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest) and drag **Aureon** to **Applications**: **Aureon-0.6.0.dmg** for Apple Silicon, or **Aureon-0.6.0-universal.dmg** for Intel Macs (it runs on both). Each has a matching `.pkg` installer.
 2. The app is not notarised yet. On first launch, right-click it and choose **Open**.
 3. Allow access to your music folders when macOS asks.
 
@@ -230,6 +263,10 @@ swift build -c release
 - **Cloud storage has been run against an in-memory S3 server**, not a live account. DSD files cannot be streamed from a bucket or server.
 - **CD ripping has been run against a simulated drive.** No drive-offset database is bundled.
 - **Discord, Last.fm, ListenBrainz, AcoustID, MusicBrainz and artwork lookups** have been run against canned responses; you supply your own keys.
+- **Jellyfin, Plex and Discogs** have been run against canned responses, not live servers or accounts.
+- **The phone remote, the network player and direct streaming** have not been tried with a wide range of phones, apps and streamers.
+- **The Lab tools** need a real loopback, two DACs or a microphone; their arithmetic is tested with simulated recordings.
+- **WavPack and Opus** are tested with generated files.
 - **The headphone cue** in DJ mode has only been run with simulated devices.
 
 <br/>

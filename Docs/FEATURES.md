@@ -147,6 +147,12 @@ The engine is complete: a C++ overlap-add and watchdog core (`AureonNeuralCore`)
 - **Albums, Artists, Songs** pages with sorting, quality filters, A–Z grouping, grid or list, and a cover-size slider. Hi-res marks on album art.
 - **Always current without rescanning.** An FSEvents watcher notices changes, including those made while Aureon was closed (it replays the history since the last event it handled), and compares only the files that changed. A full sweep still runs every 14 days. A folder that suddenly lists empty (an unplugged drive) is never wiped.
 - **Liked Songs and playlists**, a heart on every song, and "Add to Playlist" in every song menu.
+- **Smart playlists** filled by rules, **M3U** import and export, and **CUE sheets**: any track of a one-file album can be started, and playback runs on from there.
+- **WavPack and Opus.** WavPack lossless, hybrid (marked lossy) and float, with every block's checksum verified; Opus in mono and stereo. Neither can be streamed from a bucket or server. Tested with generated files only.
+- **Is it really hi-res?** Reads parts of a file and judges from its spectrum whether it was likely made from a CD or a lossy file. An estimate: quiet or dull recordings get "cannot tell".
+- **Best version finder.** Compares the copies you own by dynamic range, loudness, true peak and real resolution, and says why one looks best. It removes nothing.
+- **Listening report.** Hours, artists, albums, songs, formats and times of day for each year, from a log kept on this Mac.
+- **Discogs.** Pressings, labels, credits and identifiers of the playing album, with your own token. **Simulated only.**
 - **Duplicate finder.** Reviews songs and albums you have twice, recommends the best copy (lossless, resolution, size), shows what would go and why, and moves the rest to the Trash only after you confirm. "feat." artists are folded into their host artist.
 - **Deep Dive.** Identify untagged files with AcoustID/Chromaprint (needs `fpcalc`), then fetch MusicBrainz credits, Wikipedia biographies, cover art and releases.
 - **Artwork.** Missing covers are fetched from the iTunes Search API, then MusicBrainz and the Cover Art Archive, with strict album/artist matching and an on-disk cache. It can be switched off. Artist portraits come from Deezer and Wikipedia, with an offline mosaic of the artist's own covers as a fallback.
@@ -304,6 +310,13 @@ A two-deck console on one mixer clock.
 - **Podcasts** from Apple's public directory and each show's RSS feed, downloaded before playing so seeking and the full signal path work as for any file.
 - **Cloud and servers.** Your own Backblaze B2, Amazon S3, Cloudflare R2, Wasabi or MinIO bucket (SigV4, keys in the Keychain), Navidrome / Subsonic servers and Lyrion Music Server, streamed through a chunked reader with read-ahead, retries and next-track warming so playback stays gapless. **Simulated only.** Run against in-memory servers that verify every signature, not live accounts.
 - **Simulated only.** **Speaker set-up.** Play through several outputs at once, each with a job: stereo, left, right, centre, ambience or bass. Each output has a distance, a level trim and an extra delay (−50 to +500 ms). Levels follow the volume in each device's own decibel steps, with a starting level per job (ambience sits 6 dB behind the music), and outputs are time-aligned from their reported latency. Ambience keeps the low notes exactly as the stereo speakers play them. Run against simulated devices; not measured on real speakers.
+- **Jellyfin and Plex.** Browse, search, play the original files or add them to the library; the server is never asked to transcode. Tokens are kept in the Keychain. **Simulated only.**
+- **Direct to a network DAC.** A UPnP / DLNA player fetches the file itself, or a FLAC copy at the same rate and depth, and Aureon follows along. Falls back to the live zone stream. **Simulated only.**
+- **Network player.** Aureon can appear as a UPnP / DLNA renderer on the local network. Off by default; this standard has no pairing. **Simulated only.**
+- **Phone remote.** A page for any phone's browser on the same network, paired with a one-time code. Off by default and not encrypted. The volume never passes your limit. **Simulated only.**
+- **The Lab.** A loopback test that compares every sample, two outputs switched instantly with a blind test, and room correction from microphone sweeps, saved as a filter for the convolution stage. **Simulated only.**
+- **DAC profiles.** Exclusive access, rate, DSD, upsampling, headphone correction and volume limit are kept for each output.
+- **Keys and links.** Media keys, the macOS Now Playing panel, global shortcuts, a sleep timer, and `aureon://` links (`toggle`, `next`, `playlist?name=`, `play?name=`, `sleep?minutes=`) for the Shortcuts app.
 - **Cast, multi-room and AirPlay.** The processed output is encoded to lossless FLAC on the fly and sent to Chromecast / Google Home / Nest. Multi-room zones feed Sonos, DLNA/UPnP and Chromecast with sample-exact per-room delay and an "Align rooms" step. AirPlay uses the system route picker. **Simulated only.** Verified against software speakers, not physical ones.
 - **Rip CD.** Native IOKit drive access with C2 error pointers, secure re-reads with voting, offset correction, **AccurateRip** v1/v2 verification, MusicBrainz tags and covers, FLAC / Apple Lossless / WAV, CUE sheet and log; BIN/CUE images too. **Simulated only.** Run against a simulated drive.
 - **Convert.** Multithreaded batch transcoding to AAC, Apple Lossless or FLAC with optional R128 levelling that never lets a true peak pass the ceiling, tags and cover art carried over, and the folder structure mirrored. Also available from the terminal.
@@ -319,7 +332,7 @@ A two-deck console on one mixer clock.
 Listed so nothing here is a surprise:
 
 - **Tidal, Qobuz and Spotify.** They hand lossless streams only to their own apps and partners. Aureon does not circumvent that.
-- **MQA** and **UPnP renderer** output.
+- **MQA**, **Monkey's Audio (APE)**, DSD WavPack and multichannel Opus.
 - **An iOS companion app.** The protocol, a Foundation-only client library and a library-sync mirror are included; the app is not.
 - **Beat-matched transitions** between queued songs. The DJ console beat-matches; queue playback does not.
 - **Keylock and scratching** in DJ mode, and **MIDI output / LED feedback**.
