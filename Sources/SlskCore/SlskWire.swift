@@ -60,15 +60,16 @@ public struct SlskFrameParser {
     public mutating func feed(_ d: Data) -> [SlskFrame] {
         guard !failed else { return [] }
         buffer.append(d)
-        var out: [SlskFrame] = []
-        while buffer.count >= 8 {
-            let len = Int(buffer.u32(at: 0))
+        var out: [SlskFrame] = [], used = 0            // the frames already cut are dropped once, at the end
+        while buffer.count - used >= 8 {
+            let len = Int(buffer.u32(at: used))
             if len < 4 || len > Self.maxFrame { failed = true; buffer.removeAll(); return out }
-            guard buffer.count >= 4 + len else { break }
-            let code = buffer.u32(at: 4)
-            out.append(SlskFrame(code: code, payload: Data(buffer[(buffer.startIndex + 8)..<(buffer.startIndex + 4 + len)])))
-            buffer = Data(buffer.dropFirst(4 + len))
+            guard buffer.count - used >= 4 + len else { break }
+            let code = buffer.u32(at: used + 4), start = buffer.startIndex + used
+            out.append(SlskFrame(code: code, payload: Data(buffer[(start + 8)..<(start + 4 + len)])))
+            used += 4 + len
         }
+        if used > 0 { buffer = Data(buffer.dropFirst(used)) }
         return out
     }
     /// Bytes held back for the next chunk.
@@ -296,14 +297,15 @@ public enum SlskZlib {
         guard d.count >= 6, d[d.startIndex] & 0x0f == 8, (UInt16(d[d.startIndex]) << 8 | UInt16(d[d.startIndex + 1])) % 31 == 0 else { return nil }
         let body = d.dropFirst(2).dropLast(4)
         if body.isEmpty { return nil }
-        var out = Data(), cap = max(4096, body.count * 6)
-        while cap <= limit {
-            var buf = [UInt8](repeating: 0, count: cap)
-            let src = Array(body)
-            let n = compression_decode_buffer(&buf, cap, src, src.count, nil, COMPRESSION_ZLIB)
+        var out = Data(), cap = min(limit, max(4096, body.count * 6))
+        while true {
+            let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: cap)
+            defer { buf.deallocate() }
+            let n = body.withUnsafeBytes { compression_decode_buffer(buf, cap, $0.bindMemory(to: UInt8.self).baseAddress!, $0.count, nil, COMPRESSION_ZLIB) }
             if n == 0 { return nil }
-            if n < cap { out = Data(buf[0..<n]); break }
-            cap *= 4
+            if n < cap { out = Data(bytes: buf, count: n); break }
+            if cap >= limit { return nil }
+            cap = min(limit, cap * 4)
         }
         guard !out.isEmpty || body.count <= 2 else { return nil }
         let want = d.suffix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
@@ -312,7 +314,14 @@ public enum SlskZlib {
 
     static func adler32(_ d: Data) -> UInt32 {
         var a: UInt32 = 1, b: UInt32 = 0
-        for byte in d { a = (a + UInt32(byte)) % 65521; b = (b + a) % 65521 }
+        d.withUnsafeBytes { p in
+            var i = 0
+            while i < p.count {
+                let end = min(i + 5552, p.count)       // the most bytes that can be summed before 32 bits overflow
+                while i < end { a &+= UInt32(p[i]); b &+= a; i += 1 }
+                a %= 65521; b %= 65521
+            }
+        }
         return b << 16 | a
     }
 }

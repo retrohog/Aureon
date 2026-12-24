@@ -19,7 +19,8 @@ public final class SlskLink: @unchecked Sendable {
     /// Set by the owner of a link that must stay open while idle (the server link).
     public var keepOpen = false
     /// While true, nothing is read from the socket (the receiver is behind).
-    public var readPaused = false
+    public var readPaused: Bool { get { loop.isPaused(self) } set { loop.setPaused(self, newValue) } }
+    fileprivate var paused = false
     public var onConnect: (() -> Void)?
     public var onData: ((Data) -> Void)?
     public var onClose: ((String?) -> Void)?
@@ -31,8 +32,9 @@ public final class SlskLink: @unchecked Sendable {
         self.id = id; self.fd = fd; self.label = label; self.connecting = connecting; self.loop = loop
     }
 
-    public func send(_ d: Data) { loop.queue(self, d) }
-    public func send(_ f: SlskFrame) { loop.queue(self, f.encoded()) }
+    /// False when the link has closed and the data was not taken.
+    @discardableResult public func send(_ d: Data) -> Bool { loop.queue(self, d) }
+    public func send(_ f: SlskFrame) { _ = loop.queue(self, f.encoded()) }
     /// Sends what is queued, then closes.
     public func closeWhenFlushed() { loop.flushThenClose(self) }
     public func close() { loop.requestClose(self, reason: nil) }
@@ -73,12 +75,13 @@ public final class SlskLoop: @unchecked Sendable {
         for l in all { requestClose(l, reason: nil) }
     }
 
-    private func poke() { var b: UInt8 = 1; _ = write(wake.1, &b, 1) }
+    private func poke() { lock.lock(); if wake.1 >= 0 { var b: UInt8 = 1; _ = write(wake.1, &b, 1) }; lock.unlock() }
 
     // MARK: opening
 
     /// Starts a connection; `onConnect` or `onClose` follows on the loop thread. Returns nil when the link limit is reached.
-    public func connect(host: String, port: UInt16, label: String, timeout: TimeInterval = 10) -> SlskLink? {
+    /// `setup` runs before the loop sees the link: handlers set there cannot miss a connection that opens or is refused at once.
+    public func connect(host: String, port: UInt16, label: String, timeout: TimeInterval = 10, setup: (SlskLink) -> Void = { _ in }) -> SlskLink? {
         lock.lock()
         if links.count >= maxLinks { lock.unlock(); return nil }
         lock.unlock()
@@ -95,8 +98,10 @@ public final class SlskLoop: @unchecked Sendable {
         if r != 0 && errno != EINPROGRESS { Darwin.close(fd); return nil }
         lock.lock()
         let l = SlskLink(id: nextID, fd: fd, label: label, connecting: true, loop: self); nextID += 1
+        lock.unlock()
         l.deadline = Date().addingTimeInterval(timeout)
-        links[l.id] = l; lock.unlock()
+        setup(l)
+        lock.lock(); if l.isOpen { links[l.id] = l }; lock.unlock()
         poke(); return l
     }
 
@@ -123,7 +128,23 @@ public final class SlskLoop: @unchecked Sendable {
 
     // MARK: sending and closing
 
-    fileprivate func queue(_ l: SlskLink, _ d: Data) { lock.lock(); if l.isOpen { l.out.append(d) }; lock.unlock(); poke() }
+    fileprivate func queue(_ l: SlskLink, _ d: Data) -> Bool {
+        lock.lock()
+        let open = l.isOpen, idle = l.out.isEmpty
+        if open { l.out.append(d) }
+        lock.unlock()
+        if open && idle { poke() }          // otherwise the loop is already waiting to write to this link
+        return open
+    }
+    fileprivate func isPaused(_ l: SlskLink) -> Bool { lock.lock(); defer { lock.unlock() }; return l.paused }
+    fileprivate func setPaused(_ l: SlskLink, _ on: Bool) {
+        lock.lock()
+        let changed = l.paused != on
+        l.paused = on
+        if changed { l.lastActivity = Date() }
+        lock.unlock()
+        if changed { poke() }               // reading starts again at once, not at the next half-second
+    }
     fileprivate func queued(_ l: SlskLink) -> Int { lock.lock(); defer { lock.unlock() }; return l.out.count }
     fileprivate func flushThenClose(_ l: SlskLink) { lock.lock(); l.closeAfterFlush = true; lock.unlock(); poke() }
     fileprivate func requestClose(_ l: SlskLink, reason: String?) { lock.lock(); closing.append((l, reason)); lock.unlock(); poke() }
@@ -142,8 +163,9 @@ public final class SlskLoop: @unchecked Sendable {
             for l in links.values where l.isOpen {
                 var ev: Int16 = 0
                 if l.connecting { ev = Int16(POLLOUT) } else {
-                    if !l.readPaused { ev |= Int16(POLLIN) }
+                    if !l.paused { ev |= Int16(POLLIN) }
                     if !l.out.isEmpty { ev |= Int16(POLLOUT) }
+                    if ev == 0 { continue }          // paused: a hang-up would wake poll() over and over with nothing to do about it
                 }
                 fds.append(pollfd(fd: l.fd, events: ev, revents: 0)); owners.append(l)
             }
@@ -165,8 +187,7 @@ public final class SlskLoop: @unchecked Sendable {
         lock.lock(); let rest = Array(links.values); let lf = Array(listeners.keys); listeners.removeAll(); lock.unlock()
         for l in rest { finish(l, nil) }
         for f in lf { Darwin.close(f) }
-        Darwin.close(wake.0); Darwin.close(wake.1)
-        lock.lock(); thread = nil; lock.unlock()
+        lock.lock(); Darwin.close(wake.0); Darwin.close(wake.1); wake = (-1, -1); thread = nil; lock.unlock()
     }
 
     private func accept(_ lfd: Int32) {
@@ -226,7 +247,7 @@ public final class SlskLoop: @unchecked Sendable {
         lock.lock(); let all = Array(links.values); lock.unlock()
         for l in all where l.isOpen {
             if l.connecting, let d = l.deadline, now > d { finish(l, "timed out") }
-            else if !l.connecting, !l.keepOpen, now.timeIntervalSince(l.lastActivity) > idleTimeout { finish(l, "idle") }
+            else if !l.connecting, !l.keepOpen, !l.readPaused, now.timeIntervalSince(l.lastActivity) > idleTimeout { finish(l, "idle") }
             else if !l.connecting, l.closeAfterFlush, queued(l) == 0 { finish(l, nil) }
         }
     }

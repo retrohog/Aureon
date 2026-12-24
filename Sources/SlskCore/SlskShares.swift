@@ -34,8 +34,8 @@ public enum SlskShares {
 
     /// The compressed share list answered to a SharedFileListRequest.
     public static func listResponse(_ s: [SlskShareFile]) -> SlskFrame {
-        var byDir: [(String, [SlskShareFile])] = []
-        for f in s { let d = dir(f.virtualPath); if let i = byDir.firstIndex(where: { $0.0 == d }) { byDir[i].1.append(f) } else { byDir.append((d, [f])) } }
+        var byDir: [(String, [SlskShareFile])] = [], place: [String: Int] = [:]
+        for f in s { let d = dir(f.virtualPath); if let i = place[d] { byDir[i].1.append(f) } else { place[d] = byDir.count; byDir.append((d, [f])) } }
         var w = SlskWriter(); w.u32(UInt32(byDir.count))
         for (d, files) in byDir {
             w.string(d); w.u32(UInt32(files.count))

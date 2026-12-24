@@ -33,7 +33,7 @@ public struct SlskConfig {
 public enum SlskPaths {
     /// `<Artist>/<Album>/file` from the remote path (`Share\Artist\Album\01 Track.flac`); shorter paths use what is there.
     public static func destination(remote: String, in root: URL) -> URL {
-        let parts = remote.split(whereSeparator: { $0 == "\\" || $0 == "/" }).map { clean(String($0)) }.filter { !$0.isEmpty }
+        let parts = remote.split(whereSeparator: { $0 == "\\" || $0 == "/" }).map { fit(clean(String($0))) }.filter { !$0.isEmpty }
         let name = parts.last ?? "file"
         let dirs = Array(parts.dropLast())
         let keep = dirs.count >= 2 ? Array(dirs.suffix(2)) : (dirs.isEmpty ? ["Unknown"] : dirs)
@@ -46,9 +46,18 @@ public enum SlskPaths {
         while t.hasPrefix(".") { t.removeFirst() }
         return t == ".." ? "" : t
     }
+    /// A Mac refuses names over 255 bytes. A longer one loses characters from its end, never the extension; the limit leaves room for the part file's prefix.
+    static func fit(_ name: String, limit: Int = 230) -> String {
+        guard name.utf8.count > limit else { return name }
+        let ext = (name as NSString).pathExtension
+        let tail = ext.isEmpty || ext.utf8.count > 10 ? "" : "." + ext
+        var stem = String(name.dropLast(tail.count))
+        while stem.utf8.count + tail.utf8.count > limit { stem.removeLast() }
+        return stem + tail
+    }
     public static func partName(user: String, remote: String) -> String {
         let h = String(SlskMessages.md5Hex(user + "\u{0}" + remote).prefix(12))
-        let n = remote.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map { clean(String($0)) } ?? "file"
+        let n = remote.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map { fit(clean(String($0))) } ?? "file"
         return "\(h)-\(n).part"
     }
 }
@@ -83,7 +92,7 @@ final class SlskFileWriter: @unchecked Sendable {
         guard !buffer.isEmpty else { return }
         let ok = buffer.withUnsafeBytes { p -> Bool in
             var off = 0
-            while off < p.count { let n = write(fd, p.baseAddress! + off, p.count - off); if n <= 0 { return false }; off += n }
+            while off < p.count { let n = write(fd, p.baseAddress! + off, p.count - off); if n < 0 && errno == EINTR { continue }; if n <= 0 { return false }; off += n }
             return true
         }
         if !ok { failed = true }
@@ -110,6 +119,8 @@ public final class SlskClient: @unchecked Sendable {
     // state, only touched on q
     private var state = SlskLinkState.offline
     private var server: SlskLink?
+    private var opening = false
+    private var attempt = 0                                     // counts connection attempts, so one that was given up cannot come back
     private var serverParser = SlskFrameParser()
     private var wantOnline = false
     private var backoff: TimeInterval = 2
@@ -144,6 +155,7 @@ public final class SlskClient: @unchecked Sendable {
     // searches
     private var searchToken: UInt32 = 0
     private var searchUntil = Date.distantPast
+    private var wasSearching = false
     private var responses: [SlskSearchResponse] = []
     private var rowCount = 0
     static let rowCap = 5000
@@ -162,6 +174,7 @@ public final class SlskClient: @unchecked Sendable {
     final class Upload {
         var info: SlskTransferInfo
         let local: String
+        var link: SlskLink?
         var token: UInt32 = 0
         var windowBytes: UInt64 = 0
         init(info: SlskTransferInfo, local: String) { self.info = info; self.local = local }
@@ -171,6 +184,7 @@ public final class SlskClient: @unchecked Sendable {
     private var nextTransferID = 1
     private var uploadCursor = 0
     private var shares: [SlskShareFile] = []
+    private var shareByPath: [String: SlskShareFile] = [:]
     private var shareList: SlskFrame?
     private var rooms: [String: SlskRoomState] = [:]
     private var messages: [String: [String]] = [:]
@@ -196,7 +210,7 @@ public final class SlskClient: @unchecked Sendable {
     // MARK: public control
 
     public func connect() { q.async { self.wantOnline = true; self.backoff = self.config.reconnectBase; self.openServer() } }
-    public func disconnect() { q.async { self.wantOnline = false; self.server?.close(); self.server = nil; self.setState(.offline) } }
+    public func disconnect() { q.async { self.wantOnline = false; self.attempt += 1; self.opening = false; self.server?.close(); self.server = nil; self.addressQueries.removeAll(); self.setState(.offline) } }
     public func snapshotNow() -> SlskSnapshot { q.sync { self.makeSnapshot() } }
 
     public func search(_ query: String) {
@@ -226,9 +240,9 @@ public final class SlskClient: @unchecked Sendable {
     public func cancel(id: Int) {
         q.async {
             if let d = self.downloads.first(where: { $0.info.id == id }) {
-                d.link?.close(); d.info.state = .needsAttention("Cancelled"); self.persist(d.info, dest: d.dest); self.pump()
+                d.link?.close(); d.link = nil; d.token = nil; d.info.state = .needsAttention("Cancelled"); self.persist(d.info, dest: d.dest); self.pump()
             }
-            if let u = self.uploads.first(where: { $0.info.id == id }) { u.info.state = .needsAttention("Cancelled") }
+            if let u = self.uploads.first(where: { $0.info.id == id }) { u.info.state = .needsAttention("Cancelled"); u.link?.close(); u.link = nil; self.scheduleUploads() }
             self.dirty = true
         }
     }
@@ -238,12 +252,12 @@ public final class SlskClient: @unchecked Sendable {
     public func cancelAllDownloads() {
         q.async {
             let doomed = self.downloads.filter { $0.info.state != .finished }
+            self.downloads.removeAll { $0.info.state != .finished }
             for d in doomed {
-                d.link?.close(); d.link = nil; d.token = nil
+                d.link?.close(); d.link = nil; d.token = nil; d.info.state = .needsAttention("Cancelled")
                 for p in self.peers.values where p.dl === d { p.writer?.finish { _ in }; p.writer = nil; p.dl = nil; p.link.close() }
                 self.store.remove(id: d.info.id)
             }
-            self.downloads.removeAll { $0.info.state != .finished }
             // the writers close their files first, then the partial files go
             let parts = doomed.map(\.part)
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.3) { for u in parts { try? FileManager.default.removeItem(at: u) } }
@@ -251,11 +265,12 @@ public final class SlskClient: @unchecked Sendable {
             self.dirty = true; self.pump()
         }
     }
-    public func clearFinished() { q.async { self.downloads.removeAll { $0.info.state == .finished }; self.uploads.removeAll { $0.info.state == .finished }; self.dirty = true } }
+    public func clearFinished() { q.async { for d in self.downloads where d.info.state == .finished { self.store.remove(id: d.info.id) }; self.downloads.removeAll { $0.info.state == .finished }; self.uploads.removeAll { $0.info.state == .finished }; self.dirty = true } }
 
     public func setShares(_ files: [SlskShareFile]) {
         q.async {
             self.shares = files; self.shareList = nil
+            self.shareByPath = Dictionary(files.map { ($0.virtualPath, $0) }, uniquingKeysWith: { a, _ in a })
             let c = SlskShares.counts(files)
             if self.config.sharing { self.sendServer(SlskMessages.sharedFoldersFiles(folders: c.folders, files: c.files), "SharedFoldersFiles \(c.folders) folders, \(c.files) files") }
         }
@@ -290,22 +305,28 @@ public final class SlskClient: @unchecked Sendable {
     private func setState(_ s: SlskLinkState) { state = s; dirty = true; log.add("·", "State: \(s)") }
 
     private func openServer() {
-        guard wantOnline, server == nil else { return }
+        guard wantOnline, server == nil, !opening else { return }
         if Self.testing && !Self.isLoopback(config.host) {
             setState(.failed("Blocked: tests never connect to the real network")); wantOnline = false; return
         }
         setState(.connecting)
         let host = config.host, port = config.port
-        // name resolution may block, so it happens off the queue
+        opening = true; attempt += 1
+        let mine = attempt
+        // name resolution may block, so it happens off the queue. Every handler checks that its link is still the one in use: an old link that closes late
+        // must not take the new one with it.
         DispatchQueue.global(qos: .utility).async {
-            let l = self.loop.connect(host: host, port: port, label: "server")
-            self.q.async {
-                guard let l else { self.serverClosed("could not reach \(host)"); return }
-                self.server = l; l.keepOpen = true; self.serverParser = SlskFrameParser()
-                l.onConnect = { [weak self] in self?.q.async { self?.serverConnected() } }
-                l.onData = { [weak self] d in self?.q.async { self?.serverData(d) } }
-                l.onClose = { [weak self] why in self?.q.async { self?.serverClosed(why ?? "closed") } }
+            let l = self.loop.connect(host: host, port: port, label: "server") { l in
+                l.keepOpen = true
+                l.onConnect = { [weak self] in self?.q.async { if self?.server === l { self?.serverConnected() } } }
+                l.onData = { [weak self] d in self?.q.async { if self?.server === l { self?.serverData(d) } } }
+                l.onClose = { [weak self] why in self?.q.async { if self?.server === l { self?.serverClosed(why ?? "closed") } } }
+                self.q.async {
+                    guard self.attempt == mine, self.wantOnline else { l.close(); return }
+                    self.opening = false; self.server = l; self.serverParser = SlskFrameParser()
+                }
             }
+            if l == nil { self.q.async { if self.attempt == mine { self.opening = false; self.serverClosed("could not reach \(host)") } } }
         }
     }
 
@@ -326,8 +347,7 @@ public final class SlskClient: @unchecked Sendable {
     }
 
     private func serverClosed(_ why: String) {
-        server = nil
-        for p in peers.values { _ = p }
+        server = nil; addressQueries.removeAll()                // the answers will not come any more
         guard wantOnline else { return }
         setState(.failed(why))
         let delay = backoff; backoff = min(60, backoff * 2)
@@ -371,11 +391,12 @@ public final class SlskClient: @unchecked Sendable {
             if store.isBanned(c.user) { return }
             // they cannot reach us: we open the link and pierce their firewall
             DispatchQueue.global(qos: .utility).async {
-                guard let l = self.loop.connect(host: c.host, port: c.port, label: "\(c.type) \(c.user)") else { return }
-                let p = self.makePeer(l, user: c.user, type: c.type, host: c.host, port: c.port, ready: true)
-                l.onConnect = { [weak self] in
-                    l.send(SlskMessages.pierceFirewall(token: c.token))
-                    self?.q.async { self?.diag.relayConnected += 1; self?.dirty = true; if c.type == "P" { self?.peerReady(p) } }
+                _ = self.loop.connect(host: c.host, port: c.port, label: "\(c.type) \(c.user)") { l in
+                    let p = self.makePeer(l, user: c.user, type: c.type, host: c.host, port: c.port, ready: true)
+                    l.onConnect = { [weak self, unowned l] in
+                        l.send(SlskMessages.pierceFirewall(token: c.token))
+                        self?.q.async { self?.diag.relayConnected += 1; self?.dirty = true; if c.type == "P" { self?.peerReady(p) } }
+                    }
                 }
             }
         case SlskCode.privateMessage:
@@ -408,9 +429,8 @@ public final class SlskClient: @unchecked Sendable {
     private func peerClosed(_ p: Peer, _ why: String?) {
         peers[p.link.id] = nil
         if let u = p.user, peerByUser[u] === p { peerByUser[u] = nil }
-        if let d = p.dl { transferLinkLost(d, p) }
+        if let d = p.dl, d.link === p.link { transferLinkLost(d) }
         if let w = p.writer { w.finish { _ in } }
-        for u in uploads where u.info.state == .transferring && p.fileToken == u.token { _ = u }
     }
 
     private func peerReady(_ p: Peer) {
@@ -431,18 +451,19 @@ public final class SlskClient: @unchecked Sendable {
         let t = token(); pendingConnect[t] = user
         sendServer(SlskMessages.connectToPeer(token: t, user: user, type: "P"), "ConnectToPeer \(user) P token \(t)")
         q.asyncAfter(deadline: .now() + config.peerTimeout) {
-            self.pendingConnect[t] = nil
+            self.pendingConnect[t] = nil; self.addressQueries.remove(user)      // unanswered: ask again next time
             if let ws = self.waiters[user] { self.waiters[user] = nil; for w in ws { w(nil, "Can't connect to \(user)") } }
         }
     }
 
     private func openPeer(user: String, host: String, port: UInt16) {
         DispatchQueue.global(qos: .utility).async {
-            guard let l = self.loop.connect(host: host, port: port, label: "P \(user)", timeout: self.config.peerTimeout) else { return }
-            let p = self.makePeer(l, user: user, type: "P", host: host, port: port)
-            l.onConnect = { [weak self] in
-                l.send(SlskMessages.peerInit(user: self?.config.username ?? "", type: "P", token: 0))
-                self?.q.async { self?.log.add("→", "PeerInit P to \(user)"); self?.peerReady(p) }
+            _ = self.loop.connect(host: host, port: port, label: "P \(user)", timeout: self.config.peerTimeout) { l in
+                let p = self.makePeer(l, user: user, type: "P", host: host, port: port)
+                l.onConnect = { [weak self, unowned l] in
+                    l.send(SlskMessages.peerInit(user: self?.config.username ?? "", type: "P", token: 0))
+                    self?.q.async { self?.log.add("→", "PeerInit P to \(user)"); self?.peerReady(p) }
+                }
             }
         }
     }
@@ -490,26 +511,28 @@ public final class SlskClient: @unchecked Sendable {
             }
         case SlskCode.placeInQueue:
             var r = SlskReader(f.payload)
-            if let path = r.string(), let place = r.u32(), let d = downloads.first(where: { $0.info.user == user && $0.info.path == path }) {
+            if let path = r.string(), let place = r.u32(), let d = downloads.first(where: { $0.info.user == user && $0.info.path == path }), case .queued = d.info.state {
                 d.info.state = .queued(place: Int(place)); log.add("←", "PlaceInQueue \(place) for \(path)"); dirty = true
             }
         case SlskCode.uploadDenied:
             var r = SlskReader(f.payload)
-            if let path = r.string(), let why = r.string(), let d = downloads.first(where: { $0.info.user == user && $0.info.path == path }) {
-                log.add("←", "UploadDenied \(why)"); fail(d, why, final: why == "File not shared." || why == "Banned" || why == "Cancelled" && false)
+            if let path = r.string(), let why = r.string(), let d = downloads.first(where: { $0.info.user == user && $0.info.path == path && $0.info.state.isActive }) {
+                log.add("←", "UploadDenied \(why)"); fail(d, why, final: why == "File not shared." || why == "Banned")
             }
         case SlskCode.uploadFailed:
             var r = SlskReader(f.payload)
-            if let path = r.string(), let d = downloads.first(where: { $0.info.user == user && $0.info.path == path }) { log.add("←", "UploadFailed"); fail(d, "The other side failed the upload", final: false) }
+            if let path = r.string(), let d = downloads.first(where: { $0.info.user == user && $0.info.path == path && $0.info.state.isActive }) { log.add("←", "UploadFailed"); fail(d, "The other side failed the upload", final: false) }
         case SlskCode.transferRequest:
             guard let t = SlskTransferRequest.parse(f) else { return }
             log.add("←", "TransferRequest dir \(t.direction) \(t.path)")
-            if t.direction == 1, let d = downloads.first(where: { $0.info.user == user && $0.info.path == t.path && $0.info.state != .finished }) {
+            if t.direction == 1, let d = downloads.first(where: { $0.info.user == user && $0.info.path == t.path && $0.info.state.isActive }) {
                 d.token = t.token
                 if let s = t.size { d.info.size = s }
                 if Date() < pausedUntil { p.link.send(SlskMessages.transferResponse(token: t.token, allowed: false, reason: "Queued")); return }
                 d.info.state = .connecting
                 p.link.send(SlskMessages.transferResponse(token: t.token, allowed: true)); log.add("→", "TransferResponse allowed"); dirty = true
+                // the file link should open now; without it the download would hold its slot for good
+                q.asyncAfter(deadline: .now() + config.peerTimeout * 3) { if d.token == t.token, d.info.state == .connecting { self.fail(d, "The other side did not open the file link", final: false) } }
             } else {
                 p.link.send(SlskMessages.transferResponse(token: t.token, allowed: false, reason: "Cancelled"))
             }
@@ -612,9 +635,9 @@ public final class SlskClient: @unchecked Sendable {
         persist(d.info, dest: d.dest); dirty = true; pump()
     }
 
-    private func transferLinkLost(_ d: Download, _ p: Peer) {
+    private func transferLinkLost(_ d: Download) {
         guard d.info.state == .transferring || d.info.state == .connecting else { return }
-        if p.received + (d.info.done - p.received) >= d.info.size, d.info.size > 0 { return }
+        if d.info.done >= d.info.size, d.info.size > 0 { return }
         fail(d, "Connection lost", final: false)
     }
 
@@ -635,7 +658,7 @@ public final class SlskClient: @unchecked Sendable {
             var o = SlskWriter(); o.u64(offset); p.link.send(o.data); log.add("→", "File offset \(offset)")
             applyPause(); dirty = true
         }
-        guard let dl = p.dl, !data.isEmpty || p.expected == 0 else { return }
+        guard let dl = p.dl, dl.link === p.link, !data.isEmpty || p.expected == 0 else { return }
         let take = min(UInt64(data.count), p.expected - p.received)
         if take > 0 {
             let part = take == UInt64(data.count) ? data : data.prefix(Int(take))
@@ -650,19 +673,25 @@ public final class SlskClient: @unchecked Sendable {
     private func completeDownload(_ dl: Download, _ p: Peer) {
         guard let w = p.writer else { return }
         p.writer = nil; p.dl = nil
-        w.finish { ok in self.q.async {
+        let part = dl.part, want = dl.info.size, verify = config.verifyFile
+        // checking the file decodes it, which takes a while: that happens here on the disk queue, so the other transfers go on
+        w.finish { ok in
+            let size = (try? FileManager.default.attributesOfItem(atPath: part.path)[.size] as? UInt64) ?? 0
+            let readable = ok && size == want ? verify?(part) ?? true : true
+            self.q.async {
             p.link.close()
-            let size = (try? FileManager.default.attributesOfItem(atPath: dl.part.path)[.size] as? UInt64) ?? 0
+            guard dl.info.state == .transferring else { return }        // cancelled meanwhile
             guard ok else { self.fail(dl, "Disk error", final: true); return }
-            guard size == dl.info.size else {
+            guard size == want else {
                 try? FileManager.default.removeItem(at: dl.part)
                 dl.info.done = 0; self.fail(dl, "Size does not match (\(size) of \(dl.info.size) bytes)", final: false); return
             }
-            if let v = self.config.verifyFile, !v(dl.part) { try? FileManager.default.removeItem(at: dl.part); self.fail(dl, "Not a readable audio file", final: true); return }
+            if !readable { try? FileManager.default.removeItem(at: dl.part); self.fail(dl, "Not a readable audio file", final: true); return }
             // the finished file appears in the downloads folder in one step
             var dest = dl.dest; var n = 2
             try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-            while FileManager.default.fileExists(atPath: dest.path) { dest = dl.dest.deletingPathExtension().appendingPathExtension("").deletingLastPathComponent().appendingPathComponent("\(dl.dest.deletingPathExtension().lastPathComponent) (\(n)).\(dl.dest.pathExtension)"); n += 1 }
+            let stem = dest.deletingPathExtension().lastPathComponent, ext = dest.pathExtension
+            while FileManager.default.fileExists(atPath: dest.path) { dest = dl.dest.deletingLastPathComponent().appendingPathComponent("\(stem) (\(n))" + (ext.isEmpty ? "" : ".\(ext)")); n += 1 }
             if rename(dl.part.path, dest.path) != 0 { self.fail(dl, "Could not move the file into place", final: true); return }
             dl.dest = dest; dl.info.state = .finished; dl.info.done = dl.info.size; dl.link = nil
             self.store.addHistory(kind: "download", user: dl.info.user, path: dl.info.path, size: dl.info.size)
@@ -676,7 +705,7 @@ public final class SlskClient: @unchecked Sendable {
         for p in peers.values where p.dl != nil { p.link.readPaused = paused }
         dirty = true
         if paused && pausedUntil != .distantFuture { q.asyncAfter(deadline: .now() + max(0.05, pausedUntil.timeIntervalSinceNow + 0.05)) { self.applyPause(); self.pump() } }
-        else if !paused { pump() }
+        else if !paused { pump(); scheduleUploads() }
     }
 
     // MARK: uploads
@@ -684,7 +713,7 @@ public final class SlskClient: @unchecked Sendable {
     private func queueUpload(from user: String, path: String, via p: Peer) {
         guard config.sharing else { p.link.send(SlskMessages.uploadDenied(path: path, reason: "File not shared.")); return }
         if store.isBanned(user) { p.link.send(SlskMessages.uploadDenied(path: path, reason: "Banned")); return }
-        guard let f = shares.first(where: { $0.virtualPath == path }), FileManager.default.fileExists(atPath: f.localPath) else { p.link.send(SlskMessages.uploadDenied(path: path, reason: "File not shared.")); return }
+        guard let f = shareByPath[path], FileManager.default.fileExists(atPath: f.localPath) else { p.link.send(SlskMessages.uploadDenied(path: path, reason: "File not shared.")); return }
         if uploads.contains(where: { $0.info.user == user && $0.info.path == path && $0.info.state.isActive }) { return }
         let info = SlskTransferInfo(id: nextTransferID, kind: .upload, user: user, path: path, size: f.size, done: 0, state: .waiting, speed: 0, attempts: 0)
         nextTransferID += 1; uploads.append(Upload(info: info, local: f.localPath)); dirty = true
@@ -702,18 +731,27 @@ public final class SlskClient: @unchecked Sendable {
             uploadCursor = (uploadCursor + 1) % users.count
             let u = waiting.first { $0.info.user == users[uploadCursor] }!
             u.info.state = .connecting; u.token = token(); dirty = true
+            q.asyncAfter(deadline: .now() + config.peerTimeout * 3) { self.uploadFailed(u, "No answer from \(u.info.user)", from: .connecting) }      // frees the slot
             ensurePeer(u.info.user) { [self] p, _ in
-                guard let p else { u.info.state = .needsAttention("Can't connect to \(u.info.user)"); scheduleUploads(); return }
+                guard u.info.state == .connecting else { return }
+                guard let p else { uploadFailed(u, "Can't connect to \(u.info.user)", from: .connecting); return }
                 p.link.send(SlskMessages.transferRequest(direction: 1, token: u.token, path: u.info.path, size: u.info.size)); log.add("→", "TransferRequest upload \(u.info.path)")
             }
         }
     }
 
+    /// Ends an upload that is still in the state it is expected to be in, and gives its slot to the next one.
+    private func uploadFailed(_ u: Upload, _ why: String, from expected: SlskTransferState) {
+        guard u.info.state == expected else { return }
+        u.info.state = .needsAttention(why); u.link?.close(); u.link = nil; dirty = true; scheduleUploads()
+    }
+
     private func startUpload(_ u: Upload, via p: Peer) {
+        guard u.info.state == .connecting else { return }
         if p.host.isEmpty || p.port == 0 {
             // the peer reached us first: ask the server where it listens
             addressWaiters[u.info.user, default: []].append { [self] a in
-                guard let a else { u.info.state = .needsAttention("No address for \(u.info.user)"); dirty = true; scheduleUploads(); return }
+                guard let a else { uploadFailed(u, "No address for \(u.info.user)", from: .connecting); return }
                 openUploadLink(u, host: a.0, port: a.1)
             }
             sendServer(SlskMessages.getPeerAddress(u.info.user), "GetPeerAddress \(u.info.user)")
@@ -723,43 +761,54 @@ public final class SlskClient: @unchecked Sendable {
     }
 
     private func openUploadLink(_ u: Upload, host: String, port: UInt16) {
+        guard u.info.state == .connecting else { return }
+        let user = u.info.user, token = u.token, me = config.username
         DispatchQueue.global(qos: .utility).async {
-            guard let l = self.loop.connect(host: host, port: port, label: "F \(u.info.user)") else { self.q.async { u.info.state = .needsAttention("Can't connect to \(u.info.user)") }; return }
-            do {
-                let fp = Peer(l); fp.type = "F"; fp.user = u.info.user; fp.fileToken = u.token; self.q.async { self.peers[l.id] = fp }
-                var offsetBuf = Data()
-                l.onData = { d in
+            let l = self.loop.connect(host: host, port: port, label: "F \(user)") { l in
+                let fp = Peer(l), id = l.id; fp.type = "F"; fp.user = user; fp.fileToken = token
+                self.q.async { self.peers[id] = fp; u.link = l }
+                var offsetBuf = Data(), started = false
+                l.onData = { [unowned l] d in
+                    guard !started else { return }
                     offsetBuf.append(d)
-                    guard offsetBuf.count >= 8, fp.expected == 0 else { return }
-                    var r = SlskReader(offsetBuf); let off = r.u64() ?? 0; fp.expected = 1
-                    self.q.async { self.sendFile(u, over: l, from: off) }
+                    guard offsetBuf.count >= 8 else { return }
+                    var r = SlskReader(offsetBuf); let off = r.u64() ?? 0; started = true
+                    self.q.async { [l] in self.sendFile(u, over: l, from: off) }
                 }
-                l.onClose = { [weak self] _ in self?.q.async { self?.peers[l.id] = nil; if u.info.state == .transferring { u.info.state = .needsAttention("Connection lost"); self?.scheduleUploads() } } }
-                l.onConnect = { l.send(SlskMessages.peerInit(user: self.config.username, type: "F", token: 0)); var w = SlskWriter(); w.u32(u.token); l.send(w.data) }
+                // once the file is moving, sendFile notices a lost link itself: it knows whether the last byte had gone out
+                l.onClose = { [weak self] _ in self?.q.async { self?.peers[id] = nil; if u.token == token { self?.uploadFailed(u, "Connection lost", from: .connecting) } } }
+                l.onConnect = { [unowned l] in l.send(SlskMessages.peerInit(user: me, type: "F", token: 0)); var w = SlskWriter(); w.u32(token); l.send(w.data) }
             }
+            if l == nil { self.q.async { self.uploadFailed(u, "Can't connect to \(user)", from: .connecting) } }
         }
     }
 
     private func sendFile(_ u: Upload, over l: SlskLink, from offset: UInt64) {
+        guard u.info.state == .connecting, u.link === l else { l.close(); return }
         u.info.state = .transferring; u.info.done = offset; dirty = true
-        let limit = config.uploadLimit
+        let limit = config.uploadLimit, size = u.info.size
         DispatchQueue(label: "slsk.upload", qos: .utility).async {
-            guard let h = FileHandle(forReadingAtPath: u.local) else { self.q.async { u.info.state = .needsAttention("File missing") }; l.close(); return }
+            guard let h = FileHandle(forReadingAtPath: u.local) else { self.q.async { self.uploadFailed(u, "File missing", from: .transferring) }; return }
             defer { try? h.close() }
             try? h.seek(toOffset: offset)
             var sent = offset
-            while sent < u.info.size {
-                guard l.isOpen else { return }
-                let chunk = (try? h.read(upToCount: 64 * 1024)) ?? Data()
+            var why = "The file is shorter than it was"
+            while sent < size {
+                let chunk = (try? h.read(upToCount: Int(min(64 * 1024, size - sent)))) ?? Data()
                 if chunk.isEmpty { break }
                 while l.queuedBytes > 1_000_000, l.isOpen { Thread.sleep(forTimeInterval: 0.01) }
-                l.send(chunk); sent += UInt64(chunk.count)
+                guard l.send(chunk) else { why = "Connection lost"; break }
+                sent += UInt64(chunk.count)
                 self.q.async { u.info.done = sent; u.windowBytes += UInt64(chunk.count) }
                 if limit > 0 { Thread.sleep(forTimeInterval: Double(chunk.count) / Double(limit)) }
             }
             while l.queuedBytes > 0, l.isOpen { Thread.sleep(forTimeInterval: 0.01) }
+            let whole = sent >= size && l.queuedBytes == 0
+            if sent >= size { why = "Connection lost" }
             self.q.async {
-                u.info.state = .finished; u.info.done = u.info.size
+                guard whole else { self.uploadFailed(u, why, from: .transferring); return }
+                guard u.info.state == .transferring else { return }
+                u.info.state = .finished; u.info.done = size; u.link = nil
                 self.store.addHistory(kind: "upload", user: u.info.user, path: u.info.path, size: u.info.size)
                 self.dirty = true; self.scheduleUploads()
             }
@@ -788,6 +837,8 @@ public final class SlskClient: @unchecked Sendable {
         if down != downSpeed || up != upSpeed { dirty = true }
         downSpeed = down; upSpeed = up
         if state.isOnline, Date().timeIntervalSince(lastPing) > 300 { lastPing = Date(); server?.send(SlskMessages.ping) }
+        let searching = Date() < searchUntil
+        if searching != wasSearching { wasSearching = searching; dirty = true }
         if dirty { dirty = false; onSnapshot?(makeSnapshot()) }
     }
 
@@ -804,6 +855,9 @@ public final class SlskClient: @unchecked Sendable {
     }
 
     /// For tests and shutdown.
-    public func shutdown() { q.sync { self.wantOnline = false; self.timer?.cancel(); self.timer = nil }; server?.close(); for p in peers.values { p.link.close() }; loop.stopListening() }
+    public func shutdown() {
+        q.sync { self.wantOnline = false; self.attempt += 1; self.timer?.cancel(); self.timer = nil; self.server?.close(); for p in self.peers.values { p.link.close() } }
+        loop.stopListening(); loop.stop()
+    }
     public var listeningPort: UInt16 { q.sync { listenPort } }
 }

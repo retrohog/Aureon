@@ -577,9 +577,65 @@ extension SoulseekTests {
     }
 }
 
+extension SoulseekTests {
+    func longNamesAndLargeInputs() {
+        let long = String(repeating: "é", count: 300) + ".flac"
+        let d = SlskPaths.destination(remote: "S\\Artist\\Album\\" + long, in: URL(fileURLWithPath: "/dl"))
+        expect(d.lastPathComponent.utf8.count <= 255 && d.pathExtension == "flac", "a name too long for the disk is shortened and keeps its extension")
+        expect(SlskPaths.partName(user: "u", remote: "S\\" + long).utf8.count <= 255)
+        expect(SlskPaths.destination(remote: "S\\A\\B\\1.flac", in: URL(fileURLWithPath: "/dl")).path == "/dl/A/B/1.flac", "other names are untouched")
+        var p = SlskFrameParser(); var many = Data()
+        for i in 0..<20_000 { many.append(SlskMessages.setStatus(UInt32(i)).encoded()) }
+        let got = p.feed(many + Data([1, 2, 3]))
+        expect(got.count == 20_000 && got[19_999] == SlskMessages.setStatus(19_999) && p.pending == 3, "many frames in one piece: \(got.count)")
+        let flat = Data(count: 3_000_000)
+        expect(SlskZlib.inflate(SlskZlib.deflate(flat)) == flat, "a result that shrinks a thousandfold is read whole")
+        expect(SlskZlib.inflate(SlskZlib.deflate(flat), limit: 100_000) == nil, "and refused over the limit")
+    }
+
+    func connectingTwiceOpensOneLink() {
+        let rig = Rig(); defer { rig.close() }
+        for _ in 0..<5 { rig.client.connect() }
+        expect(wait { rig.client.snapshotNow().state.isOnline })
+        Thread.sleep(forTimeInterval: 0.4)
+        expect(rig.server.logins.value == 1, "one login however often Connect is pressed: \(rig.server.logins.value)")
+        rig.client.disconnect(); rig.client.connect()
+        expect(wait { rig.server.logins.value == 2 && rig.client.snapshotNow().state.isOnline }, "signing out and in at once works")
+        Thread.sleep(forTimeInterval: 0.4)
+        expect(rig.client.snapshotNow().state.isOnline && rig.server.logins.value == 2, "the old link closing late does not take the new one down")
+    }
+
+    /// The other side offers a file but never opens the link for it, then offers one that was cancelled here.
+    func offersThatLeadNowhere() {
+        let rig = Rig(maxAttempts: 1); defer { rig.close() }
+        expect(rig.online())
+        let up = FakeUploader(name: "alice", data: bytes(1000), clientPort: { rig.client.listeningPort }); defer { up.stop() }
+        up.queueOnly.value = true
+        rig.server.addresses.value["alice"] = ("127.0.0.1", up.port)
+        rig.client.config.peerTimeout = 0.5
+        let path = "S\\A\\B\\1.flac"
+        rig.client.download(user: "alice", path: path, size: 1000)
+        expect(wait { rig.client.snapshotNow().downloads.first?.state == .queued(place: 14) }, "queued: \(rig.client.snapshotNow().downloads.map(\.state))")
+        let loop = SlskLoop(); loop.start(); defer { loop.stop() }
+        let answers = SBox<[Bool]>([])
+        let l = loop.connect(host: "127.0.0.1", port: rig.client.listeningPort, label: "alice") { l in
+            var parser = SlskFrameParser()
+            l.onData = { d in for f in parser.feed(d) { if let r = SlskTransferResponse.parse(f) { answers.mutate { $0.append(r.allowed) } } } }
+        }!
+        l.send(SlskMessages.peerInit(user: "alice", type: "P", token: 0) + SlskMessages.transferRequest(direction: 1, token: 5, path: path, size: 1000).encoded())
+        expect(wait { answers.value == [true] }, "the offer is accepted")
+        expect(wait { if case .needsAttention = rig.client.snapshotNow().downloads.first?.state { return true } else { return false } }, "without a file link the download gives its slot back")
+        let id = rig.client.snapshotNow().downloads.first?.id ?? 0
+        rig.client.cancel(id: id)
+        l.send(SlskMessages.transferRequest(direction: 1, token: 6, path: path, size: 1000))
+        expect(wait { answers.value == [true, false] }, "a cancelled download does not start again by itself: \(answers.value)")
+        expect(rig.client.snapshotNow().downloads.first?.state == .needsAttention("Cancelled"))
+    }
+}
+
 func soulseekTests() -> [(String, TestFn)] {
     let t = SoulseekTests()
-    return [("slsk.wire", t.wireFormat), ("slsk.login", t.loginAndReconnect), ("slsk.noRealNetwork", t.realNetworkIsBlocked), ("slsk.search", t.searchResults),
+    return [("slsk.longNames", t.longNamesAndLargeInputs), ("slsk.connectTwice", t.connectingTwiceOpensOneLink), ("slsk.deadOffers", t.offersThatLeadNowhere), ("slsk.wire", t.wireFormat), ("slsk.login", t.loginAndReconnect), ("slsk.noRealNetwork", t.realNetworkIsBlocked), ("slsk.search", t.searchResults),
             ("slsk.relay", t.searchResultsViaRelayedConnect), ("slsk.crowd", t.manyPeersAnswerAtOnce), ("slsk.download", t.downloadResumeAbortAndSize), ("slsk.downloadLinks", t.downloadsFinishWhenTheLinkArrivesInOtherWays), ("slsk.unreachable", t.peerUnreachable), ("slsk.slots", t.queuedDownloadsDoNotBlockOthers), ("slsk.cancelAll", t.cancelAllRemovesUnfinishedAndKeepsFinished),
             ("slsk.upload", t.uploadsMirrorTheShareList), ("slsk.log", t.protocolLogIsReadable), ("slsk.store", t.storeKeepsQueueAndLists), ("slsk.protection", t.playbackProtectionPausesTransfers), ("slsk.rows", t.rowsGroupFilterAndStayFast), ("slsk.off", t.soulseekIsOffUntilTurnedOn), ("slsk.expand", { MainActor.assumeIsolated { t.expandingResultsStaysResponsive() } })]
 }
