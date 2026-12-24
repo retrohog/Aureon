@@ -19,5 +19,15 @@ jobs:
         run: swift build -c release
       - name: Run checks (no audio hardware needed)
         run: .build/release/Aureon selftest
-      - name: Package the app
-        run: ./Packaging/build_app.sh "$RUNNER_TEMP"
+      - name: Build the installers
+        run: |
+          OUT="$RUNNER_TEMP/installers"
+          ARCHS=arm64 ./Packaging/make_installer.sh --pkg "$OUT"
+          ARTIFACT_SUFFIX=-universal ./Packaging/make_installer.sh --pkg "$OUT"
+          cd "$OUT"
+          V="$(tr -d '[:space:]' < "$GITHUB_WORKSPACE/Packaging/VERSION")"
+          for s in "" -universal; do shasum -a 256 "Aureon-$V$s.dmg" "Aureon-$V$s.pkg" > "Aureon-$V$s.sha256"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers
+          path: ${{ runner.temp }}/installers

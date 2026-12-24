@@ -4,7 +4,7 @@
 
 <br/>
 
-[![Download Aureon 0.5.0](https://img.shields.io/badge/Download-Aureon%200.5.0-f0b45f?style=for-the-badge&logo=apple&logoColor=111111)](https://github.com/retrohog/Aureon/releases/latest)
+[![Download Aureon 0.5.1](https://img.shields.io/badge/Download-Aureon%200.5.1-f0b45f?style=for-the-badge&logo=apple&logoColor=111111)](https://github.com/retrohog/Aureon/releases/latest)
 
 ![Apple Silicon and Intel](https://img.shields.io/badge/Apple%20Silicon%20%C2%B7%20Intel-macOS%2013%2B-1c2340?style=flat-square&logo=apple&logoColor=white)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)](Package.swift)
@@ -22,7 +22,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 > **Status: early (0.5).** What could not be verified without special hardware, accounts or signing is listed under
 > [Known issues](#known-issues) and [Not verified](#not-verified-on-real-hardware-or-accounts).
 >
-> **Platforms:** 0.5.0 runs on **Apple Silicon and Intel Macs, macOS 13 Ventura or later**. The Windows version follows
+> **Platforms:** 0.5.1 runs on **Apple Silicon and Intel Macs, macOS 13 Ventura or later**. The Windows version follows
 > separately. The app is not notarised yet, so the first launch needs right-click → **Open**.
 
 <br/>
@@ -35,6 +35,10 @@ switch them on; when they are off they are out of the path, not set to neutral.
 | **Soulseek, built in**<br/>Search, download and share from inside the player, with finished albums joining your library. Off until you switch it on. | **Seven Now Playing layouts**<br/>Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax, with a quality tag that tells the truth about each file. | **DJ console**<br/>A new console in the style of professional DJ software. Optional, and off until you turn it on. |
 
 <br/>
+
+## What's new in 0.5.1
+
+A maintenance update: steadier casting and multi-room, a more dependable Soulseek client, and playback that waits for you on another output when you unplug one. See the [release notes](RELEASE-NOTES-0.5.1.md).
 
 ## What's new in 0.5.0
 
@@ -189,15 +193,15 @@ The complete list, with what each feature has been verified against, is in [Docs
 
 | | Status |
 |:--|:--|
-| **Apple Silicon Mac**, macOS 13 or later | Released: 0.5.0 (arm64 build) |
-| **Intel Mac**, macOS 13 or later | Released: 0.5.0 (universal build). Not yet tested on Intel hardware |
+| **Apple Silicon Mac**, macOS 13 or later | Released: 0.5.1 (arm64 build) |
+| **Intel Mac**, macOS 13 or later | Released: 0.5.1 (universal build). Not yet tested on Intel hardware |
 | **Windows** | In development; follows separately |
 
 <br/>
 
 ## Install
 
-1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest) and drag **Aureon** to **Applications**: **Aureon-0.5.0.dmg** for Apple Silicon, or **Aureon-0.5.0-universal.dmg** for Intel Macs (it runs on both). Each has a matching `.pkg` installer.
+1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest) and drag **Aureon** to **Applications**: **Aureon-0.5.1.dmg** for Apple Silicon, or **Aureon-0.5.1-universal.dmg** for Intel Macs (it runs on both). Each has a matching `.pkg` installer.
 2. The app is not notarised yet. On first launch, right-click it and choose **Open**.
 3. Allow access to your music folders when macOS asks.
 
@@ -214,7 +218,7 @@ swift build -c release
 
 ## Known issues
 
-- **Casting and multi-room streams can crash under heavy load.** The live FLAC encoder (`Cast/FLACEncoder.swift`) has an intermittent index error when audio is pushed from a zone; it is not fixed yet.
+- **Casting and multi-room need time in real rooms.** 0.5.1 fixes a race that is the likely cause of the crashes seen in 0.5.0. If a zone still crashes for you, please open an issue.
 - **The app is ad-hoc signed and not notarised.** The first launch needs right-click → **Open**, and macOS can ask again for access to your music folders after an update.
 
 ### Not verified on real hardware or accounts
@@ -234,8 +238,7 @@ swift build -c release
 | | |
 |:--|:--|
 | **Windows** | A native Windows 11 version of the same design. |
-| **Cast encoder fix** | Remove the intermittent FLAC encoder error in casting and multi-room. |
-| **Device changes** | Handle an output unplugged during playback without interrupting the queue. |
+| **Device changes in DJ mode** | Handle an output unplugged while the DJ mixer is using it. |
 | **Notarised releases** | A signed, notarised app, so the first launch needs no right-click. |
 | **Mini player theme** | A colour theme of its own for the mini player and the menu bar player. |
 | **Beat-matched transitions** | Tempo- and key-aware transitions between queued songs, using the DJ analysis. |
