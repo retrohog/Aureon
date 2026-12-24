@@ -142,10 +142,14 @@ struct ConvolutionTests {
         let second = r.channels[0].enumerated().filter { $0.offset > 600 }.min { $0.element < $1.element }!
         expect(abs(second.offset - 827) <= 1 && second.element < -0.26 && second.element > -0.32, "second arrival at \(second.offset) (want 827), level \(second.element)")
         // the filter's gain (sum of taps) must survive a change of sample rate in either direction
-        let smooth = ImpulseResponse(channels: [(0..<2400).map { Float(0.01 * exp(-Double($0) / 100) * (1 + 0.5 * cos(Double($0) / 7))) }], sampleRate: 48_000)
-        let want = smooth.channels[0].reduce(0, +)
+        let decay = (0..<2400).map { (i: Int) -> Float in
+            let x = Double(i), ripple = 1 + 0.5 * cos(x / 7)
+            return Float(0.01 * exp(-x / 100) * ripple)
+        }
+        let smooth = ImpulseResponse(channels: [decay], sampleRate: 48_000)
+        let want: Float = smooth.channels[0].reduce(0, +)
         for rate in [44_100.0, 96_000, 192_000, 32_000] {
-            let got = IRLoader.resampled(smooth, to: rate)!.channels[0].reduce(0, +)
+            let got: Float = IRLoader.resampled(smooth, to: rate)!.channels[0].reduce(0, +)
             expect(abs(got / want - 1) < 0.01, "DC gain after 48 → \(Int(rate)) kHz: \(got) vs \(want)")
         }
         // end to end: a tone through the original IR and through its resampled twin gets the same gain

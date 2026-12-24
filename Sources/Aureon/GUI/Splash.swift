@@ -123,7 +123,11 @@ final class SplashScene {
             let gradient = CAGradientLayer()
             gradient.name = name + ".gold"
             gradient.frame = group.bounds
-            gradient.colors = [0xE7A947, 0xFBE3B0, 0xFFFAF0, 0xF6D593, 0xD9913A].map { NSColor(srgbRed: CGFloat(($0 >> 16) & 255) / 255, green: CGFloat(($0 >> 8) & 255) / 255, blue: CGFloat($0 & 255) / 255, alpha: 1).cgColor }
+            let golds: [Int] = [0xE7A947, 0xFBE3B0, 0xFFFAF0, 0xF6D593, 0xD9913A]
+            gradient.colors = golds.map { (rgb: Int) -> CGColor in
+                let red = CGFloat((rgb >> 16) & 255) / 255, green = CGFloat((rgb >> 8) & 255) / 255, blue = CGFloat(rgb & 255) / 255
+                return NSColor(srgbRed: red, green: green, blue: blue, alpha: 1).cgColor
+            }
             gradient.locations = [0, 0.3, 0.55, 0.85, 1]
             gradient.startPoint = CGPoint(x: (512 - 432) / Self.units, y: 0.5); gradient.endPoint = CGPoint(x: (512 + 432) / Self.units, y: 0.5)
             gradient.mask = shape
