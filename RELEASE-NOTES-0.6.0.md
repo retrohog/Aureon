@@ -20,6 +20,8 @@ Aureon has always promised to leave your music alone on its way to the DAC. **In
 
 **The moon button** is a sleep timer. Stop after a time, or at the end of the song or album, with a gentle fade.
 
+<img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.6.0/Docs/images/0.6/sleep-timer.svg" alt="The sleep timer, set to stop in 30 minutes" width="100%" />
+
 <h3><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.6.0/Docs/images/0.6/dacs.svg" alt="Your DACs" width="100%" /></h3>
 
 **Every DAC gets its own profile.** Volume limit, sample rate, DSD, upsampling and headphone correction are remembered for each output and come back when you switch.
