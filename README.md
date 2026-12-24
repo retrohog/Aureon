@@ -51,6 +51,23 @@ switch them on; when they are off they are out of the path, not set to neutral.
 | **Servers and network** | Jellyfin and Plex, streaming the file itself to a network DAC, and Aureon as a network player. |
 | **Phone remote** | Control Aureon from any phone's browser on your Wi-Fi. Off until you switch it on. |
 | **Everyday** | Media keys, global shortcuts, a sleep timer, two EQs side by side, and links for the Shortcuts app. |
+| **Your side rail** | Pin playlists, albums, artists, stations and pages, in your own order. It scrolls when it gets long. |
+| **Podcasts** | Episodes play while they download. Follow shows, like and save episodes, queue them, and carry on where you left off. |
+| **Soulseek** | Downloads start sooner, results come by song, and Soulseek has its own place on the side rail. |
+| **First launch** | A short setup for theme, music folder, output and layout. It comes up once. |
+
+<table>
+<tr>
+<td width="50%"><img src="Docs/images/0.6/player-bar.jpg" alt="The library with the new one-line player bar" /><br/><sub><b>A slimmer player bar.</b> One line, with the seek bar along its top edge.</sub></td>
+<td width="50%"><img src="Docs/images/0.6/sound-page.jpg" alt="The Sound page with one line of tabs" /><br/><sub><b>A calmer Sound page.</b> One line of tabs, one switcher, even rows.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="Docs/images/0.6/setup-theme.jpg" alt="First launch: choosing a theme next to a wall of album covers" /><br/><sub><b>A setup for the first launch.</b> Theme, music folder, output and layout, once.</sub></td>
+<td width="50%"><img src="Docs/images/0.6/setup-side-rail.jpg" alt="First launch: choosing what sits on the side rail" /><br/><sub><b>Your own side rail.</b> Pick the pages you use, then pin playlists, albums and stations.</sub></td>
+</tr>
+</table>
+
+<sub>Pictures of the new design. Details can differ a little in the finished app.</sub>
 
 The full list is in the [release notes](RELEASE-NOTES-0.6.0.md).
 
@@ -145,7 +162,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 
 | | |
 |:--|:--|
-| **Shell** | A search bar (⌘K reaches every page and main action), the output chip, the Downloads button, the mini player button and Settings across the top, and a rail of places: Library, Playlists, Radio, Podcasts, Rooms, Sound and Soulseek. |
+| **Shell** | A search bar (⌘K reaches every page and main action), the output chip, the Downloads button, the mini player button and Settings across the top, and a side rail you can edit: pages, playlists, albums, artists and stations, in your own order. |
 | **Colours** | A true-black **AMOLED** and twelve families, each with a dark and a light side. **Dark**, **Light** or **Auto**, **Pure black** for any dark side, one **Brightness** slider and any accent colour. |
 | **Backdrops** | Flat, Soft, **Album** (colours from the playing cover) and **Starlight**. |
 | **Type** | Figtree, bundled with its licence, in Light, Regular or Medium, with a text size from 85 % to 130 %, and Compact or Comfortable density. |
@@ -195,7 +212,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 |:--|:--|
 | **Speaker set-up** | Several outputs at once, each with a job (stereo, left, right, centre, ambience, bass), a distance, a level and a delay. Levels follow the volume in each device's own decibel steps, and outputs are time-aligned from their reported latency. |
 | **Cast and rooms** | The processed output as lossless FLAC to Chromecast and Nest speakers, multi-room zones across Sonos, DLNA and Chromecast, and the system AirPlay picker. |
-| **Radio and podcasts** | Free stations worldwide, including lossless FLAC streams, optionally upsampled to the DAC's best rate. A podcast directory and RSS. |
+| **Radio and podcasts** | Free stations worldwide, including lossless FLAC streams, optionally upsampled to the DAC's best rate. Podcasts from a directory or an RSS address: follow, like, queue and add to playlists, and they play while they download. |
 | **Cloud and servers** | Your own Backblaze B2, S3, R2, Wasabi or MinIO bucket, Navidrome / Subsonic, Lyrion Music Server, Jellyfin and Plex. |
 | **Network DACs** | Hands a UPnP / DLNA streamer the file itself, or a FLAC copy at the same rate and depth. |
 | **Network player** | Aureon can appear as a UPnP / DLNA player that other apps send music to. Off by default. |
