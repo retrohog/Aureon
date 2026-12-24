@@ -156,6 +156,7 @@ struct WaveformScrubber: View {
     @StateObject private var commit = Box<DispatchWorkItem?>(nil)
     @StateObject private var pulse = Box(SeekPulse())
     @State private var traceID = UUID()
+    @Environment(\.probeToken) private var probeToken
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What is drawn: the style the place asks for, unless Settings → Now Playing → Seek bar chose one for every place. A line is the thin track everywhere; a
@@ -178,7 +179,7 @@ struct WaveformScrubber: View {
 
     var body: some View {
         let item = m.focusItem
-        let _: Void = LayoutProbe.note(scrubber: traceID, style: "\(shown)")
+        let _: Void = LayoutProbe.note(scrubber: traceID, style: "\(shown)", token: probeToken)
         let path = item.flatMap { $0.isStream ? nil : $0.path }
         let live = m.status.sourceInfo?.isLive == true && m.isActive
         let enabled = m.isActive && !live && progress.duration > 0

@@ -824,12 +824,15 @@ extension PulseTests {
                 let f = m.popovers.shownFrame
                 expect(m.popovers.isOpen && f.width > 50 && window.contains(f), "\(Int(size.width))×\(Int(size.height)): \(what) opens wholly inside the window: \(f)")
                 opened += 1
-                m.popovers.dismiss(); m.quickPanel = nil
+                clickMiddle(win, CGRect(x: 30, y: size.height / 2, width: 10, height: 10), height: size.height)
                 settle(0.3)
-                expect(!m.popovers.isOpen, "\(what) closes")
+                expect(!m.popovers.isOpen, "\(what) closes with a click beside it")
+                m.popovers.dismiss(); m.quickPanel = nil
+                settle(0.1)
             }
             if let r = LayoutProbe.frames["output.rail"] { clickMiddle(win, r, height: size.height); check("the output list of the top bar") } else { expect(false, "the top bar's output chip is on screen") }
             m.quickPanel = .bar; check("the output list of the player bar")
+            if let r = LayoutProbe.frames["sleep"] { clickMiddle(win, r, height: size.height); check("the sleep timer"); opened -= 1 }          // not in the narrowest window
             if let r = LayoutProbe.frames["shuffle"] { clickMiddle(win, r, height: size.height); check("the shuffle choices") } else { expect(false, "the shuffle button is on screen") }
             win.orderOut(nil); win.contentView = nil
             settle(0.1)

@@ -70,7 +70,8 @@ struct WindowPopoverLayer: View {
         GeometryReader { g in
             if let e = center.entry {
                 ZStack(alignment: .topLeading) {
-                    Color.clear.contentShape(Rectangle()).onTapGesture { center.dismiss() }
+                    Button { center.dismiss() } label: { Color.clear.contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Close")
                     WindowPopoverCard(entry: e, window: g.size, center: center).id(e.id)
                 }
                 .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)

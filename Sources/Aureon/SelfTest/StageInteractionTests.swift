@@ -90,8 +90,8 @@ struct StageInteractionTests {
             reset(); RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         }
         pump(0.4, r.host)
-        // the bar: the queue button is in its right column, beside lyrics and the output
-        for x in stride(from: 900.0, to: 1060.0, by: 6.0) {
+        // the bar: the queue button is in its right column, between lyrics and the output (the sleep timer and mute come after them)
+        for x in stride(from: 900.0, to: 1004.0, by: 6.0) {
             click(r, CGPoint(x: x, y: r.host.bounds.height - PlayerBar.height / 2))
             if r.m.showQueue { out.bar += 1 }
             reset(); RunLoop.current.run(until: Date().addingTimeInterval(0.02))
