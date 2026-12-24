@@ -28,12 +28,6 @@ A maintenance update: steadier casting, a more dependable Soulseek client, and a
 - Soulseek transfers pick up at once after a pause, and checking a finished file no longer holds up the others.
 - Large Soulseek share lists are built and searched much faster.
 
-## For developers
-
-- The project builds on GitHub again. It needs the macOS 26 SDK; the app still runs on macOS 13.
-- Every build now also makes the disk images and installer packages.
-- New self-tests cover the stream header, zones that change mid-stream, reconnecting, dead offers, long names and unplugged outputs.
-
 ## Known issues
 
 - The app is not notarised yet, so the first launch needs right-click → **Open**.
