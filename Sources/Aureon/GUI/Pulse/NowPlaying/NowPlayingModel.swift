@@ -5,14 +5,16 @@ import SwiftUI
 
 /// The ways Now Playing can be laid out. Each one is a separate view; the choice is made in Settings → Now Playing and remembered.
 enum NowPlayingLayout: String, CaseIterable, Identifiable {
-    case stage, classic, fullBleed = "fullbleed", carousel, chillax, poster, turntable
+    case geek, vuMeters = "vumeters", stage, classic, fullBleed = "fullbleed", carousel, chillax, poster, turntable
 
     var id: String { rawValue }
     var title: String {
-        switch self { case .stage: "Stage"; case .classic: "Classic"; case .fullBleed: "Full-bleed"; case .carousel: "Carousel"; case .chillax: "Chillax"; case .poster: "Poster"; case .turntable: "Turntable" }
+        switch self { case .geek: "Geek mode"; case .vuMeters: "VU meters"; case .stage: "Stage"; case .classic: "Classic"; case .fullBleed: "Full-bleed"; case .carousel: "Carousel"; case .chillax: "Chillax"; case .poster: "Poster"; case .turntable: "Turntable" }
     }
     var blurb: String {
         switch self {
+        case .geek: "The cover between the signal path and live readings: buffer, dropouts, clock and latency"
+        case .vuMeters: "Two large needle meters over the song, with three faces to choose from"
         case .stage: "The words, large and centred; the song at the foot of the screen"
         case .classic: "A large cover on the left; the words, queue and signal path on the right"
         case .fullBleed: "The cover is the whole screen; the title is set very large"
@@ -25,8 +27,8 @@ enum NowPlayingLayout: String, CaseIterable, Identifiable {
     /// The layouts that have a row of tabs (Lyrics, Up next, Credits, Signal path) over the middle of the screen.
     var hasTabs: Bool { self == .stage || self == .classic }
 
-    /// The default: Chillax.
-    static let standard = NowPlayingLayout.chillax
+    /// The default: Geek mode.
+    static let standard = NowPlayingLayout.geek
     /// A saved id (also those of layouts that do not exist yet) read as a layout. Lumen was folded into Classic (its queue column is part of Classic now);
     /// Orbit is gone; anything else unknown is the default.
     static func resolve(_ raw: String?) -> NowPlayingLayout {

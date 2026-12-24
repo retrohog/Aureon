@@ -101,8 +101,8 @@ struct SoundQuickTests {
         expect(Set(all).count == all.count, "no group on two tabs")
         for g in SoundGroup.allCases { expect(SoundSection.holding(g) != nil, "\(g) is on a tab") }
         expect(Set(all) == Set(SoundGroup.allCases), "the tabs hold exactly the groups")
-        // the fourteen groups of the old single page
-        expect(SoundGroup.allCases.map(\.rawValue).sorted() == ["dither", "dsdFiles", "extremeResolution", "headphones", "levelling", "memory", "multichannel", "output", "pcmToDSD", "radio", "room", "transitions", "upsampling", "visualiser"], "nothing was dropped")
+        // the groups of the old single page, and the output's own card
+        expect(SoundGroup.allCases.map(\.rawValue).sorted() == ["dac", "dither", "dsdFiles", "extremeResolution", "headphones", "levelling", "memory", "multichannel", "output", "pcmToDSD", "radio", "room", "transitions", "upsampling", "visualiser"], "nothing was dropped")
         expect(SoundSection.allCases.allSatisfy { $0.groups.count >= 2 && $0.groups.count <= 4 }, "no tab is a wall")
         expect(SoundSection.allCases.map(\.title) == ["Output", "Conversion", "Levels", "Headphones & room", "Playback"])
         let ids = Set(PaletteCatalog.all.map(\.id))

@@ -265,7 +265,7 @@ enum SettingsIndex {
         .init(title: "Page transitions", section: .appearance, words: "fade motion animation"),
         .init(title: "Scroll to change volume", section: .appearance, words: "wheel trackpad"),
         .init(title: "Launch animation", section: .appearance, words: "splash start"),
-        .init(title: "Now Playing layout", section: .nowPlaying, words: "stage classic full-bleed carousel chillax poster turntable vinyl record tonearm"),
+        .init(title: "Now Playing layout", section: .nowPlaying, words: "geek mode vu meters stage classic full-bleed carousel chillax poster turntable vinyl record tonearm"),
         .init(title: "Lyrics: show, size, timing, lookup", section: .nowPlaying, words: "words karaoke offset lrc online"),
         .init(title: "Add to playlist button", section: .nowPlaying, words: "heart"),
         .init(title: "Credits under the artist", section: .nowPlaying, words: "composer producer conductor"),

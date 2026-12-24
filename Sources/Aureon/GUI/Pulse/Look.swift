@@ -120,8 +120,8 @@ struct LookSettings: Codable, Equatable {
     var rowTags = true
     var starlight = StarlightSettings()
     /// The Now Playing layout chosen in Settings (an id of `NowPlayingLayout`), and whether synchronised lyrics are shown in it.
-    var nowPlayingLayout = "chillax" { didSet { nowPlayingLayoutChosen = true } }
-    /// Whether the listener has picked a layout (a record from before there was a choice, or one that never picked, shows the default, Chillax).
+    var nowPlayingLayout = NowPlayingLayout.standard.rawValue { didSet { nowPlayingLayoutChosen = true } }
+    /// Whether the listener has picked a layout (a record from before there was a choice, or one that never picked, shows the default, Geek mode).
     var nowPlayingLayoutChosen = false
     var showLyrics = true
     var lyricSize = LyricSize.large

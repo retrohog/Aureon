@@ -5,7 +5,7 @@ import SwiftUI
 
 /// One group of settings on the Sound page: a titled section with its own controls.
 enum SoundGroup: String, CaseIterable, Identifiable {
-    case output, multichannel, extremeResolution, upsampling, dsdFiles, pcmToDSD, dither, levelling, headphones, room, transitions, memory, radio, visualiser
+    case output, dac, multichannel, extremeResolution, upsampling, dsdFiles, pcmToDSD, dither, levelling, headphones, room, transitions, memory, radio, visualiser
     var id: String { rawValue }
 }
 
@@ -31,7 +31,7 @@ enum SoundSection: String, CaseIterable, Identifiable {
     }
     var groups: [SoundGroup] {
         switch self {
-        case .output: [.output, .multichannel, .extremeResolution]
+        case .output: [.output, .dac, .multichannel, .extremeResolution]
         case .conversion: [.upsampling, .pcmToDSD, .dsdFiles]
         case .levels: [.levelling, .dither]
         case .space: [.headphones, .room]

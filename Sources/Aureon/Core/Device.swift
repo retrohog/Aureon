@@ -68,6 +68,26 @@ final class OutputDevice {
         return Double(device) / rate + Double(safety) / rate + Double(buffer) / rate + Double(stream) / rate
     }
 
+    /// The rate the device's clock is measured to run at, a hair off the nominal one; nil when the device does not say.
+    var actualRate: Double? {
+        guard let r = getValue(id, addr(kAudioDevicePropertyActualSampleRate), default: Float64(0)), r > 0 else { return nil }
+        return r
+    }
+
+    /// Whether this is something that is plugged in (USB, Thunderbolt, FireWire) and not a part of the Mac, a display or a wireless speaker.
+    var isPluggedIn: Bool {
+        let t = getValue(id, addr(kAudioDevicePropertyTransportType), default: UInt32(0)) ?? 0
+        return [kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeThunderbolt, kAudioDeviceTransportTypeFireWire].contains(t)
+    }
+
+    /// The integer bit depths its stream offers, for example [16, 24, 32].
+    var integerDepths: [Int] {
+        guard let stream = outputStreams.first else { return [] }
+        let formats = getArray(stream, addr(kAudioStreamPropertyAvailablePhysicalFormats), of: AudioStreamRangedDescription.self).map(\.mFormat)
+        let ints = formats.filter { $0.mFormatID == kAudioFormatLinearPCM && $0.mFormatFlags & kAudioFormatFlagIsFloat == 0 }
+        return Set(ints.map { Int($0.mBitsPerChannel) }).sorted()
+    }
+
     var currentRate: Double { getValue(id, addr(kAudioDevicePropertyNominalSampleRate), default: Float64(0)) ?? 0 }
 
     /// Discrete rates the device can run its clock at.
@@ -209,12 +229,12 @@ final class OutputDevice {
 
 
 
-struct OutputDeviceInfo: Identifiable, Hashable { let id: AudioDeviceID; let name: String; let rates: [Double]; var uid = ""; var channels = 2 }
+struct OutputDeviceInfo: Identifiable, Hashable { let id: AudioDeviceID; let name: String; let rates: [Double]; var uid = ""; var channels = 2; var isPluggedIn = false }
 
 func listOutputDevices() -> [OutputDeviceInfo] {
     getArray(AudioObjectID(kAudioObjectSystemObject), addr(kAudioHardwarePropertyDevices), of: AudioDeviceID.self)
         .compactMap { id in
             guard let d = OutputDevice(id: id), !d.outputStreams.isEmpty else { return nil }
-            return OutputDeviceInfo(id: id, name: d.name, rates: d.supportedRates, uid: d.uid, channels: d.outputChannelCount)
+            return OutputDeviceInfo(id: id, name: d.name, rates: d.supportedRates, uid: d.uid, channels: d.outputChannelCount, isPluggedIn: d.isPluggedIn)
         }
 }

@@ -26,7 +26,7 @@ struct PulseTests {
         // a record from an earlier version (missing keys) reads with the defaults in their place
         suite.set(Data(#"{"density":"comfortable"}"#.utf8), forKey: LookSettings.storageKey)
         let old = LookSettings.load(suite, environment: [:])
-        expect(old.density == .comfortable && old.weight == .regular && old.starlight == StarlightSettings() && old.nowPlayingLayout == "chillax" && old.showLyrics, "missing keys take defaults")
+        expect(old.density == .comfortable && old.weight == .regular && old.starlight == StarlightSettings() && old.nowPlayingLayout == "geek" && old.showLyrics, "missing keys take defaults")
         // garbage is not trusted
         suite.set(Data("not json".utf8), forKey: LookSettings.storageKey)
         expect(LookSettings.load(suite, environment: [:]) == LookSettings(), "an unreadable record is the defaults")
@@ -152,17 +152,17 @@ struct PulseTests {
 
 extension PulseTests {
     func theLayoutsAreChosenAndRemembered() {
-        expect(NowPlayingLayout.allCases.map(\.rawValue) == ["stage", "classic", "fullbleed", "carousel", "chillax", "poster", "turntable"], "seven layouts, in this order")
-        expect(NowPlayingLayout.standard == .chillax && LookSettings().nowPlayingLayout == "chillax" && !LookSettings().nowPlayingLayoutChosen, "Chillax is the default")
+        expect(NowPlayingLayout.allCases.map(\.rawValue) == ["geek", "vumeters", "stage", "classic", "fullbleed", "carousel", "chillax", "poster", "turntable"], "nine layouts, in this order")
+        expect(NowPlayingLayout.standard == .geek && LookSettings().nowPlayingLayout == "geek" && !LookSettings().nowPlayingLayoutChosen, "Geek mode is the default")
         // a record that never picked a layout shows the default; one that picked shows the pick (Stage included)
         let never = try? JSONDecoder().decode(LookSettings.self, from: Data(#"{"nowPlayingLayout":"stage"}"#.utf8))
         let picked = try? JSONDecoder().decode(LookSettings.self, from: Data(#"{"nowPlayingLayout":"stage","nowPlayingLayoutChosen":true}"#.utf8))
-        expect(never?.nowPlayingLayout == "chillax" && picked?.nowPlayingLayout == "stage", "an old record shows the default; a chosen layout is kept")
+        expect(never?.nowPlayingLayout == "geek" && picked?.nowPlayingLayout == "stage", "an old record shows the default; a chosen layout is kept")
         var chosen = LookSettings(); chosen.nowPlayingLayout = "turntable"
         let again = (try? JSONEncoder().encode(chosen)).flatMap { try? JSONDecoder().decode(LookSettings.self, from: $0) }
         expect(chosen.nowPlayingLayoutChosen && again?.nowPlayingLayout == "turntable" && again?.nowPlayingLayoutChosen == true, "choosing a layout is remembered")
-        expect(NowPlayingLayout.resolve("lumen") == .classic && NowPlayingLayout.resolve("orbit") == .chillax && NowPlayingLayout.resolve("poster") == .poster && NowPlayingLayout.resolve("vinyl") == .chillax && NowPlayingLayout.resolve(nil) == .chillax && NowPlayingLayout.resolve("") == .chillax, "an unknown id is the default")
-        expect(NowPlayingLayout.allCases.allSatisfy { !$0.title.isEmpty && !$0.blurb.isEmpty } && Set(NowPlayingLayout.allCases.map(\.title)).count == 7, "each has a name and a line")
+        expect(NowPlayingLayout.resolve("lumen") == .classic && NowPlayingLayout.resolve("orbit") == .geek && NowPlayingLayout.resolve("poster") == .poster && NowPlayingLayout.resolve("vinyl") == .geek && NowPlayingLayout.resolve(nil) == .geek && NowPlayingLayout.resolve("") == .geek, "an unknown id is the default")
+        expect(NowPlayingLayout.allCases.allSatisfy { !$0.title.isEmpty && !$0.blurb.isEmpty } && Set(NowPlayingLayout.allCases.map(\.title)).count == 9, "each has a name and a line")
         expect(NowPlayingLayout.stage.hasTabs && NowPlayingLayout.classic.hasTabs && !NowPlayingLayout.poster.hasTabs && !NowPlayingLayout.turntable.hasTabs && !NowPlayingLayout.chillax.hasTabs, "tabs where the layout has them")
         let suite = UserDefaults(suiteName: "aureon.test.np.\(UUID().uuidString)")!
         var s = LookSettings(); s.nowPlayingLayout = "chillax"; s.lyricSize = .huge; s.seekChoice = .line; s.showPlaylistButton = false; s.showCredits = false; s.showSignalTags = false

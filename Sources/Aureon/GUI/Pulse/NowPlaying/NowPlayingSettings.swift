@@ -44,6 +44,22 @@ struct NPLayoutThumb: View {
 
     @ViewBuilder private func shapes(_ w: CGFloat, _ h: CGFloat) -> some View {
         switch layout {
+        case .geek:
+            block(w * 0.5 - h * 0.24, h * 0.08, h * 0.48, h * 0.48, 5, Brand.ink.opacity(0.3))
+            block(w * 0.38, h * 0.62, w * 0.24, h * 0.07, 2, Brand.ink.opacity(0.85))
+            block(w * 0.05, h * 0.1, w * 0.24, h * 0.6, 5, Brand.ink.opacity(0.1)); block(w * 0.71, h * 0.1, w * 0.24, h * 0.6, 5, Brand.ink.opacity(0.1))
+            ForEach(0..<5, id: \.self) { i in
+                Circle().fill(Brand.accent).frame(width: 4, height: 4).offset(x: w * 0.08, y: h * (0.17 + 0.105 * CGFloat(i)))
+                block(w * 0.12, h * (0.17 + 0.105 * CGFloat(i)), w * 0.13, 4, 2)
+            }
+            ForEach(0..<7, id: \.self) { i in block(w * 0.735 + CGFloat(i) * w * 0.028, h * (0.36 - 0.02 * CGFloat(i % 3)), w * 0.018, h * (0.12 + 0.02 * CGFloat(i % 3)), 1, Brand.accent) }
+        case .vuMeters:
+            ForEach(0..<2, id: \.self) { i in
+                let x = w * (0.07 + 0.44 * CGFloat(i))
+                block(x, h * 0.1, w * 0.42, h * 0.44, 5, VUFace.lamp.glow)
+                Rectangle().fill(VUFace.lamp.needle).frame(width: 1.5, height: h * 0.3).rotationEffect(.degrees(i == 0 ? 14 : 22), anchor: .bottom).offset(x: x + w * 0.21, y: h * 0.23)
+            }
+            block(w * 0.07, h * 0.6, h * 0.14, h * 0.14, 3, Brand.ink.opacity(0.3)); block(w * 0.19, h * 0.62, w * 0.3, h * 0.06, 2, Brand.ink.opacity(0.8))
         case .stage:
             if lyrics {
                 lines(w * 0.2, h * 0.14, w * 0.6, h * 0.14, centered: true, 4)
@@ -149,7 +165,7 @@ struct NowPlayingSettings: View {
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? Brand.accentText : Brand.rule, lineWidth: on ? 2 : Metrics.hairline))
                 HStack(spacing: 4) {
                     Text(l.title).font(Typo.sans(13.5, on ? .medium : .regular))
-                    if l == .stage { Text("default").font(Typo.sans(11)).foregroundStyle(Brand.inkTertiary) }
+                    if l == .standard { Text("default").font(Typo.sans(11)).foregroundStyle(Brand.inkTertiary) }
                     if on { Image(systemName: "checkmark").font(Typo.sans(10, .medium)).foregroundStyle(Brand.accentText) }
                 }
             }

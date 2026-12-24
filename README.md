@@ -33,7 +33,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 |  |  |  |
 |:--|:--|:--|
 | **Bit-perfect by default**<br/>FLAC, ALAC, WAV and AIFF at their native rate and depth, gapless, with exclusive mode and automatic rate switching. | **Sound shaping, opt-in**<br/>Sinc upsampling, PCM→DSD up to DSD512, EQ, AutoEQ, crossfeed, room correction and dither. | **Signal path**<br/>Shows every stage, and marks the first one that changes a sample. |
-| **Soulseek, built in**<br/>Search, download and share from inside the player, with finished albums joining your library. Off until you switch it on. | **Seven Now Playing layouts**<br/>Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax, with a quality tag that tells the truth about each file. | **DJ console**<br/>A new console in the style of professional DJ software. Optional, and off until you turn it on. |
+| **Soulseek, built in**<br/>Search, download and share from inside the player, with finished albums joining your library. Off until you switch it on. | **Nine Now Playing layouts**<br/>Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax, with a quality tag that tells the truth about each file. | **DJ console**<br/>A new console in the style of professional DJ software. Optional, and off until you turn it on. |
 
 <br/>
 
@@ -125,7 +125,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 | **Colours** | A true-black **AMOLED** and twelve families, each with a dark and a light side. **Dark**, **Light** or **Auto**, **Pure black** for any dark side, one **Brightness** slider and any accent colour. |
 | **Backdrops** | Flat, Soft, **Album** (colours from the playing cover) and **Starlight**. |
 | **Type** | Figtree, bundled with its licence, in Light, Regular or Medium, with a text size from 85 % to 130 %, and Compact or Comfortable density. |
-| **Now Playing** | Seven layouts with a preview of each in Settings: Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax. The transport, seek bar, queue, volume and output chip stay in view at every window size. |
+| **Now Playing** | Nine layouts with a preview of each in Settings: Geek mode (the default), VU meters, Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax. The transport, seek bar, queue, volume and output chip stay in view at every window size. |
 | **Quality tag** | A Hi-Res, Lossless, Lossy, DSD or Live chip on the cover, the format as a stamp, and a line of Exclusive, Signal path, Processing and Info. Hi-Res only appears for files that really are above CD quality. |
 | **Extra panels** | Optional cards filled from your own data, at most two at a time, with a master switch and one per card. |
 | **Lyrics** | Large, time-synced lines in every layout, from a `.lrc` file, the file's tags or LRCLIB, with their size and ±2 s timing in Settings. |

@@ -154,7 +154,7 @@ bar fade after 3.5 s without the pointer and return on movement.
 - **Full-bleed**: the cover is the whole window under a veil in the panel colour (35 % at the top to 78 % at the bottom); title 58 (108 with lyrics off) low on
   the left, up next at the top right.
 - **Carousel**: the cover among its neighbours (200 centre, 140 and 100 beside); the neighbours play on a click; the title and an "Add to" line below.
-- **Chillax** (default): a 540 cover; a 76 pt title with the heart / playlist / More beside it, the format tags, the signal path; the queue as a shelf of five cards under the
+- **Chillax**: a 540 cover; a 76 pt title with the heart / playlist / More beside it, the format tags, the signal path; the queue as a shelf of five cards under the
   cover (dropped when the body is shorter than 470); the dock has a slim seek bar, the output chip on the left and the cluster without it.
 - **Poster**: a strict 40 pt grid, nothing past the margins. Left: a "Now playing · Track N of M" label, a very large bold title (two lines at most, sized to its column,
   tight tracking), artist, album and year, the format tags, and at the foot three lines of the words with the current one bright (the credits when the words are off or

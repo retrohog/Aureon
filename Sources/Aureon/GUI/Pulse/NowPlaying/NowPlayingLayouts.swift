@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-// The seven layouts of Now Playing. Each is its own view and decides only where the shared pieces (NowPlayingParts) go; lyrics on or off changes what the
+// The layouts of Now Playing. Each is its own view and decides only where the shared pieces (NowPlayingParts) go; lyrics on or off changes what the
 // middle shows. They are drawn for 1440 × 900 and scaled to the window (`npScale`).
 //
 // Every layout is built the same way (`NPFrame`): the top bar's space, then a body that is given exactly the room left, then the dock (seek, transport,

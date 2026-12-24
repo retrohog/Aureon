@@ -385,10 +385,10 @@ final class PlayerModel: ObservableObject {
     private var heroLoading = ""
     @Published var scrub: Double?
 
-    @Published var deviceID: AudioDeviceID = 0 { didSet { if oldValue != deviceID { bindVolumeDevice(); if !outputLost { restartInPlace() } } } }
+    @Published var deviceID: AudioDeviceID = 0 { didSet { if oldValue != deviceID { bindVolumeDevice(); loadProfile(); if !outputLost { restartInPlace() } } } }
     private var outputLost = false          // the output in use was unplugged and `deviceID` is being moved to another one
-    @Published var exclusive = false { didSet { if oldValue != exclusive { restartInPlace(); defaults.set(exclusive, forKey: "aureon.exclusive") } } }
-    @Published var followRate = true { didSet { if oldValue != followRate { restartInPlace(); defaults.set(followRate, forKey: "aureon.followRate") } } }
+    @Published var exclusive = false { didSet { if oldValue != exclusive { if !loadingProfile { restartInPlace() }; defaults.set(exclusive, forKey: "aureon.exclusive"); keepProfile() } } }
+    @Published var followRate = true { didSet { if oldValue != followRate { if !loadingProfile { restartInPlace() }; defaults.set(followRate, forKey: "aureon.followRate"); keepProfile() } } }
 
     @Published var settings = PlaybackSettings() {
         didSet {
@@ -400,7 +400,7 @@ final class PlayerModel: ObservableObject {
                 conflict = ConflictPrompt(message: c.message, fixLabel: c.fixLabel, proposed: proposed, fix: c.fix)
                 return
             }
-            player.settings = settings; persist()
+            player.settings = settings; persist(); keepProfile()
         }
     }
     private var skipRules = false
@@ -421,7 +421,10 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var hasVolume = false
     @Published private(set) var volume: Float = 0
     /// A ceiling for the volume controls (Settings → General). 1 = no limit.
-    @Published var volumeLimit: Float = 1 { didSet { defaults.set(volumeLimit, forKey: "aureon.volumeLimit"); if hasVolume, volume > volumeLimit { setVolume(volumeLimit) } } }
+    @Published var volumeLimit: Float = 1 { didSet { defaults.set(volumeLimit, forKey: "aureon.volumeLimit"); if hasVolume, volume > volumeLimit { setVolume(volumeLimit) }; keepProfile() } }
+    /// One profile per output, by the device's persistent identifier. Used from the moment the last session is back.
+    @Published private(set) var profiles: [String: DACProfile] = [:]
+    private var profilesReady = false, loadingProfile = false
 
     /// The level a mute came from (the device volume itself is never scaled: muting sets it to zero, unmuting puts it back).
     var muteMemory = MuteMemory()
@@ -600,6 +603,7 @@ final class PlayerModel: ObservableObject {
     /// another output and paused: music should not come out of the speakers because a headphone cable was pulled.
     func refreshDevices() {
         let found = listOutputDevices()
+        let before = devices.map(\.uid), inUse = selectedDevice?.uid ?? ""
         if found != devices { devices = found }
         let next = Self.output(inUse: deviceID, present: found.map(\.id), systemDefault: OutputDevice()?.id)
         if next != deviceID {
@@ -610,7 +614,59 @@ final class PlayerModel: ObservableObject {
                 if zone.sinkFactory == nil, cast.sinkFactory == nil { restartInPlace(paused: true) }      // rooms and Cast speakers play on
             }
         }
+        // a DAC that was unplugged comes back: the music moves to it, playing or paused as it is
+        if profilesReady, zone.sinkFactory == nil, cast.sinkFactory == nil,
+           let uid = DACProfiles.returning(before: before, found: found.map(\.uid), inUse: inUse, profiles: profiles), let d = found.first(where: { $0.uid == uid }) { deviceID = d.id }
         bindVolumeDevice()
+    }
+
+    // MARK: one profile per output
+
+    private var currentProfile: DACProfile {
+        var p = DACProfile()
+        p.exclusive = exclusive; p.followRate = followRate; p.volumeLimit = volumeLimit
+        p.dsd = settings.dsd; p.dsdOutput = settings.dsdOutput; p.upsampling = settings.upsampling; p.headphoneEQ = settings.rt.headphoneEQ
+        return p
+    }
+
+    /// Starts using the profiles, once the output of the last session is chosen. The first time, the output in use gets the settings as they are.
+    private func beginProfiles() {
+        guard sessionMemoryOn, !profilesReady else { return }
+        profiles = DACProfiles.load(defaults); profilesReady = true
+        if profiles.isEmpty { keepProfile() } else { loadProfile() }
+    }
+
+    /// Notes a change in the profile of the output in use.
+    private func keepProfile() {
+        guard profilesReady, !loadingProfile, let d = selectedDevice, !d.uid.isEmpty else { return }
+        var p = currentProfile
+        p.takesOver = profiles[d.uid]?.takesOver ?? d.isPluggedIn
+        guard profiles[d.uid] != p else { return }
+        profiles[d.uid] = p
+        DACProfiles.save(profiles, defaults)
+    }
+
+    /// Puts the settings of the output in use in place; one that is new starts with the settings as they are, without DoP.
+    private func loadProfile() {
+        guard profilesReady, let d = selectedDevice, !d.uid.isEmpty else { return }
+        let p = profiles[d.uid] ?? currentProfile.fresh(external: d.isPluggedIn)
+        loadingProfile = true; skipRules = true
+        exclusive = p.exclusive; followRate = p.followRate; volumeLimit = p.volumeLimit
+        var s = settings
+        s.dsd = p.dsd; s.dsdOutput = p.dsdOutput; s.upsampling = p.upsampling; s.rt.headphoneEQ = p.headphoneEQ
+        settings = s
+        loadingProfile = false; skipRules = false
+        if profiles[d.uid] != p { profiles[d.uid] = p; DACProfiles.save(profiles, defaults) }
+    }
+
+    /// Whether the music moves to the output in use whenever it is plugged in.
+    var outputTakesOver: Bool {
+        get { selectedDevice.flatMap { profiles[$0.uid]?.takesOver } ?? false }
+        set {
+            guard let uid = selectedDevice?.uid, profiles[uid] != nil else { return }
+            profiles[uid]?.takesOver = newValue
+            DACProfiles.save(profiles, defaults)
+        }
     }
 
     /// The output to use: the current one while it is there, else the system's, else any.
@@ -934,7 +990,7 @@ final class PlayerModel: ObservableObject {
         guard !sessionRestored else { return }
         defer { sessionRestored = true }
         guard sessionMemoryOn else { return }
-        guard let plan = SessionPlan.restore(SessionRecord.load(defaults), memory: look.memory, exists: { FileManager.default.fileExists(atPath: $0) }) else { return }
+        guard let plan = SessionPlan.restore(SessionRecord.load(defaults), memory: look.memory, exists: { FileManager.default.fileExists(atPath: $0) }) else { beginProfiles(); return }
         apply(plan)
     }
 
@@ -942,6 +998,7 @@ final class PlayerModel: ObservableObject {
     func apply(_ plan: SessionRestore) {
         ScrollMemory.shared.all = plan.scroll
         if let uid = plan.deviceUID, let d = devices.first(where: { $0.uid == uid }), d.id != deviceID { deviceID = d.id }
+        beginProfiles()
         if let t = plan.tab { if t == .cloud { go(.tab(t)) } else { tab = t } }
         if plan.tab != nil { settingsSection = plan.section; if let id = plan.selectedID, tab != .settings { library.selectedID = id } }
         guard !plan.paths.isEmpty else { return }

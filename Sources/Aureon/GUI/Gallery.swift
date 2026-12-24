@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Now Playing as the whole window. Which of the layouts is drawn (Stage, Classic, Full-bleed, Carousel, Chillax, Poster, Turntable) is the listener's choice in
+// Now Playing as the whole window. Which of the layouts is drawn (Geek mode, VU meters, Stage, Classic, Full-bleed, Carousel, Chillax, Poster, Turntable) is the listener's choice in
 // Settings → Now Playing; each is its own view (Pulse/NowPlaying). The queue, the analyser and the booklet open as a card over the layout.
 
 /// The panels that open beside the cover.
@@ -31,6 +31,8 @@ struct NowPlayingView: View {
             ZStack(alignment: .trailing) {
                 Group {
                     switch layout {
+                    case .geek: NPGeek(c: canvas)
+                    case .vuMeters: NPVUMeters(c: canvas)
                     case .stage: NPStage(c: canvas)
                     case .classic: NPClassic(c: canvas)
                     case .fullBleed: NPFullBleed(c: canvas)

@@ -26,6 +26,7 @@ struct AudioTab: View {
     @ViewBuilder private func card(_ g: SoundGroup) -> some View {
         switch g {
         case .output: OutputCard()
+        case .dac: DACCard()
         case .multichannel: multichannel
         case .extremeResolution: extreme
         case .upsampling: upsampling
