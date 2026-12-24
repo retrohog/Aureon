@@ -11,7 +11,9 @@
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)](Package.swift)
 [![MIT](https://img.shields.io/badge/license-MIT-f0b45f?style=flat-square)](LICENSE)
 
-<img src="Docs/images/0.5/now-playing-cover-flow.png" alt="Aureon's Now Playing page in the Cover flow layout" width="100%" />
+<img src="Docs/images/0.6/hero.jpg" alt="Aureon: the library with album covers and the player bar, with the setup and Sound pages behind it" width="100%" />
+
+<sub>The new look, coming in 0.6.</sub>
 
 </div>
 
