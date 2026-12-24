@@ -85,9 +85,11 @@ struct TranscodeTests {
     func peaksStayUnderTheCeiling() {
         let dir = tempDir("tc-peak")
         // quiet material with rare loud clicks: the loudness target asks for a big boost the peaks cannot take
-        let src = makeFLAC(dir.appendingPathComponent("clicks.flac"), seconds: 6) { i, c in
-            let hum = 0.004 * 32767 * sin(2 * .pi * 100 * Double(i) / 44_100)
-            return Int16(hum + (i % 22_050 == 5 ? 0.9 * 32767 : 0))
+        let src = makeFLAC(dir.appendingPathComponent("clicks.flac"), seconds: 6) { (i: Int, _: Int) -> Int16 in
+            let phase: Double = 2 * .pi * 100 * Double(i) / 44_100
+            let hum: Double = 0.004 * 32767 * sin(phase)
+            let click: Double = i % 22_050 == 5 ? 0.9 * 32767 : 0
+            return Int16(hum + click)
         }
         var o = TranscodeOptions(format: .flac); o.normalize = LoudnessTarget(lufs: -14, truePeakCeilingDB: -1)
         let dst = dir.appendingPathComponent("clicks-out.flac")

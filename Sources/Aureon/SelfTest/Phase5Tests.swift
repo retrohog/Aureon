@@ -170,7 +170,14 @@ struct Phase5Tests {
         let n = 64 * 4096, amp = 16_384.0
         var inp = [Int32](repeating: 0, count: n)
         for i in 0..<n { inp[i] = Int32((amp * sin(2 * .pi * Double(i) / 64)).rounded()) }
-        func projection(_ out: [Int32]) -> Double { 2 / Double(n) * (0..<n).reduce(0.0) { $0 + Double(out[$1]) * sin(2 * .pi * Double($1) / 64) } }
+        func projection(_ out: [Int32]) -> Double {
+            var sum = 0.0
+            for i in 0..<n {
+                let phase: Double = 2 * .pi * Double(i) / 64
+                sum += Double(out[i]) * sin(phase)
+            }
+            return 2 * sum / Double(n)
+        }
         let plain = inp.map { (v: Int32) -> Int32 in Int32(((Int64(v) + 32_768) >> 16) * 65_536) }
         expect(abs(projection(plain)) < 1, "undithered rounding loses the signal entirely: \(projection(plain))")
         for mode in [DitherMode.tpdf, .highPassTPDF, .noiseShaped] {
@@ -293,7 +300,7 @@ struct Phase5Tests {
         defer { ssdp.stop() }
         let urls = SSDP.search(timeout: 1, target: "127.0.0.1", port: ssdp.port)
         expect(urls == [URL(string: "http://127.0.0.1:9/desc.xml")!], "\(urls)")
-        let tlv: [UInt8] = Array("E".utf8) + Array("NAME".utf8) + [4] + Array("Hifi".utf8) + Array("JSON".utf8) + [4] + Array("9000".utf8)
+        let tlv = [UInt8]("ENAME\u{4}HifiJSON\u{4}9000".utf8)
         let lms = UDPResponder { req in req.first == UInt8(ascii: "e") ? tlv : nil }
         defer { lms.stop() }
         let found = LMSDiscovery.discover(timeout: 1, target: "127.0.0.1", port: lms.port)

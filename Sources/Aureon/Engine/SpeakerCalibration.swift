@@ -153,7 +153,13 @@ struct VolumeCurve: Equatable {
 
     /// 60 dB between silence and full, linear in decibels. Used for a device that will not describe its own curve; with it on every
     /// output the same scalar is the same level, which is what matching volumes did before curves were read.
-    static let generic = VolumeCurve(points: (0...16).map { (Float($0) / 16, -60 * (1 - Double($0) / 16)) })!
+    static let generic: VolumeCurve = {
+        let points = (0...16).map { (i: Int) -> (scalar: Float, db: Double) in
+            let x = Double(i) / 16
+            return (scalar: Float(x), db: -60 * (1 - x))
+        }
+        return VolumeCurve(points: points)!
+    }()
 
     var minDB: Double { dbs.first! }
     var maxDB: Double { dbs.last! }
@@ -343,7 +349,7 @@ final class LevelFollower: @unchecked Sendable {
         self.outputs = outputs; self.offsets = offsets; self.manualClock = manualClock
     }
 
-    private var mainCurve: VolumeCurve { outputs.first { $0.isMain }?.curve ?? .generic }
+    private var mainCurve: VolumeCurve { outputs.first(where: { $0.isMain })?.curve ?? VolumeCurve.generic }
 
     // MARK: control
 
