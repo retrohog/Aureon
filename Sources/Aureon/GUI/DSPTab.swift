@@ -5,8 +5,13 @@ struct DSPTab: View {
     @EnvironmentObject var dsp: DSPModel
     @StateObject private var sel = Box(5)
     @StateObject private var picking = Box(false)
+    @StateObject private var comparing = Box(false)
 
     var body: some View {
+        if comparing.v { EQComparePage(done: { comparing.v = false }) } else { cards }
+    }
+
+    private var cards: some View {
         VStack(spacing: 16) {
             profileCard
             Card(title: "DSP path", subtitle: "AVAudioEngine in manual rendering mode, pulled by the DAC callback — never connected to the hardware by macOS") {
@@ -62,6 +67,7 @@ struct DSPTab: View {
             HStack {
                 Toggle("Enabled", isOn: eqEnabled)
                 Spacer()
+                Button("Compare two EQs…") { comparing.v = true }.disabled(m.djMode)
                 Menu("Presets") {
                     ForEach(EQPreset.all, id: \.name) { p in Button(p.name) { dsp.draft.eq.bands = p.apply(to: dsp.draft.eq.bands); if dsp.draft.eq.enabled { dsp.draft.enabled = true } } }
                 }.fixedSize()

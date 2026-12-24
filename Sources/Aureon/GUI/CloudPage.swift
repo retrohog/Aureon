@@ -18,6 +18,7 @@ struct CloudPage: View {
                 ForEach(cloud.servers) { p in serverCard(p) }
                 ForEach(cloud.profiles) { p in profileCard(p) }
                 LMSSection()
+                MediaServerSection()
                 BridgeCard()
                 if let r = cloud.report { Note(text: r, color: cloud.reportIsError ? .red : .green) }
             }

@@ -43,14 +43,15 @@ enum PaletteCatalog {
             case .rooms: "output device speakers cast airplay zone remote chromecast sonos"
             case .rip: "cd ripping"
             case .convert: "transcode convert flac"
-            case .cloud: "s3 b2 navidrome subsonic"
+            case .cloud: "s3 b2 navidrome subsonic jellyfin plex"
             case .abx: "blind test listening"
+            case .lab: "bit-perfect loopback dac compare room correction measure sweep microphone"
             case .folders: "files browse"
             case .deepDive: "credits biography discography"
             default: ""
             }
         case .dj: "mix decks crossfader turntable"
-        case .settings(let s): s == .system ? "diagnostics system stethoscope quiet mode freeze recorder hardware path" : s == .cloud ? "s3 b2 navidrome subsonic storage" : ""
+        case .settings(let s): s == .system ? "diagnostics system stethoscope quiet mode freeze recorder hardware path" : s == .cloud ? "s3 b2 navidrome subsonic jellyfin plex storage" : ""
         }
     }
 

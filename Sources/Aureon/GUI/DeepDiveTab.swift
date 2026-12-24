@@ -3,7 +3,12 @@ import AppKit
 
 struct DeepDiveTab: View {
     @EnvironmentObject var m: PlayerModel
-    var body: some View { DeepDiveContent(dd: m.deepDive, hasTrack: m.current != nil, title: m.current?.title ?? "", reload: { m.loadDeepDiveForCurrent(force: true) }) }
+    var body: some View {
+        VStack(spacing: 16) {
+            DeepDiveContent(dd: m.deepDive, hasTrack: m.current != nil, title: m.current?.title ?? "", reload: { m.loadDeepDiveForCurrent(force: true) })
+            if let c = m.current, !c.album.isEmpty { DiscogsCard(artist: c.artist, album: c.album) }
+        }
+    }
 }
 
 struct DeepDiveContent: View {

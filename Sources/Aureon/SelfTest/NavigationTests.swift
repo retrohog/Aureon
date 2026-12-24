@@ -26,7 +26,7 @@ struct NavigationTests {
         // the DJ console belongs to Sound, which keeps only the tools; cloud and diagnostics are sections of Settings
         let sound = RailDestination.sound.subNav
         expect(sound.contains(.dj) && !sound.contains(.settings(.system)), "DJ is in Sound, diagnostics are not")
-        expect(Set(sound.map(\.title)) == ["Sound", "Equaliser", "DJ", "Rip CD", "Convert", "ABX Test"], "\(sound.map(\.title))")
+        expect(Set(sound.map(\.title)) == ["Sound", "Equaliser", "DJ", "Rip CD", "Convert", "ABX Test", "Lab"], "\(sound.map(\.title))")
         expect(RailDestination.settings.tabs.contains(.cloud) && !RailDestination.sound.tabs.contains(.cloud), "Cloud belongs to Settings")
         expect(SettingsGroup.allCases.map(\.rawValue) == ["Look", "Playback and sound", "Connected", "Advanced"] && SettingsGroup.allCases.flatMap(\.sections) == SettingsSection.allCases, "five groups holding every section once, in menu order")
         expect(RailDestination.library.subNav.map(\.title).starts(with: ["Albums", "Artists", "Songs"]), "album-first")

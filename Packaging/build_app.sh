@@ -76,8 +76,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
-  <key>NSMicrophoneUsageDescription</key><string>Aureon uses the microphone for the DJ console's mic channel, and some Audio Unit plugins also ask for audio input.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Aureon records audio for the measuring tools on the Lab page (room correction, level matching and the bit-perfect test) and for the DJ console's mic channel. Some Audio Unit plugins also ask for audio input.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Aureon lets your phone or tablet control playback and browse your library over the local network, finds other Aureon servers, finds Chromecast, Sonos and DLNA speakers to play to, and syncs your library to the companion app.</string>
   <key>NSDesktopFolderUsageDescription</key><string>Aureon reads and plays music that you keep in your Desktop folder.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Aureon reads and plays music that you keep in your Documents folder.</string>
@@ -89,11 +90,19 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleURLName</key><string>org.aureon.player.link</string>
     <key>CFBundleURLSchemes</key><array><string>aureon</string></array>
   </dict></array>
+  <key>UTImportedTypeDeclarations</key><array>
+    <dict><key>UTTypeIdentifier</key><string>org.aureon.wavpack</string><key>UTTypeDescription</key><string>WavPack audio</string>
+      <key>UTTypeConformsTo</key><array><string>public.audio</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>wv</string></array></dict></dict>
+    <dict><key>UTTypeIdentifier</key><string>org.xiph.opus</string><key>UTTypeDescription</key><string>Opus audio</string>
+      <key>UTTypeConformsTo</key><array><string>public.audio</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>opus</string></array></dict></dict>
+  </array>
   <key>CFBundleDocumentTypes</key><array><dict>
     <key>CFBundleTypeName</key><string>Audio</string>
     <key>CFBundleTypeRole</key><string>Viewer</string>
     <key>LSHandlerRank</key><string>Alternate</string>
-    <key>LSItemContentTypes</key><array><string>public.audio</string></array>
+    <key>LSItemContentTypes</key><array><string>public.audio</string><string>org.aureon.wavpack</string><string>org.xiph.opus</string></array>
   </dict></array>
 </dict></plist>
 PLIST

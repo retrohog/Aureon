@@ -189,6 +189,7 @@ struct ContentView: View {
         case .cloud: SettingsPage()          // sections of Settings (see `PlayerModel.go`)
         case .folders: LibraryFoldersPage()
         case .abx: ABXPage()
+        case .lab: LabPage()
         case .soulseek: SoulseekPage()
         case .dsp: PageScaffold(title: "DSP", subtitle: "Parametric EQ and plug-ins", ruled: false) { DSPTab() }
         case .deepDive: PageScaffold(title: "Deep Dive", subtitle: "Credits, biographies and releases", ruled: false) { DeepDiveTab() }

@@ -291,7 +291,7 @@ enum SettingsIndex {
         .init(title: "Discord presence", section: .connect, words: "rich presence"),
         .init(title: "Remote control", section: .connect, words: "daemon companion pair"),
         .init(title: "Cloud storage", section: .cloud, words: "s3 b2 backblaze r2 wasabi minio bucket"),
-        .init(title: "Music servers", section: .cloud, words: "navidrome subsonic lyrion lms"),
+        .init(title: "Music servers", section: .cloud, words: "navidrome subsonic lyrion lms jellyfin plex"),
         .init(title: "Share this library with a phone", section: .cloud, words: "bridge companion local network sharing key"),
         .init(title: "Quiet mode and system optimisation", section: .system, words: "scheduling helper power"),
         .init(title: "Freeze recorder", section: .system, words: "stall hang"),

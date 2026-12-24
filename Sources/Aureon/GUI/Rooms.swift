@@ -20,6 +20,9 @@ struct RoomsPage: View {
                         CastCard()
                         ZoneCard()
                         RemoteCard(remote: m.remote, social: m.social)
+                        PhoneRemoteCard(remote: m.network.web)
+                        RendererCard(renderer: m.network.renderer)
+                        DirectStreamCard(direct: m.network.direct)
                     }
                 }
                 // "Level speakers" (from the quick panel or ⌘K) comes here and scrolls to the speaker set-up, where the balance is

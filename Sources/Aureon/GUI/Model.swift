@@ -6,7 +6,7 @@ import CoreAudio
 import CoreAudioKit
 import UniformTypeIdentifiers
 
-let audioExtensions: Set<String> = ["flac", "wav", "aif", "aiff", "alac", "m4a", "caf", "dsf", "dff"]
+let audioExtensions: Set<String> = ["flac", "wav", "aif", "aiff", "alac", "m4a", "caf", "dsf", "dff", "wv", "opus"]
 
 struct QueueItem: Identifiable {
     enum ArtSource: Equatable { case unknown, embedded, fetched, none, remote(String) }
@@ -58,6 +58,7 @@ enum Tab: String, CaseIterable, Identifiable {
     case audio = "Audio", dsp = "DSP"
     case rip = "Rip CD", convert = "Convert", cloud = "Cloud"
     case folders = "Folders", abx = "ABX Test"
+    case lab = "Lab"
     case soulseek = "Soulseek"
     case settings = "Settings"
     var id: String { rawValue }
@@ -68,7 +69,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .albums: "square.stack"; case .artists: "music.mic"; case .songs: "music.note"
         case .liked: "heart"; case .playlists: "music.note.list"
         case .composers: "music.quarternote.3"; case .works: "book"; case .conductors: "wand.and.rays"; case .ensembles: "person.3"
-        case .deepDive: "sparkle.magnifyingglass"; case .rooms: "hifispeaker.2"; case .audio: "waveform"; case .dsp: "slider.vertical.3"; case .rip: "opticaldisc"; case .convert: "arrow.triangle.2.circlepath"; case .cloud: "icloud"; case .folders: "folder"; case .abx: "ear"; case .soulseek: "arrow.down.circle"; case .settings: "gearshape"
+        case .deepDive: "sparkle.magnifyingglass"; case .rooms: "hifispeaker.2"; case .audio: "waveform"; case .dsp: "slider.vertical.3"; case .rip: "opticaldisc"; case .convert: "arrow.triangle.2.circlepath"; case .cloud: "icloud"; case .folders: "folder"; case .abx: "ear"; case .lab: "testtube.2"; case .soulseek: "arrow.down.circle"; case .settings: "gearshape"
         }
     }
 
@@ -80,7 +81,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .composers, .works, .conductors, .ensembles: .classical
         case .deepDive: .discover
         case .rooms, .audio, .dsp: .sound
-        case .rip, .convert, .cloud, .abx, .soulseek: .tools
+        case .rip, .convert, .cloud, .abx, .lab, .soulseek: .tools
         case .settings: .footer
         }
     }
@@ -333,6 +334,7 @@ final class PlayerModel: ObservableObject {
     let lms = LMSModel()
     let cast = CastModel()
     let zone = ZoneModel()
+    let network = NetworkModel()
     let speakers = SpeakerModel()
     let bridge = BridgeModel()
     let dspModel = DSPModel()
@@ -545,6 +547,7 @@ final class PlayerModel: ObservableObject {
         radio.$navKey.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { guard let self else { return }; self.navigator.visit(self.place) } }.store(in: &cancellables)
         podcasts.$navKey.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { guard let self else { return }; self.navigator.visit(self.place) } }.store(in: &cancellables)
         remote.makeController = { [unowned self] in self.makeRemoteController() }
+        network.attach(self)
         social.$settings.map { ($0.remoteEnabled, $0.remotePort, $0.remoteName) }.removeDuplicates { $0 == $1 }
             .sink { [weak self] enabled, port, name in self?.applyRemote(enabled, port, name) }.store(in: &cancellables)
         system.objectWillChange.sink { [weak self] in DispatchQueue.main.async { self?.syncRemoteOptions() } }.store(in: &cancellables)

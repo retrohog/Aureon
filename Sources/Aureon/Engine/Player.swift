@@ -302,7 +302,7 @@ final class Player: @unchecked Sendable {
             let f = try openLossless(path: path)
             var stages: [String] = []
             if RemoteMedia.isRemote(path) {
-                stages.append("Streamed from \(SubsonicPath.isSubsonic(path) || LMSPath.isLMS(path) ? "your music server" : "cloud storage"), in \(CloudRegistry.shared.playbackConfig.chunkSize >> 20) MB pieces, read ahead of the playhead")
+                stages.append("Streamed from \(SubsonicPath.isSubsonic(path) || LMSPath.isLMS(path) || MediaServerPath.isMediaServer(path) ? "your music server" : "cloud storage"), in \(CloudRegistry.shared.playbackConfig.chunkSize >> 20) MB pieces, read ahead of the playhead")
                 warmNeighbour(of: path)
             }
             if !f.info.transparent { stages.append("Lossy source: not bit-perfect by definition") }
