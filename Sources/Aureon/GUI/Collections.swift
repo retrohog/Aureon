@@ -166,15 +166,21 @@ struct LikedPage: View {
 struct PlaylistsPage: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var c: CollectionsModel
+    @ObservedObject private var smart = SmartPlaylistStore.shared
 
     var body: some View {
         if let id = c.selected, let p = c.playlists.first(where: { $0.id == id }) { PlaylistDetail(playlist: p) }
+        else if let s = smart.opened { SmartPlaylistDetail(playlist: s).id(s.id) }
         else { list }
     }
 
     private var list: some View {
         PageScaffold(title: "Playlists", subtitle: "\(c.playlists.count)", trailing: {
-            RuleButton(title: "New Playlist", symbol: "plus", filled: true) { newPlaylist() }
+            HStack(spacing: 8) {
+                CueSheetButton()
+                RuleButton(title: "Import", symbol: "square.and.arrow.down") { PlaylistPanels.importPlaylist(into: c) }
+                RuleButton(title: "New Playlist", symbol: "plus", filled: true) { newPlaylist() }
+            }
         }) {
             if c.playlists.isEmpty {
                 EmptyExplainer(icon: "music.note.list", title: "Make your first playlist",
@@ -185,6 +191,7 @@ struct PlaylistsPage: View {
                     ForEach(c.playlists) { p in PlaylistCard(playlist: p) }
                 }
             }
+            SmartPlaylistsSection()
         }
         .onAppear { c.refresh() }
     }
@@ -220,6 +227,7 @@ struct PlaylistCard: View {
         .contextMenu {
             Button("Play") { m.play(tracks: m.library.store?.playlistTracks(id: playlist.id) ?? [], at: 0) }
             Button("Rename…") { if let n = promptForText(title: "Rename Playlist", initial: playlist.name, confirm: "Rename") { c.rename(playlist.id, to: n) } }
+            Button("Export…") { PlaylistPanels.export(name: playlist.name, tracks: m.library.store?.playlistTracks(id: playlist.id) ?? []) }
             Divider()
             Button("Delete Playlist", role: .destructive) { c.delete(playlist.id) }
         }
@@ -250,6 +258,7 @@ struct PlaylistDetail: View {
                             RuleButton(title: "Shuffle", symbol: "shuffle") { m.play(tracks: tracks.shuffled(), at: 0) }
                             RuleButton(title: "Add to Queue", symbol: "text.badge.plus") { m.library.onAdd?(tracks, false) }
                             RuleButton(title: "Rename", symbol: "pencil") { if let n = promptForText(title: "Rename Playlist", initial: playlist.name, confirm: "Rename") { c.rename(playlist.id, to: n) } }
+                            RuleButton(title: "Export", symbol: "square.and.arrow.up") { PlaylistPanels.export(name: playlist.name, tracks: tracks) }
                             RuleButton(title: "Delete", symbol: "trash") { confirmDelete() }
                         }.padding(.top, 12)
                     }

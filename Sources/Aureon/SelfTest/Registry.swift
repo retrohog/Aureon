@@ -21,6 +21,7 @@ func extraTests() -> [(String, TestFn)] {
     t += levelEntryTests()
     t += multiOutputTests()
     t += showcaseTests()
+    t += playlistFileTests()
     t += dsdOutputTests()
     t += creditGraphTests()
     t += performanceTests()
