@@ -279,6 +279,7 @@ enum SettingsIndex {
         .init(title: "Menu bar player", section: .miniPlayer, words: "status item popover logo title"),
         .init(title: "Pages in the rail", section: .sidebar, words: "sidebar hide show reorder"),
         .init(title: "Layout: Normal or DJ console", section: .general, words: "decks mixer"),
+        .init(title: "Run setup again", section: .general, words: "welcome first launch"),
         .init(title: "Volume safety", section: .general, words: "ceiling limit headphones"),
         .init(title: "Artwork and covers online", section: .general, words: "fetch portraits"),
         .init(title: "Look up missing lyrics online", section: .general, words: "lrclib"),
@@ -469,6 +470,9 @@ struct GeneralSettings: View {
             Card(title: "Layout", subtitle: "The same player, arranged for listening or for mixing") {
                 SegmentedChoice(selection: $m.djMode, items: [false, true]) { $0 ? "DJ console" : "Normal" }.frame(maxWidth: 280)
                 Note(text: "The DJ console has two decks, a mixer and a crossfader. You can switch at any time with the button in the top-right corner.")
+            }
+            Card(title: "First-time setup", subtitle: "The questions asked when Aureon was new: theme, music, output and the side rail") {
+                RuleButton(title: "Run setup again") { SetupModel.shared.present() }
             }
             Card(title: "Volume safety", subtitle: "A click on the volume line can raise the level only a little at a time, so a slip never makes it suddenly loud") {
                 HStack {

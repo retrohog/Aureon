@@ -26,7 +26,8 @@ final class RemoteAudioHandle {
     }
 
     /// Opens the remote object as a decodable file. Reading happens on the calling thread; run this off the main thread.
-    static func open(reader: ChunkedReader, fileExtension: String) throws -> LosslessFile {
+    /// `estimateLength`: for MP3 and raw AAC, take the length from the bit rate; the exact count would read the whole file.
+    static func open(reader: ChunkedReader, fileExtension: String, estimateLength: Bool = false) throws -> LosslessFile {
         let handle = RemoteAudioHandle(reader: reader)
         let client = Unmanaged.passUnretained(handle).toOpaque()
         var id: AudioFileID?
@@ -47,9 +48,21 @@ final class RemoteAudioHandle {
             throw AureonError.message(handle.readError?.localizedDescription ?? "the remote file is not a readable audio file (\(status))")
         }
         handle.audioFile = id
+        var frames: Int64?
+        if estimateLength && ["mp3", "aac"].contains(fileExtension.lowercased()) { frames = estimatedFrames(id) }
         var ext: ExtAudioFileRef?
         let w = ExtAudioFileWrapAudioFileID(id, false, &ext)
         guard w == noErr, let ext else { throw AureonError.message(handle.readError?.localizedDescription ?? "could not decode the remote file (\(w))") }
-        return try LosslessFile(opened: ext, owner: handle)
+        return try LosslessFile(opened: ext, owner: handle, knownFrames: frames)
+    }
+
+    private static func estimatedFrames(_ id: AudioFileID) -> Int64? {
+        var seconds: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioFileGetProperty(id, kAudioFilePropertyEstimatedDuration, &size, &seconds) == noErr, seconds.isFinite, seconds > 0 else { return nil }
+        var format = AudioStreamBasicDescription()
+        var formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        guard AudioFileGetProperty(id, kAudioFilePropertyDataFormat, &formatSize, &format) == noErr, format.mSampleRate > 0 else { return nil }
+        return Int64(seconds * format.mSampleRate)
     }
 }

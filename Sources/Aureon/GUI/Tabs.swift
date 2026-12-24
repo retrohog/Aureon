@@ -1,13 +1,8 @@
 import SwiftUI
 
-// One tab line for the whole interface: small tracked capitals, the active one in the ink, a gold line under it that glides to the next one.
+// Chips, and the way one page gives place to another.
 
-struct TabLineItem<ID: Hashable>: Identifiable {
-    let id: ID
-    let title: String
-}
-
-/// A chip: a pill with a title, filled with the ink when it is the chosen one. Used for the pages of a destination, filters and tabs.
+/// A chip: a pill with a title, filled with the ink when it is the chosen one. Used for filters.
 struct PillChip: View {
     let title: String
     var on: Bool
@@ -27,27 +22,6 @@ struct PillChip: View {
         .animation(Motion.touch, value: hover.v)
         .accessibilityLabel(title)
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-struct TabLine<ID: Hashable>: View {
-    let items: [TabLineItem<ID>]
-    @Binding var selection: ID
-    var tracking: CGFloat = 2
-    var spacing: CGFloat = 8
-    var height: CGFloat = 32
-    var labelPrefix = "Tab"
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(items) { item in
-                PillChip(title: item.title, on: item.id == selection, height: height - 4) { selection = item.id }
-                    .accessibilityLabel("\(labelPrefix) \(item.title)")
-            }
-        }
-        .fixedSize()
-        .frame(height: height)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

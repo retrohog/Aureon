@@ -142,7 +142,8 @@ struct WaveformLineArt: View, Equatable {
 /// position updates, hovering shows the time under the pointer, dragging scrubs, and scrolling over it seeks (a trackpad gesture that starts on
 /// it, or the mouse wheel with ⌥). Any other scrolling is passed on to the page, through `ScrollRouter`.
 struct WaveformScrubber: View {
-    enum Style { case bar, stage, line, slim }
+    /// `edge` is the bar's: a flat line along its top, whatever Seek bar says.
+    enum Style { case bar, stage, line, slim, edge }
 
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var progress: ProgressModel
@@ -161,11 +162,17 @@ struct WaveformScrubber: View {
     /// waveform replaces the thin track with the compact waveform where there is one to replace (the places that already draw a waveform keep theirs).
     private var shown: Style {
         switch (m.look.seekChoice, style) {
+        case (_, .edge): return .edge
         case (.line, _): return .slim
         case (.waveform, .slim): return .bar
         default: return style
         }
     }
+    private var trackHeight: CGFloat {
+        switch shown { case .edge: 14; case .bar, .slim: 16; case .line: 40; case .stage: 46 }
+    }
+    /// How far above the middle of the track the time under the pointer sits.
+    private var tipLift: CGFloat { shown == .line || shown == .stage ? 20 : 16 }
     private var pitch: CGFloat { shown == .bar || shown == .slim ? 3 : 4 }
     private var barWidth: CGFloat { shown == .bar ? 1 : 1.5 }
 
@@ -183,7 +190,9 @@ struct WaveformScrubber: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack(alignment: .leading) {
-                if shown == .slim {
+                if shown == .edge {
+                    EdgeTrack(width: w, fraction: f, active: enabled && (hoverX.v != nil || dragging.v), enabled: enabled, live: live)
+                } else if shown == .slim {
                     // the player bar's slider: a 5-point rounded track filled with the progress, and a 13-point thumb while the pointer is near
                     Capsule().fill(Brand.ink.opacity(0.18)).frame(height: 5)
                     Capsule().fill(hoverX.v != nil || dragging.v ? Brand.accent : Brand.ink.opacity(0.9)).frame(width: max(5, w * f), height: 5).opacity(enabled || live ? 1 : 0.35)
@@ -201,11 +210,11 @@ struct WaveformScrubber: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: max(0, w * f)) }
                         .opacity(enabled || live ? 1 : 0.35)
                 }
-                if pulse.v.count > 0, shown != .slim { SeekPulseMark(x: pulse.v.x, height: h + (shown == .line ? 8 : 4)).id(pulse.v.count) }
-                if let x = hoverX.v, enabled, !dragging.v, shown != .slim {
+                if pulse.v.count > 0, shown != .slim, shown != .edge { SeekPulseMark(x: pulse.v.x, height: h + (shown == .line ? 8 : 4)).id(pulse.v.count) }
+                if let x = hoverX.v, enabled, !dragging.v, shown != .slim, shown != .edge {
                     Rectangle().fill(Brand.ink.opacity(0.4)).frame(width: Metrics.hairline, height: h).offset(x: min(max(0, x), w) - 0.25).allowsHitTesting(false)
                 }
-                if enabled, shown != .slim {
+                if enabled, shown != .slim, shown != .edge {
                     if shown == .line {
                         Circle().fill(Brand.accent).frame(width: 6, height: 6).offset(x: w * f - 3).allowsHitTesting(false)
                     } else {
@@ -220,7 +229,7 @@ struct WaveformScrubber: View {
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(RoundedRectangle(cornerRadius: Metrics.tagRadius, style: .continuous).fill(Brand.panel2))
                         .foregroundStyle(Brand.ink).fixedSize()
-                        .offset(x: min(max(0, (dragging.v ? w * f : x) - 22), max(0, w - 46)), y: shown == .bar || shown == .slim ? -(h / 2 + 16) : -(h / 2 + 20))
+                        .offset(x: min(max(0, (dragging.v ? w * f : x) - 22), max(0, w - 46)), y: -(h / 2 + tipLift))
                         .allowsHitTesting(false).transition(.opacity)
                 }
             }
@@ -258,7 +267,7 @@ struct WaveformScrubber: View {
                 return true
             }
         }
-        .frame(height: shown == .bar || shown == .slim ? 16 : (shown == .line ? 40 : 46))
+        .frame(height: trackHeight)
         .layoutProbe("scrubber")
         .onDisappear { LayoutProbe.drop(scrubber: traceID) }
         .onAppear { prefetch() }
@@ -278,5 +287,25 @@ struct WaveformScrubber: View {
         let items = m.items
         if let at = items.firstIndex(where: { $0.id == m.focusItem?.id }), at + 1 < items.count, !items[at + 1].isStream { store.request(items[at + 1].path) }
         if let item = m.focusItem, !item.isStream { store.request(item.path) }
+    }
+}
+
+/// The line along the top of the bar, drawn 1.5 points above the middle of its 14-point hit area: 3 points, 5 under the pointer, with a knob. Live radio shows the track only.
+private struct EdgeTrack: View {
+    let width: CGFloat
+    let fraction: CGFloat
+    let active: Bool
+    let enabled: Bool
+    let live: Bool
+    var body: some View {
+        let height: CGFloat = active ? 5 : 3
+        ZStack(alignment: .leading) {
+            Rectangle().fill(Brand.rule).frame(width: width, height: height)
+            if !live { Rectangle().fill(Brand.accent).frame(width: max(0, width * fraction), height: height) }
+            if enabled {
+                Circle().fill(Brand.ink).frame(width: 12, height: 12).offset(x: min(max(0, width * fraction - 6), width - 12)).opacity(active ? 1 : 0)
+            }
+        }
+        .offset(y: -1.5).allowsHitTesting(false)
     }
 }

@@ -58,6 +58,9 @@ struct SidebarSettings: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            Card(title: "Side rail", subtitle: "What sits down the left, in your order. You can also drag things there") {
+                RailEditor(popover: false)
+            }
             Card(title: "Pages", subtitle: "Choose which pages the quiet headers under the rail show up front, and in what order. A page you hide leaves that line; ⌘K still finds every page") {
                 ForEach(SidebarLayout.sections, id: \.self) { sec in
                     VStack(alignment: .leading, spacing: 4) {

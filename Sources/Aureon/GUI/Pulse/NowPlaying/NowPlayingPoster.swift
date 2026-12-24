@@ -59,7 +59,7 @@ struct NPPoster: View {
         NPFrame(g, content: { size in
             columns(size, g).padding(.horizontal, g.margin).padding(.top, 14 * g.s)
         }, dock: {
-            NPDock(g, seek: .slim, left: { HStack(spacing: 4) { NPActions(size: 44) } }, right: { NPCluster(showsChip: false) })
+            NPDock(g, seek: .slim)
         })
         .background { PosterBackdrop() }
     }

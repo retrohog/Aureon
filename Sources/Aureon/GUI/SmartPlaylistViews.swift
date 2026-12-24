@@ -40,6 +40,7 @@ struct SmartPlaylistsSection: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("Edit…") { editing.v = p }
+            RailPinButton(entry: .smart(p))
             Button("Delete Smart Playlist", role: .destructive) { smart.delete(p.id) }
         }
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The top bar and the rail of the Pulse shell. The top bar holds the window buttons, the mark, Back and Forward, Home, the always-visible search,
-// the output chip and Settings; the rail down the left holds Library, Playlists, Radio, Podcasts, Rooms, Sound and Soulseek. On Now Playing the bar rests: it fades after
+// The top bar of the Pulse shell and the page tabs under it (the rail down the left is in RailViews.swift). The top bar holds the window buttons, the mark, Back and Forward, Home, the always-visible search,
+// the output chip and Settings. On Now Playing the bar rests: it fades after
 // a few seconds without the pointer, and returns with any movement or key.
 
 /// Whether the interface is awake. Pointer movement and keys wake it; a few seconds of nothing lets the Gallery's controls and the rail fall away.
@@ -327,52 +327,8 @@ struct OutputChip: View {
     }
 }
 
-/// The rail down the left: seven destinations, each a symbol over a small label. The one you are in sits on a raised plate.
-struct PulseRail: View {
-    @EnvironmentObject var m: PlayerModel
-    var body: some View {
-        VStack(spacing: 6) {
-            ForEach(RailDestination.rail) { RailItem(destination: $0).layoutPriority(1) }
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 8).frame(width: Metrics.railWidth)
-        .accessibilityElement(children: .contain)
-    }
-}
-
-struct RailItem: View {
-    @EnvironmentObject var m: PlayerModel
-    let destination: RailDestination
-    @StateObject private var hover = Box(false)
-
-    var body: some View {
-        let on = m.currentDestination == destination
-        Button {
-            withAnimation(Motion.page) { m.go(on ? destination.home : target) }
-        } label: {
-            VStack(spacing: 5) {
-                if destination == .soulseek { SoulseekMark(size: 22).frame(height: 24) }
-                else { Image(systemName: destination.icon).font(Typo.sans(20, .regular)).frame(height: 24) }
-                Text(destination.rawValue).font(Typo.sans(11, on ? .medium : .regular)).lineLimit(1)
-            }
-            .foregroundStyle(on || hover.v ? Brand.ink : Brand.inkSecondary)
-            .frame(width: 60).frame(minHeight: 48, maxHeight: 58)       // seven of them still fit the smallest window
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Brand.panel2 : Brand.ink.opacity(hover.v ? 0.06 : 0)))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain).onHover { hover.v = $0 }
-        .animation(Motion.touch, value: hover.v)
-        .animation(TabMotion.animation, value: on)
-        .accessibilityLabel(destination.rawValue).layoutProbe("rail.\(destination.rawValue)")
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// The page of the destination that was open last, else its first.
-    private var target: NavTarget { m.lastPage[destination] ?? destination.home }
-}
-
-/// The chips along the top of a destination's pages: every page of it in one line, the one you are on filled. They tighten when the window is narrow
-/// and, if that is not enough, scroll sideways under soft edges.
+/// The pages of a destination in one row of plain words: the one you are on in ink with a line of the accent under it, a hairline under the whole row.
+/// The row starts where the page's content does and scrolls sideways under a soft edge when the window is narrow.
 struct SubNavBar: View {
     @EnvironmentObject var m: PlayerModel
     let destination: RailDestination
@@ -380,9 +336,10 @@ struct SubNavBar: View {
     private func hidden(_ t: NavTarget) -> Bool { if case .tab(let tab) = t { return m.sidebar.isHidden(tab) } else { return false } }
 
     private func line(_ items: [NavTarget]) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 28) {
             ForEach(items) { t in
-                PillChip(title: t.title, on: m.isCurrent(t)) { withAnimation(Motion.page) { m.go(t) } }
+                SubNavTab(title: t.title, on: m.isCurrent(t)) { withAnimation(Motion.page) { m.go(t) } }
+                    .contextMenu { if let e = RailEntry.target(t) { RailPinButton(entry: e) } }
             }
         }.fixedSize()
     }
@@ -394,7 +351,30 @@ struct SubNavBar: View {
             ScrollView(.horizontal, showsIndicators: false) { line(items) }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.94), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
         }
-        .padding(.horizontal, 24).frame(height: ChromeInset.subNav)
+        .frame(height: 40)
+        .background(alignment: .bottom) { Rule() }
+        .padding(.horizontal, 28)
         .layoutProbe("subnav")
+    }
+}
+
+private struct SubNavTab: View {
+    let title: String
+    let on: Bool
+    let action: () -> Void
+    @StateObject private var hover = Box(false)
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(Typo.sans(15, on ? .medium : .regular)).lineLimit(1)
+                .foregroundStyle(on || hover.v ? Brand.ink : Brand.inkSecondary)
+                .frame(height: 40)
+                .overlay(alignment: .bottom) { Rectangle().fill(on ? Brand.accent : Color.clear).frame(height: 2) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hover.v = $0 }
+        .animation(Motion.touch, value: hover.v)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

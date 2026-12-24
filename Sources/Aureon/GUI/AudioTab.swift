@@ -5,10 +5,10 @@ struct AudioTab: View {
     @StateObject private var confirm = Box(false)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SoundVerdictStrip()
+        VStack(alignment: .leading, spacing: 14) {
+            SoundHeader()
             TabSwitcher(tag: m.soundSection) { section in
-                Masonry(columns: 2, spacing: 40) {
+                Masonry(columns: 2, spacing: 20) {
                     ForEach(section.groups) { card($0) }
                 }
                 .frame(maxWidth: .infinity, alignment: .top)

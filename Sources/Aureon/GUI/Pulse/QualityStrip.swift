@@ -258,11 +258,11 @@ struct QualityPill: View {
             let gold = model.tone == .hiRes || model.tone == .dsd
             // a small stamp (HI-RES); under the pointer it grows to the format and the rates
             HStack(spacing: 7) {
-                Text(hover ? Self.full(input) : NPRibbon.make(model).text).font(Typo.sans(12.5, .bold)).monospacedDigit().lineLimit(1)
+                Text(hover ? Self.full(input) : NPRibbon.make(model).text).font(Typo.sans(11, .bold)).monospacedDigit().lineLimit(1)
                 if model.exclusive != nil { Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold)) }
             }
             .foregroundColor(gold ? pal.gold.color : pal.quiet.color)
-            .padding(.horizontal, 11).padding(.vertical, 5)
+            .padding(.horizontal, 8).frame(height: 20).fixedSize()
             .background(Capsule().fill(gold ? Color(pal.gold).opacity(m.theme.isLight ? 0.2 : 0.16) : Color(pal.ink).opacity(0.08)))
             .contentShape(Capsule())
             .onTapGesture { openSignalPath(m, stage) }

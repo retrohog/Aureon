@@ -174,6 +174,14 @@ final class ChunkedReader: @unchecked Sendable {
         return true
     }
 
+    /// Whether everything the playhead asked to have ahead of it has arrived.
+    var isAheadFilled: Bool {
+        cond.lock(); defer { cond.unlock() }
+        guard chunkCount > 0 else { return true }
+        for i in window.clamped(to: 0...(chunkCount - 1)) { guard case .ready? = slots[i] else { return false } }
+        return true
+    }
+
     private func chunkIndex(_ off: Int64) -> Int { Int(off / Int64(config.chunkSize)) }
 
     /// Copies up to `length` bytes starting at `offset` into `buffer`; returns how many (0 at the end of the file).

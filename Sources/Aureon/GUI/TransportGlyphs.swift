@@ -40,41 +40,131 @@ struct TransportGlyph: View {
     }
 }
 
-/// Sizes of the hairline transport: fine outline glyphs with no plate. Every hit area is at least 44 points.
-enum TransportMetrics {
-    static let minHit: CGFloat = 44
-    /// Line weight: about 1.4 in a 24-point box, a little more for the large play glyph so it does not look thin next to the others.
-    static func stroke(_ glyph: CGFloat) -> CGFloat { max(2.4, glyph * 0.15) }
-    /// Play / pause: a 52-point glyph in a 72-point hit area, both scaled by `k` (never below the minimum hit area).
-    static func play(_ k: CGFloat = 1) -> (glyph: CGFloat, hit: CGFloat) { (52 * k, max(minHit, 72 * k)) }
-    /// Previous / next: a 28-point glyph in a 52-point hit area.
-    static func skip(_ k: CGFloat = 1) -> (glyph: CGFloat, hit: CGFloat) { (28 * k, max(minHit, 52 * k)) }
-    /// Shuffle / repeat: 22 points, in a 44-point hit area.
-    static let modeGlyph: CGFloat = 22
+/// One set of button sizes for the whole player: each regular icon in its button, previous/next, and play (in a filled circle).
+struct PlayerSizes: Equatable {
+    var icon: CGFloat, hit: CGFloat
+    var skip: CGFloat, skipHit: CGFloat
+    var play: CGFloat, playHit: CGFloat
 }
 
-/// The transport key: a heavy solid glyph alone, in the theme's ink; gold (the theme's accent) under the pointer; a slight press; a focus ring for the keyboard.
-/// No plate, no container, no gloss.
+enum TransportMetrics {
+    /// The smallest hit area of a transport key.
+    static let minHit: CGFloat = 44
+    /// Line weight of the drawn glyphs: about 1.4 in a 24-point box, a little more for a large glyph so it does not look thin next to the others.
+    static func stroke(_ glyph: CGFloat) -> CGFloat { max(2.4, glyph * 0.15) }
+    /// The bottom bar.
+    static let bar = PlayerSizes(icon: 18, hit: 36, skip: 22, skipHit: 44, play: 22, playHit: 44)
+    /// Now Playing: scaled with the window, never smaller than the bar's.
+    static func nowPlaying(_ k: CGFloat = 1) -> PlayerSizes {
+        PlayerSizes(icon: max(bar.icon, 22 * k), hit: max(bar.hit, 44 * k), skip: max(bar.skip, 26 * k), skipHit: max(bar.skipHit, 52 * k),
+                    play: max(bar.play, 32 * k), playHit: max(bar.playHit, 64 * k))
+    }
+}
+
+extension View {
+    /// The soft round fill under the pointer, shared by every regular player button.
+    func softRound(pressed: Bool = false) -> some View { modifier(SoftRound(pressed: pressed)) }
+}
+
+private struct SoftRound: ViewModifier {
+    let pressed: Bool
+    @StateObject private var hover = Box(false)
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View {
+        content
+            .background(Circle().fill(Brand.ink.opacity(pressed ? 0.14 : (hover.v && enabled ? 0.08 : 0))))
+            .contentShape(Circle())
+            .animation(Motion.touch, value: hover.v)
+            .onHover { hover.v = $0 }
+    }
+}
+
+/// A regular player button: one icon size, one button size, no ring; the accent when it is on.
+struct PlayerIconStyle: ButtonStyle {
+    var sizes = TransportMetrics.bar
+    var on = false
+    /// The colour when it is off; the theme's ink by default.
+    var ink: Color? = nil
+    func makeBody(configuration: Configuration) -> some View { Inner(configuration: configuration, style: self) }
+    private struct Inner: View {
+        let configuration: Configuration
+        let style: PlayerIconStyle
+        @Environment(\.isEnabled) private var enabled
+        var body: some View {
+            configuration.label
+                .font(Typo.sans(style.sizes.icon, .regular))
+                .foregroundStyle(style.on ? Brand.accentText : (style.ink ?? Brand.ink))
+                .opacity(enabled ? 1 : 0.35)
+                .frame(width: style.sizes.hit, height: style.sizes.hit)
+                .softRound(pressed: configuration.isPressed)
+        }
+    }
+}
+
+/// The transport key: a heavy solid glyph in the theme's ink, the accent under the pointer, a slight press and a focus ring for the keyboard.
+/// Play is `filled`: a circle of that colour with the glyph in the window's colour.
 struct HairlineKeyStyle: ButtonStyle {
     var hit: CGFloat
-    func makeBody(configuration: Configuration) -> some View { Inner(configuration: configuration, hit: max(hit, TransportMetrics.minHit)) }
+    var filled = false
+    func makeBody(configuration: Configuration) -> some View { Inner(configuration: configuration, hit: max(hit, TransportMetrics.minHit), filled: filled) }
     private struct Inner: View {
         let configuration: Configuration
         let hit: CGFloat
+        let filled: Bool
         @StateObject private var hover = Box(false)
         @Environment(\.isEnabled) private var enabled
         @Environment(\.isFocused) private var focused
         var body: some View {
-            configuration.label
-                .foregroundStyle(hover.v && enabled ? Brand.accentText : Brand.ink.opacity(enabled ? 1 : 0.3))
+            let tint: Color = hover.v && enabled ? Brand.accentText : Brand.ink.opacity(enabled ? 1 : 0.3)
+            return configuration.label
+                .foregroundStyle(filled ? Brand.window : tint)
                 .frame(width: hit, height: hit)
-                .overlay(Circle().strokeBorder(Brand.accentText, lineWidth: 1.5).padding(2).opacity(focused ? 1 : 0))
+                .background(Circle().fill(tint).opacity(filled ? 1 : 0))
+                .overlay(Circle().strokeBorder(Brand.accentText, lineWidth: 1.5).padding(filled ? -3 : 2).opacity(focused ? 1 : 0))
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed ? 0.94 : 1)
                 .animation(Motion.touch, value: hover.v)
                 .animation(Motion.touch, value: configuration.isPressed)
                 .onHover { hover.v = $0 }
         }
+    }
+}
+
+/// Shuffle, previous, play, next and repeat, for the bar and Now Playing.
+struct TransportButtons: View {
+    @EnvironmentObject var m: PlayerModel
+    var sizes = TransportMetrics.bar
+    var spacing: CGFloat = 8
+
+    private var playing: Bool { m.isActive && m.status.state == .playing }
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            ShuffleButton(sizes: sizes, tint: Brand.inkSecondary)
+            previous
+            play
+            next
+            RepeatButton(sizes: sizes, tint: Brand.inkSecondary)
+        }
+        .disabled(m.items.isEmpty)
+    }
+
+    private var previous: some View {
+        Button { m.player.send(.previous) } label: { TransportGlyph(kind: .previous, size: sizes.skip) }
+            .buttonStyle(HairlineKeyStyle(hit: sizes.skipHit)).keyboardShortcut(.leftArrow, modifiers: .command).help("Previous").accessibilityLabel("Previous")
+            .layoutProbe("previous")
+    }
+
+    private var play: some View {
+        Button { m.togglePlay() } label: { TransportGlyph(kind: playing ? .pause : .play, size: sizes.play) }
+            .buttonStyle(HairlineKeyStyle(hit: sizes.playHit, filled: true)).keyboardShortcut(.space, modifiers: []).help("Play / pause")
+            .accessibilityLabel(playing ? "Pause" : "Play").layoutProbe("play")
+    }
+
+    private var next: some View {
+        Button { m.player.send(.next) } label: { TransportGlyph(kind: .next, size: sizes.skip) }
+            .buttonStyle(HairlineKeyStyle(hit: sizes.skipHit)).keyboardShortcut(.rightArrow, modifiers: .command).help("Next").accessibilityLabel("Next")
+            .layoutProbe("next")
     }
 }
 

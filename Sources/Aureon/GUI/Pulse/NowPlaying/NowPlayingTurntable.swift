@@ -110,7 +110,7 @@ struct NPTurntable: View {
         NPFrame(c, content: { size in
             columns(size).padding(.horizontal, c.margin).padding(.top, 14 * c.s)
         }, dock: {
-            NPDock(c, seek: .slim, left: { HStack(spacing: 4) { NPActions(size: 44) } }, right: { NPCluster(showsChip: false) })
+            NPDock(c, seek: .slim)
         })
     }
 

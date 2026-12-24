@@ -1,166 +1,151 @@
 import SwiftUI
 
-/// The player at the bottom of every page, in three columns: what is playing on the left (cover, title, heart, add to playlist, artist and the format tags),
-/// the transport with the position slider in the middle, and lyrics, queue, output and volume on the right. It sits on the window's colour, with no frame.
+/// The player at the bottom of every page: the seek line along its top, then on one centre line what is playing on the left, the transport in the exact
+/// middle of the window, and lyrics, queue, output, sleep timer and volume on the right. It sits on the window's colour, with no frame.
 struct PlayerBar: View {
     static let height: CGFloat = Metrics.playerBarHeight
     static let bottomInset: CGFloat = 0
     /// The space the bar takes at the bottom of the window, for panels that have to stop above it.
     static var reserved: CGFloat { height + bottomInset }
 
-    @EnvironmentObject var m: PlayerModel
+    static let margin: CGFloat = 24
+    static let sideGap: CGFloat = 12, keyGap: CGFloat = 8, itemGap: CGFloat = 4, timeGap: CGFloat = 12, timeWidth: CGFloat = 56
+    static let coverSide: CGFloat = 48, titleMinimum: CGFloat = 96, tagWidth: CGFloat = 72, volumeWidth: CGFloat = 88
 
-    /// The middle column: as wide as the window allows up to 560, leaving the sides at least `sideMinimum` each.
-    static let sideMinimum: CGFloat = 170
-    static func centreWidth(window w: CGFloat) -> CGFloat { min(560, max(260, w - 48 - 48 - 2 * sideMinimum)) }
-    /// The width of each side column.
-    static func sideWidth(window w: CGFloat) -> CGFloat { max(sideMinimum, (w - 48 - 48 - centreWidth(window: w)) / 2) }
+    /// What the window's width has room for. Buttons never shrink: whole things leave, in the order of these fields.
+    struct Plan: Equatable { var tag = true, volume = true, sleep = true, add = true, times = true }
 
-    var body: some View {
-        GeometryReader { g in
-            let centre = Self.centreWidth(window: g.size.width), side = Self.sideWidth(window: g.size.width)
-            HStack(spacing: 24) {
-                NowPlayingSummary().frame(width: side, alignment: .leading)
-                VStack(spacing: 6) {
-                    transport
-                    BarScrubberRow()
-                }
-                .frame(width: centre)
-                BarRightColumn().frame(width: side, alignment: .trailing)
-            }
-            .padding(.horizontal, 24).frame(width: g.size.width, height: g.size.height)
+    static func centreWidth(times: Bool) -> CGFloat {
+        let z = TransportMetrics.bar
+        let keys = 2 * z.hit + 2 * z.skipHit + z.playHit + 4 * keyGap
+        return keys + (times ? 2 * (timeWidth + timeGap) : 0)
+    }
+    /// The room each side has, so the middle stays in the middle.
+    static func sideWidth(window w: CGFloat, times: Bool) -> CGFloat { (w - 2 * margin - centreWidth(times: times)) / 2 - sideGap }
+    static func leftWidth(_ p: Plan) -> CGFloat {
+        let z = TransportMetrics.bar
+        return coverSide + 12 + titleMinimum + 12 + z.hit + (p.add ? keyGap + z.hit : 0)
+    }
+    static func rightWidth(_ p: Plan) -> CGFloat {
+        let z = TransportMetrics.bar
+        let buttons: CGFloat = p.sleep ? 5 : 4                       // lyrics, queue, output, (sleep), mute
+        return buttons * z.hit + (buttons - 1) * itemGap + (p.volume ? itemGap + volumeWidth : 0) + (p.tag ? tagWidth + 12 : 0)
+    }
+    static func plan(width w: CGFloat) -> Plan {
+        var p = Plan()
+        let order: [WritableKeyPath<Plan, Bool>] = [\.tag, \.volume, \.sleep, \.add, \.times]
+        for next in order {
+            if max(leftWidth(p), rightWidth(p)) <= sideWidth(window: w, times: p.times) { break }
+            p[keyPath: next] = false
         }
-        .frame(height: Self.height)
-        .background(Brand.window)
+        return p
     }
 
-    private var transport: some View {
-        HStack(spacing: 4) {
-            ShuffleButton(size: 15, tint: Brand.inkSecondary)
-            Button { m.player.send(.previous) } label: { TransportGlyph(kind: .previous, size: TransportMetrics.skip().glyph) }
-                .buttonStyle(HairlineKeyStyle(hit: TransportMetrics.skip().hit)).keyboardShortcut(.leftArrow, modifiers: .command).help("Previous").accessibilityLabel("Previous")
-            Button { m.togglePlay() } label: {
-                TransportGlyph(kind: m.isActive && m.status.state == .playing ? .pause : .play, size: TransportMetrics.play().glyph)
+    var body: some View {
+        GeometryReader { g in row(width: g.size.width).frame(width: g.size.width, height: g.size.height) }
+            .frame(height: Self.height)
+            .background(Brand.window)
+            .overlay(alignment: .top) { BarSeekLine() }
+    }
+
+    private func row(width: CGFloat) -> some View {
+        let p = Self.plan(width: width)
+        let side = max(0, Self.sideWidth(window: width, times: p.times))
+        return ZStack {
+            HStack(spacing: 0) {
+                NowPlayingSummary(showsAdd: p.add).frame(width: side, alignment: .leading)
+                Spacer(minLength: 0)
+                BarRightColumn(plan: p).frame(width: side, alignment: .trailing)
             }
-            .buttonStyle(HairlineKeyStyle(hit: TransportMetrics.play().hit))
-            .keyboardShortcut(.space, modifiers: []).help("Play / pause").accessibilityLabel(m.isActive && m.status.state == .playing ? "Pause" : "Play")
-            Button { m.player.send(.next) } label: { TransportGlyph(kind: .next, size: TransportMetrics.skip().glyph) }
-                .buttonStyle(HairlineKeyStyle(hit: TransportMetrics.skip().hit)).keyboardShortcut(.rightArrow, modifiers: .command).help("Next").accessibilityLabel("Next")
-            RepeatButton(size: 15, tint: Brand.inkSecondary)
+            .padding(.horizontal, Self.margin)
+            BarCentre(times: p.times)
         }
-        .disabled(m.items.isEmpty)
     }
 }
 
-/// The top edge of the bar: a hairline, and 4 points below it the pinstripe, inset from both sides, that fills with the song's progress.
-struct BarPinstripe: View {
-    var inset: CGFloat = 16
-    var showsRule = true
-    @EnvironmentObject var progress: ProgressModel
-    @EnvironmentObject var m: PlayerModel
-
+/// The seek line: the hit area is 14 points, 4 of them over the page above.
+struct BarSeekLine: View {
     var body: some View {
-        let f = m.isActive && m.status.sourceInfo?.isLive != true ? CGFloat(ScrubMath.fraction(position: m.scrub ?? progress.position, duration: max(progress.duration, 0.001))) : 0
-        VStack(spacing: 0) {
-            if showsRule { Rule() }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(Brand.coachline.opacity(0.35)).frame(height: Metrics.hairline)
-                    Rectangle().fill(Brand.gradient).frame(width: max(0, g.size.width * f), height: 1)
-                }
-                .frame(width: g.size.width, height: g.size.height, alignment: .leading)
-                .animation(.linear(duration: 0.12), value: f)
-            }
-            .frame(height: 1).padding(.horizontal, inset).padding(.top, showsRule ? 3 : 5)
-        }
-        .allowsHitTesting(false)
+        WaveformScrubber(style: .edge, tint: Brand.accent).stageMatched(.waveform).offset(y: -4)
     }
 }
 
-/// The right of the bar: lyrics, queue and output, then the volume. As the window narrows the volume slider shrinks, then goes; the buttons stay.
+/// Elapsed time (ON AIR for live radio), the transport, total time.
+struct BarCentre: View {
+    let times: Bool
+    var body: some View {
+        HStack(spacing: PlayerBar.timeGap) {
+            if times { BarTime(remaining: false).frame(width: PlayerBar.timeWidth, alignment: .trailing) }
+            TransportButtons(sizes: TransportMetrics.bar, spacing: PlayerBar.keyGap)
+            if times { BarTime(remaining: true).frame(width: PlayerBar.timeWidth, alignment: .leading) }
+        }
+    }
+}
+
+/// The right of the bar. The last glyph or the slider's end sits on the margin.
 struct BarRightColumn: View {
-    @EnvironmentObject var m: PlayerModel
-
-    /// What the width allows, in the order things give way.
-    static func plan(width w: CGFloat) -> (shortBadge: Bool, volumeWidth: CGFloat?) {
-        (w < 232, w >= 232 ? 84 : (w >= 196 ? 56 : nil))
-    }
+    let plan: PlayerBar.Plan
 
     var body: some View {
-        GeometryReader { g in
-            let p = Self.plan(width: g.size.width)
-            HStack(spacing: 2) {
-                LyricsButton(size: 15)
-                QueueButton(ink: Brand.ink)
-                QuickPanelButton(anchor: .bar)
-                if let vw = p.volumeWidth { Color.clear.frame(width: 6); VolumeControl(width: vw + 12, readout: false) }
-            }
-            .frame(width: g.size.width, height: g.size.height, alignment: .trailing)
+        let z = TransportMetrics.bar
+        HStack(spacing: PlayerBar.itemGap) {
+            if plan.tag { QualityPill().padding(.trailing, 12 - PlayerBar.itemGap) }
+            LyricsButton()
+            QueueButton()
+            QuickPanelButton(anchor: .bar)
+            if plan.sleep { SleepTimerButton() }
+            VolumeControl(width: PlayerBar.volumeWidth, readout: false, slider: plan.volume)
         }
+        .padding(.trailing, plan.volume ? 0 : -(z.hit - z.icon) / 2)
     }
 }
 
-/// The hallmark in the bar, in the full compact form or the short one.
-struct BarBadge: View {
-    @EnvironmentObject var m: PlayerModel
-    let short: Bool
-    var body: some View {
-        if short { NowPlayingBadge(size: .compact, forceShort: true) } else { NowPlayingBadge(size: .compact) }
-    }
-}
-
-/// The cover and the names: the cover opens Now Playing; the title in medium with the heart and the playlist button beside it, the artist under it and the
-/// format tags under that.
+/// The cover and the names: the cover opens Now Playing; the title with the artist under it, then the heart and the playlist button.
 struct NowPlayingSummary: View {
+    var showsAdd = true
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let item = m.focusItem, d = m.focusDisplay
-        HStack(spacing: 16) {
+        let item = m.focusItem
+        HStack(spacing: 12) {
             Button { stage.open(m, reduceMotion: reduceMotion) } label: {
-                CoverView(image: m.hero.image ?? item?.thumb, palette: m.hero.palette, corner: 10, symbol: item?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
+                CoverView(image: m.hero.image ?? item?.thumb, palette: m.hero.palette, corner: 8, symbol: item?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
                     .stageMatched(.cover)
-                    .frame(width: 68, height: 68)
+                    .frame(width: PlayerBar.coverSide, height: PlayerBar.coverSide)
             }
             .buttonStyle(.plain).disabled(item == nil).help("Open Now Playing")
-            .accessibilityLabel("Open Now Playing")
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 4) {
-                    Text(d?.title ?? "Not playing").font(Typo.serif(16, .medium)).foregroundStyle(HWPanel.readout).lineLimit(1)
-                    if let item, !item.isStream {
-                        HeartButton(path: item.path, size: 14)
-                        AddToPlaylistButton(path: item.path, size: 14)
-                    }
+            .accessibilityLabel("Open Now Playing").layoutProbe("cover")
+            names
+            if let item, !item.isStream {
+                HStack(spacing: PlayerBar.keyGap) {
+                    NPHeart(path: item.path, sizes: TransportMetrics.bar)
+                    if showsAdd { AddToPlaylistButton(path: item.path) }
                 }
-                Text(d.map { $0.artist.isEmpty ? (item?.album ?? "") : $0.artist } ?? "Add music or tune a station")
-                    .font(Typo.sans(14, .medium)).foregroundStyle(HWPanel.readoutDim).lineLimit(1)
-                QualityPill().padding(.top, 5)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var names: some View {
+        let d = m.focusDisplay, item = m.focusItem
+        let scale = CGFloat(Look.current.textScale)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(d?.title ?? "Not playing").font(Typo.face(15.5 * scale, Typo.sansWeight(.semibold))).foregroundStyle(HWPanel.readout)
+            Text(d.map { $0.artist.isEmpty ? (item?.album ?? "") : $0.artist } ?? "Add music or tune a station")
+                .font(Typo.face(13.5 * scale, Typo.sansWeight(.regular))).foregroundStyle(HWPanel.readoutDim)
+        }
+        .lineLimit(1).truncationMode(.tail)
     }
 }
 
-/// Elapsed time, the waveform, total time.
-struct BarScrubberRow: View {
-    @EnvironmentObject var m: PlayerModel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            BarTime(remaining: false)
-            WaveformScrubber(style: .slim, tint: Brand.accent).stageMatched(.waveform)
-            BarTime(remaining: true)
-        }
-    }
-}
-
-/// One time readout in SF Mono: the elapsed time on the left of the waveform, the length on the right. For live radio: ON AIR.
+/// One time readout: the elapsed time, or the length. For live radio: ON AIR.
 struct BarTime: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var progress: ProgressModel
     let remaining: Bool
+    /// Now Playing puts the text on the outer edge of its box, so the times end where the column does.
+    var outer = false
 
     var body: some View {
         let live = m.status.sourceInfo?.isLive == true && m.isActive
@@ -169,28 +154,7 @@ struct BarTime: View {
             if live { Text(remaining ? "" : "ON AIR").foregroundStyle(HWPanel.readoutDim) }
             else { Text(remaining ? clock(dur) : clock(pos)).foregroundStyle(remaining ? HWPanel.readoutDim : HWPanel.readout) }
         }
-        .font(Typo.sans(12.5, .medium)).monospacedDigit().fixedSize().frame(minWidth: 36, alignment: remaining ? .leading : .trailing)
+        .font(Typo.sans(12.5, .medium)).monospacedDigit().fixedSize().frame(minWidth: 36, alignment: remaining != outer ? .leading : .trailing)
         .accessibilityHidden(true)
-    }
-}
-
-/// The format readout: codec, bit depth and rate in tracked SF Mono, dropping the lesser ones first when space is short.
-struct BarFormatStrip: View {
-    var alignment: Alignment = .trailing
-    @EnvironmentObject var m: PlayerModel
-
-    var body: some View {
-        AdaptiveLEDStrip(lamps: lamps).frame(maxWidth: alignment == .leading ? .infinity : nil, minHeight: 16, alignment: alignment)
-    }
-
-    /// Lit indicators for the audible stream, plus MIX while a crossfade runs.
-    private var lamps: [LEDLamp] {
-        guard m.isActive else { return [] }
-        let mixing = m.status.mixingInto != nil
-        let mixHelp = m.status.pipeline.first(where: { $0.hasPrefix("Crossfade") })
-        if let raw = m.status.sourceInfo {
-            return LEDLamp.lamps(source: raw, output: m.status.info, bitrate: m.status.live?.bitrate, mixing: mixing, mixHelp: mixHelp)
-        }
-        return mixing ? [LEDLamp.mix(help: mixHelp)] : []
     }
 }

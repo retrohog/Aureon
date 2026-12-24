@@ -302,7 +302,8 @@ final class Player: @unchecked Sendable {
             let f = try openLossless(path: path)
             var stages: [String] = []
             if RemoteMedia.isRemote(path) {
-                stages.append("Streamed from \(SubsonicPath.isSubsonic(path) || LMSPath.isLMS(path) || MediaServerPath.isMediaServer(path) ? "your music server" : "cloud storage"), in \(CloudRegistry.shared.playbackConfig.chunkSize >> 20) MB pieces, read ahead of the playhead")
+                if PodcastPath.isPodcast(path) { stages.append(PodcastRegistry.shared.isStreaming(path) ? "Podcast, streamed from the show's server" : "Podcast, from its download") }
+                else { stages.append("Streamed from \(SubsonicPath.isSubsonic(path) || LMSPath.isLMS(path) || MediaServerPath.isMediaServer(path) ? "your music server" : "cloud storage"), in \(CloudRegistry.shared.playbackConfig.chunkSize >> 20) MB pieces, read ahead of the playhead") }
                 warmNeighbour(of: path)
             }
             if !f.info.transparent { stages.append("Lossy source: not bit-perfect by definition") }
@@ -351,7 +352,7 @@ final class Player: @unchecked Sendable {
         var stages = plan.stages
 
         let isLive = plan.raw.isLive
-        if s.ram.enabled && !isLive {
+        if s.ram.enabled && !isLive && !PodcastRegistry.shared.isStreaming(entry.path) {          // loading into RAM would download all of it first
             cache.budgetBytes = s.ram.budgetMB << 20
             if let m = cache.get(plan.key) {
                 base = MemorySource(m); stages.append("RAM: preloaded, no disk reads")
@@ -435,7 +436,7 @@ final class Player: @unchecked Sendable {
                 }
             }
             // ReplayGain
-            if s.replayGain.mode != .off && !isLive {
+            if s.replayGain.mode != .off && !isLive && !PodcastPath.isPodcast(entry.path) {
                 let r = replayGain.resolve(path: entry.path, settings: s.replayGain, allowMeasuring: loadRAMNow)
                 if r.linear != 1 {
                     chain = GainSource(chain, gain: r.linear); gainDB = r.appliedDB
@@ -460,7 +461,8 @@ final class Player: @unchecked Sendable {
     private func prefetch(after id: UUID, heard: UUID, settings s: PlaybackSettings, rates: [Double]) {
         let q = snapshot().entries
         guard let i = q.firstIndex(where: { $0.id == id }) else { return }
-        let upcoming = Array(q[(i + 1)..<min(i + 3, q.count)]).filter { !Self.isStreamURL($0.path) }
+        if q.indices.contains(i + 1), PodcastPath.isPodcast(q[i + 1].path) { RemoteMedia.warm(q[i + 1].path) }
+        let upcoming = Array(q[(i + 1)..<min(i + 3, q.count)]).filter { !Self.isStreamURL($0.path) && !PodcastPath.isPodcast($0.path) }
         replayGain.prefetch(paths: upcoming.map(\.path), settings: s.replayGain)
         if s.transition.mode != .off { edges.prefetch(paths: ([q[i]] + upcoming).map(\.path)) }
         guard s.ram.enabled else { cache.clear(); return }
@@ -703,7 +705,7 @@ final class Player: @unchecked Sendable {
             let lookahead = Int((ts.seconds + EdgeAnalyzer.windowSeconds) * fmt.sampleRate) + chunk
             guard total - srcPos <= lookahead else { return }
             decidedFor = srcID
-            guard let a = entry(srcID), let next = transitionTarget(after: srcID), next.id != srcID, !Self.isStreamURL(next.path) else { return }
+            guard let a = entry(srcID), let next = transitionTarget(after: srcID), next.id != srcID, !Self.isStreamURL(next.path), !PodcastPath.isPodcast(next.path), !PodcastPath.isPodcast(a.path) else { return }
             if ts.skipSameAlbum, let ka = albumKey(a.path), ka == albumKey(next.path) { return }
             let ea = edges.cached(path: a.path), eb = edges.cached(path: next.path)
             if ea == nil || eb == nil { edges.prefetch(paths: [a.path, next.path]) }      // ready for the next decision

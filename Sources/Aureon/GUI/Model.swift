@@ -196,6 +196,8 @@ final class PlayerModel: ObservableObject {
     /// A page that was hidden from the sidebar and is being used inside Settings instead.
     @Published var settingsPage: Tab?
     @Published var sidebar = SidebarLayout.load() { didSet { if sidebar != oldValue { sidebar.save() } } }
+    /// What is on the side rail, in the person's order.
+    @Published var rail = RailLayout.initial() { didSet { if rail != oldValue, RailLayout.persists { rail.save() } } }
     /// The colour theme. Changing it rebuilds the whole interface (the root view is keyed on the theme's id).
     @Published private(set) var theme: Theme = Theme.current
     /// The colour family (Graphite, Midnight, Forest, Plum or Cocoa). Each has a dark and a light half; `appearance` decides which is shown (Auto follows
@@ -355,6 +357,7 @@ final class PlayerModel: ObservableObject {
     /// Plays a song from the history again: the one in the queue when it is still there, otherwise it is added and played.
     func playAgain(path: String) {
         if let it = items.first(where: { $0.path == path }) { play(it.id); return }
+        if PodcastPath.isPodcast(path) { if let t = PodcastShelf.shared.track(path) { addTracks([t], play: true) }; return }
         guard !path.contains("://") else { return }
         add(urls: [URL(fileURLWithPath: path)], play: true)
     }
@@ -367,6 +370,8 @@ final class PlayerModel: ObservableObject {
     private var metaRunning = 0
     private var metaFor: UUID?
     private var countedPlay: UUID?
+    /// The episode being heard, for remembering where it was left.
+    var episodeHeard: EpisodeHeard?
     @Published var viewOptions: [String: ViewOptions] = [:] { didSet { if let d = try? JSONEncoder().encode(viewOptions), ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil { defaults.set(d, forKey: "aureon.viewOptions") } } }
 
     var place: Place { Place(tab: tab, library: library.selectedID, radio: radio.navKey, podcast: podcasts.navKey, search: tab == .search ? Self.searchKey(searchText) : nil) }
@@ -522,6 +527,7 @@ final class PlayerModel: ObservableObject {
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [player] _ in
             player.stop()      // restores the device clock and releases exclusive access
+            PodcastShelf.shared.flush()
         }
         visualizerEnabled = defaults.object(forKey: "aureon.visualizer") as? Bool ?? true
         PerformanceProfile.warmUp()
@@ -533,7 +539,8 @@ final class PlayerModel: ObservableObject {
         artistArt.store = library.store
         artistArt.fetchOnline = { [weak self] in (self?.fetchMissingArt ?? false) && ProcessInfo.processInfo.environment["AUREON_OFFLINE"] == nil }
         radio.onPlay = { [weak self] st in self?.play(station: st) }
-        podcasts.onPlay = { [weak self] ep, show, file in self?.playEpisode(ep, of: show, file: file) }
+        podcasts.onPlay = { [weak self] path in self?.playEpisode(path) }
+        PodcastRegistry.shared.onSaved = { [weak self] in Task { @MainActor in self?.trimEpisodes() } }
         // history: every page change, library selection and radio/podcast sub-page is a step that Back and Forward can retrace
         navigator.restore = { [weak self] p in
             guard let self else { return }
@@ -740,17 +747,13 @@ final class PlayerModel: ObservableObject {
         Task { await radio.directory.registerClick(station) }
     }
 
-    /// A downloaded podcast episode replaces the queue.
-    func playEpisode(_ ep: PodcastEpisode, of show: PodcastShow, file: URL) {
+    /// A podcast episode replaces the queue.
+    func playEpisode(_ path: String) {
         clear()
-        let entries = player.append([file.path])
-        var item = QueueItem(id: entries[0].id, url: file, title: ep.title)
-        item.artist = show.name; item.album = "Podcast"; item.genre = show.genre ?? ""; item.locked = true
-        let art = ep.image ?? show.artwork
-        item.artSource = art.map { .remote($0) } ?? .none
+        let entries = player.append([path])
+        let item = QueueItem(id: entries[0].id, url: URL(fileURLWithPath: path, isDirectory: false), title: "Episode", remotePath: path).dressed()
         items = [item]; lastQueueRev = player.queueRevision
         play(item.id)
-        if let a = art { Task { if let img = await RemoteImages.shared.image(a, maxPixel: 128), let i = items.firstIndex(where: { $0.id == item.id }) { items[i].thumb = img } } }
     }
 
     /// What to show for the current item: for radio the title comes from the stream's own metadata.
@@ -771,7 +774,7 @@ final class PlayerModel: ObservableObject {
         addTracks(tracks, play: true)
     }
 
-    func clear() { player.stop(); player.clearQueue(); started = false; items = []; originalOrder = []; metaQueue = []; metaSeen = []; resetStatus() }
+    func clear() { leaveEpisode(); player.stop(); player.clearQueue(); started = false; items = []; originalOrder = []; metaQueue = []; metaSeen = []; resetStatus() }
 
     private func resetStatus() { status = PlayerStatus(); progress.update(position: 0, duration: 0); objectWillChange.send() }
 
@@ -866,7 +869,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func analyzeIfNeeded(_ id: UUID?) {
-        guard let id, let i = items.firstIndex(where: { $0.id == id }), items[i].analysis == nil, !items[i].analyzing, !items[i].isDSD, !items[i].isStream else { return }
+        guard let id, let i = items.firstIndex(where: { $0.id == id }), items[i].analysis == nil, !items[i].analyzing, !items[i].isDSD, !items[i].isStream, !PodcastPath.isPodcast(items[i].path) else { return }
         items[i].analyzing = true
         let path = items[i].path
         Task.detached(priority: .utility) {
@@ -899,7 +902,9 @@ final class PlayerModel: ObservableObject {
         resetStatus()
         syncRemoteOptions()
         var o = options; o.startPaused = paused
-        player.start(startID: id, startSeconds: seconds, options: o)
+        // an episode starts where it was left
+        let from = seconds > 0 ? seconds : items.first { $0.id == id }.map { PodcastShelf.shared.resumePoint($0.path) } ?? 0
+        player.start(startID: id, startSeconds: from, options: o)
     }
 
     func togglePlay() {
@@ -928,14 +933,16 @@ final class PlayerModel: ObservableObject {
         if player.queueRevision != lastQueueRev { reconcileItems() }
         refreshHero()
         countPlay()
-        let heard = current.flatMap { $0.isStream ? nil : $0 }
+        trackEpisode()
+        let episode = current.map { PodcastPath.isPodcast($0.path) } ?? false        // not a song: stays out of the listening history
+        let heard = current.flatMap { $0.isStream || episode ? nil : $0 }
         PlayLog.shared.feed(id: heard?.id, path: heard?.path ?? "", title: heard?.title ?? "", artist: heard?.artist ?? "", album: heard?.album ?? "", duration: status.duration, playing: status.state == .playing)
         rememberSessionIfChanged()
         if started, s.trackID != metaFor { metaFor = s.trackID; if let id = s.trackID, let i = items.firstIndex(where: { $0.id == id }) { if !items[i].isStream { playedLog.note(path: items[i].path, title: items[i].title, artist: items[i].artist, album: items[i].album) }; requestMetadata(id, urgent: true); for k in 1...Self.artworkLookahead where i + k < items.count { requestMetadata(items[i + k].id) } } }
         if started, s.state == .playing || s.state == .paused { analyzeIfNeeded(s.trackID) }
         if started && s.trackID != lastDeepDiveID && tab == .deepDive { loadDeepDiveForCurrent() }
         let playing = started && s.state == .playing
-        social.update(started ? nowPlayingInfo() : nil, position: s.position, playing: playing)
+        social.update(started && !episode ? nowPlayingInfo() : nil, position: s.position, playing: playing)
         SystemFeatures.tick(self)
     }
 
@@ -955,7 +962,7 @@ final class PlayerModel: ObservableObject {
             fresh.append(e.id)
             let url = URL(fileURLWithPath: e.path, isDirectory: false)
             let remote = RemoteMedia.isRemote(e.path) ? e.path : nil
-            if let t = known[e.path] { return QueueItem(id: e.id, url: url, title: t.title, artist: t.artistLine, album: t.releaseTitle ?? "", remotePath: remote) }
+            if let t = known[e.path] { return QueueItem(id: e.id, url: url, title: t.title, artist: t.artistLine, album: t.releaseTitle ?? "", remotePath: remote).dressed() }
             return QueueItem(id: e.id, url: url, title: url.deletingPathExtension().lastPathComponent, remotePath: remote)
         }
         _ = fresh                                   // covers load as their rows appear (see requestMetadata)
@@ -994,7 +1001,7 @@ final class PlayerModel: ObservableObject {
     /// At launch: brings back the queue, the song and its place, the page and the output, as far as the settings say. Called once.
     func restoreSession() {
         guard !sessionRestored else { return }
-        defer { sessionRestored = true }
+        defer { sessionRestored = true; if sessionMemoryOn { tidyPodcasts() } }
         guard sessionMemoryOn else { return }
         guard let plan = SessionPlan.restore(SessionRecord.load(defaults), memory: look.memory, exists: { FileManager.default.fileExists(atPath: $0) }) else { beginProfiles(); return }
         apply(plan)
@@ -1012,7 +1019,7 @@ final class PlayerModel: ObservableObject {
         let entries = player.append(plan.paths)
         items = zip(entries, plan.paths).map { e, p in
             let url = URL(fileURLWithPath: p, isDirectory: false), remote = RemoteMedia.isRemote(p) ? p : nil
-            if let t = known[p] { return QueueItem(id: e.id, url: url, title: t.title, artist: t.artistLine, album: t.releaseTitle ?? "", remotePath: remote) }
+            if let t = known[p] { return QueueItem(id: e.id, url: url, title: t.title, artist: t.artistLine, album: t.releaseTitle ?? "", remotePath: remote).dressed() }
             return QueueItem(id: e.id, url: url, title: url.deletingPathExtension().lastPathComponent, remotePath: remote)
         }
         lastQueueRev = player.queueRevision
@@ -1036,7 +1043,7 @@ final class PlayerModel: ObservableObject {
     func addTracks(_ tracks: [TrackDTO], play start: Bool) {
         guard !tracks.isEmpty else { return }
         let entries = player.append(tracks.map(\.path))
-        let new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil) }
+        let new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil).dressed() }
         items += new; lastQueueRev = player.queueRevision
         for n in new.prefix(3) { requestMetadata(n.id) }
         originalOrder += new.map(\.id)
@@ -1056,7 +1063,7 @@ final class PlayerModel: ObservableObject {
         guard tracks.indices.contains(index) else { return }
         let range = Self.queueRange(count: tracks.count, index: index)
         let slice = Array(tracks[range]), start = index - range.lowerBound
-        func item(_ e: QueueEntry, _ t: TrackDTO) -> QueueItem { QueueItem(id: e.id, url: URL(fileURLWithPath: t.path, isDirectory: false), title: t.title, artist: t.artistLine, album: t.releaseTitle ?? "", remotePath: RemoteMedia.isRemote(t.path) ? t.path : nil) }
+        func item(_ e: QueueEntry, _ t: TrackDTO) -> QueueItem { QueueItem(id: e.id, url: URL(fileURLWithPath: t.path, isDirectory: false), title: t.title, artist: t.artistLine, album: t.releaseTitle ?? "", remotePath: RemoteMedia.isRemote(t.path) ? t.path : nil).dressed() }
         if isActive {
             let entries = player.replace(with: slice.map(\.path), startAt: start)
             items = zip(entries, slice).map(item)
@@ -1094,6 +1101,10 @@ final class PlayerModel: ObservableObject {
     var artworkRequested: Set<UUID> { metaSeen }
 
     func requestMetadata(_ id: UUID, urgent: Bool = false) {
+        if let i = items.firstIndex(where: { $0.id == id }), PodcastPath.isPodcast(items[i].path) {       // its name comes from the shelf, only the cover is fetched
+            if items[i].thumb == nil, metaSeen.insert(id).inserted { loadEpisodeCover(id) }
+            return
+        }
         guard let i = items.firstIndex(where: { $0.id == id }), items[i].artSource == .unknown, !items[i].locked, !items[i].isStream else { return }
         if metaSeen.contains(id) {
             if urgent, let k = metaQueue.firstIndex(of: id) { metaQueue.remove(at: k); metaQueue.insert(id, at: 0) }
@@ -1117,7 +1128,7 @@ final class PlayerModel: ObservableObject {
         guard !tracks.isEmpty else { return }
         let at = (items.firstIndex { $0.id == status.trackID } ?? -1) + 1
         let entries = player.insert(tracks.map(\.path), at: at)
-        let new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil) }
+        let new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil).dressed() }
         items.insert(contentsOf: new, at: min(at, items.count)); lastQueueRev = player.queueRevision
         originalOrder += new.map(\.id)
         for n in new.prefix(3) { requestMetadata(n.id) }

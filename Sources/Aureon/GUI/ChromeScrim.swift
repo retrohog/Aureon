@@ -22,13 +22,11 @@ enum ScrimStyle {
     static func visible(scrolledUnder: Bool) -> Bool { scrolledUnder }
 }
 
-/// The inset that pages keep clear at the top of the main panel: a margin, and the chips of a destination that has them.
+/// The inset that pages keep clear at the top of the main panel: a margin, and the tabs of a destination that has them.
 enum ChromeInset {
     static let rail: CGFloat = 12
     static let subNav: CGFloat = 52
-    /// The second line of chips (the tabs of Sound → Sound).
-    static let thirdNav: CGFloat = 40
-    static func height(hasSubNav: Bool, hasThirdNav: Bool = false) -> CGFloat { rail + (hasSubNav ? subNav : 0) + (hasThirdNav ? thirdNav : 0) }
+    static func height(hasSubNav: Bool) -> CGFloat { rail + (hasSubNav ? subNav : 0) }
 }
 
 private struct ChromeInsetKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }

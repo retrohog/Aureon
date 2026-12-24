@@ -48,32 +48,59 @@ struct OutputCard: View {
 
     var body: some View {
         Card(title: "Output") {
-            Picker("Device", selection: $m.deviceID) { ForEach(m.devices) { Text($0.name).tag($0.id) } }
-            if let d = m.selectedDevice { Note(text: "Supported rates: " + d.rates.map { formatRate($0) }.joined(separator: ", ")) }
-            Toggle("Follow each track's sample rate", isOn: $m.followRate)
-            Toggle("Exclusive access (hog mode)", isOn: $m.exclusive)
-            Toggle("Invert polarity (not bit-transparent)", isOn: $m.settings.polarityInverted)
-            Divider()
-            if m.hasVolume {
-                // the volume: a wide line, a mark you can see, and the number
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Volume").microLabel().foregroundStyle(Brand.inkTertiary)
-                        Spacer()
-                        Text("\(Int((Double(m.volume) * 100).rounded()))%").font(Typo.mono(20, .light)).foregroundStyle(m.volume > 0.85 ? Brand.caution : Brand.ink)
-                    }
-                    VolumeControl(width: nil, readout: false)
-                    Note(text: m.volume > 0.85 ? "High device volume: check your amplifier before playing." : "Drag the mark, scroll over the line, or use the arrow keys; double-click for half. It is applied by the device itself, so the samples stay untouched.",
-                         color: m.volume > 0.85 ? Brand.caution : Brand.inkSecondary)
-                }
-            } else {
-                Note(text: "This device does not report a volume Aureon can read or set. Use your DAC, amplifier or the system volume: samples are never scaled here.")
+            VStack(spacing: 0) {
+                SoundRow { Text("Device"); Spacer(minLength: 12); deviceMenu }
+                SoundRow { Toggle("Follow each track's sample rate", isOn: $m.followRate) }
+                SoundRow { Toggle("Exclusive access", isOn: $m.exclusive).help("Takes the device for Aureon alone (hog mode)") }
+                SoundRow(ruled: m.hasVolume) { Toggle("Invert polarity", isOn: $m.settings.polarityInverted).help("Not bit-transparent") }
+                volume
             }
             if !m.status.errors.isEmpty {
-                Divider()
                 ForEach(m.status.errors, id: \.self) { Note(text: $0, color: .red) }
             }
         }
+    }
+
+    private var deviceMenu: some View {
+        Menu {
+            ForEach(m.devices) { d in Button(d.name) { m.deviceID = d.id } }
+        } label: {
+            HStack(spacing: 8) {
+                Text(m.selectedDevice?.name ?? "No output").lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down").font(Typo.sans(9, .medium)).opacity(0.6)
+            }
+            .padding(.horizontal, 14).frame(width: 240, height: 36)
+            .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(Brand.ink.opacity(0.07)))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Device").accessibilityValue(m.selectedDevice?.name ?? "none")
+    }
+
+    @ViewBuilder private var volume: some View {
+        if m.hasVolume {
+            SoundRow(ruled: false) {
+                VolumeControl(width: nil, readout: false)
+                Text("\(Int((Double(m.volume) * 100).rounded()))%").font(Typo.mono(13, .regular)).frame(width: 44, alignment: .trailing)
+                    .foregroundStyle(m.volume > 0.85 ? Brand.caution : Brand.ink)
+            }
+            if m.volume > 0.85 { Note(text: "High device volume: check your amplifier before playing.", color: Brand.caution) }
+        } else {
+            Note(text: "This device does not report a volume Aureon can read or set. Use your DAC, amplifier or the system volume: samples are never scaled here.")
+                .padding(.top, 12)
+        }
+    }
+}
+
+/// One line of the Sound cards: the same height everywhere, a hairline under it, the control at the right edge.
+struct SoundRow<Content: View>: View {
+    var ruled = true
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(spacing: 12) { content }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .overlay(alignment: .bottom) { if ruled { Rule() } }
     }
 }
 
@@ -112,5 +139,49 @@ struct SegmentedChoice<T: Hashable>: View {
         .padding(3)
         .background(Capsule().fill(Brand.panel2))
         .animation(Motion.touch, value: selection)
+    }
+}
+
+/// The one switcher between the sections of a page: a single rounded strip with the choices inside, the chosen one on a raised plate. It is as wide as
+/// its words and scrolls sideways when there is not room for them.
+struct PillSwitcher<T: Hashable>: View {
+    let items: [T]
+    @Binding var selection: T
+    let label: (T) -> String
+    var icon: ((T) -> String)? = nil
+    /// Said before each choice by VoiceOver ("Sound Output").
+    var prefix = ""
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous) }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row.background(shape.fill(Brand.panel2))
+            ScrollView(.horizontal, showsIndicators: false) { row }.background(shape.fill(Brand.panel2)).clipShape(shape)
+        }
+    }
+
+    private var row: some View {
+        HStack(spacing: 4) {
+            ForEach(items, id: \.self) { choice($0) }
+        }
+        .padding(3).frame(height: 36).fixedSize()
+    }
+
+    private func choice(_ item: T) -> some View {
+        let on = item == selection
+        return Button { selection = item } label: {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon(item)).font(Typo.sans(12, .regular)) }
+                Text(label(item)).font(Typo.sans(13, on ? .medium : .regular)).lineLimit(1)
+            }
+            .padding(.horizontal, 14).frame(height: 30)
+            .foregroundStyle(on ? Brand.ink : Brand.inkSecondary)
+            .background(RoundedRectangle(cornerRadius: Metrics.radius(8), style: .continuous).fill(Brand.ink.opacity(on ? 0.1 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(prefix.isEmpty ? label(item) : "\(prefix) \(label(item))")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

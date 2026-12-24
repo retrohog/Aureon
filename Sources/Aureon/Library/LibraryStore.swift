@@ -10,6 +10,8 @@ import CoreData
 ///   Change                                 append-only log (revision, kind, uid, op) so a remote client can sync deltas
 final class LibraryStore: @unchecked Sendable {
     let ctx: NSManagedObjectContext
+    /// Rows for paths that are liked or in a playlist without being library tracks (podcast episodes). Set before use.
+    var outside: (String) -> TrackDTO? = { PodcastPath.isPodcast($0) ? PodcastShelf.shared.track($0) : nil }
     private var rev: Int64 = 0
     private var seqCounter: Int64 = 0       // unique, gap-free cursor over the change log (a batch shares one revision but every row has its own seq)
 
@@ -46,7 +48,9 @@ final class LibraryStore: @unchecked Sendable {
         let movement = ent("Movement", [("uid", s, false), ("number", i, true), ("total", i, true), ("title", s, true)])
         let genre = ent("Genre", [("name", s, false)])
         let playlist = ent("Playlist", [("uid", s, false), ("name", s, false), ("createdAt", d, true), ("updatedAt", d, true)])
-        let entry = ent("PlaylistEntry", [("order", i, true), ("addedAt", d, true)])
+        let entry = ent("PlaylistEntry", [("order", i, true), ("addedAt", d, true), ("path", s, true)])
+        // likes of things that are not library tracks (podcast episodes), by path
+        let outsideLike = ent("OutsideLike", [("path", s, false), ("likedAt", d, true)])
         let change = ent("Change", [("seq", l, false), ("revision", l, false), ("kind", s, false), ("uid", s, false), ("op", s, false), ("at", d, true)])
         link(track, "release", false, .nullifyDeleteRule, release, "tracks", true, .nullifyDeleteRule)
         link(track, "work", false, .nullifyDeleteRule, work, "tracks", true, .nullifyDeleteRule)
@@ -58,7 +62,7 @@ final class LibraryStore: @unchecked Sendable {
         link(track, "genres", true, .nullifyDeleteRule, genre, "tracks", true, .nullifyDeleteRule)
         link(playlist, "entries", true, .cascadeDeleteRule, entry, "playlist", false, .nullifyDeleteRule)
         link(track, "playlistEntries", true, .cascadeDeleteRule, entry, "track", false, .nullifyDeleteRule)
-        let m = NSManagedObjectModel(); m.entities = [track, release, party, credit, work, movement, genre, change, playlist, entry]
+        let m = NSManagedObjectModel(); m.entities = [track, release, party, credit, work, movement, genre, change, playlist, entry, outsideLike]
         return m
     }()
 
@@ -493,12 +497,13 @@ final class LibraryStore: @unchecked Sendable {
         return ctx.performAndWait {
             var out: [String: TrackDTO] = [:]
             for t in fetch("Track", NSPredicate(format: "path IN %@", paths)) { let d = trackDTO(t); out[d.path] = d }
+            for p in paths where out[p] == nil { if let d = outside(p) { out[p] = d } }
             return out
         }
     }
 
     func track(id: String) -> TrackDTO? { ctx.performAndWait { one("Track", "uid == %@", id).map(trackDTO) } }
-    func track(path: String) -> TrackDTO? { ctx.performAndWait { one("Track", "path == %@", path).map(trackDTO) } }
+    func track(path: String) -> TrackDTO? { ctx.performAndWait { one("Track", "path == %@", path).map(trackDTO) ?? outside(path) } }
     func allTracks(offset: Int = 0, limit: Int = 500) -> [TrackDTO] {
         ctx.performAndWait {
             let r = NSFetchRequest<NSManagedObject>(entityName: "Track"); r.fetchOffset = offset; r.fetchLimit = limit
@@ -587,7 +592,17 @@ final class LibraryStore: @unchecked Sendable {
 
 extension LibraryStore {
     func likedPaths() -> Set<String> {
-        ctx.performAndWait { Set(fetch("Track", NSPredicate(format: "liked == YES")).compactMap { str($0, "path") }) }
+        ctx.performAndWait {
+            Set(fetch("Track", NSPredicate(format: "liked == YES")).compactMap { str($0, "path") })
+                .union(fetch("OutsideLike").compactMap { str($0, "path") })
+        }
+    }
+
+    /// Every path that is liked or in a playlist without being a library track.
+    func outsidePaths() -> Set<String> {
+        ctx.performAndWait {
+            Set((fetch("OutsideLike") + fetch("PlaylistEntry", NSPredicate(format: "path != nil"))).compactMap { str($0, "path") })
+        }
     }
 
     /// Marks tracks (by file path) as liked or not. Returns how many changed.
@@ -601,6 +616,13 @@ extension LibraryStore {
                 guard was != liked else { continue }
                 set(t, "liked", liked); set(t, "likedAt", liked ? now : nil); n += 1
             }
+            for path in Set(paths) where outside(path) != nil {
+                let old = one("OutsideLike", "path == %@", path)
+                if liked && old == nil {
+                    let l = NSEntityDescription.insertNewObject(forEntityName: "OutsideLike", into: ctx)
+                    set(l, "path", path); set(l, "likedAt", now); n += 1
+                } else if !liked, let old { ctx.delete(old); n += 1 }
+            }
             if n > 0 { try? ctx.save() }
             return n
         }
@@ -609,7 +631,13 @@ extension LibraryStore {
     /// Liked songs, most recently liked first.
     func likedTracks() -> [TrackDTO] {
         ctx.performAndWait {
-            fetch("Track", NSPredicate(format: "liked == YES"), sort: [NSSortDescriptor(key: "likedAt", ascending: false)]).map(trackDTO)
+            var rows: [(at: Double, track: TrackDTO)] = fetch("Track", NSPredicate(format: "liked == YES"), sort: [NSSortDescriptor(key: "likedAt", ascending: false)])
+                .map { (at: dbl($0, "likedAt"), track: trackDTO($0)) }
+            let others: [(at: Double, track: TrackDTO)] = fetch("OutsideLike").compactMap { l in
+                str(l, "path").flatMap(outside).map { (at: dbl(l, "likedAt"), track: $0) }
+            }
+            if !others.isEmpty { rows = (rows + others).sorted { $0.at > $1.at } }
+            return rows.map(\.track)
         }
     }
 
@@ -624,9 +652,12 @@ extension LibraryStore {
     // MARK: playlists
 
     private func playlistDTO(_ p: NSManagedObject) -> PlaylistDTO {
-        let entries = many(p, "entries")
-        let duration = entries.reduce(0.0) { $0 + (($1.value(forKey: "track") as? NSManagedObject).map { dbl($0, "duration") } ?? 0) }
-        return PlaylistDTO(id: str(p, "uid") ?? "", name: str(p, "name") ?? "", trackCount: entries.filter { $0.value(forKey: "track") != nil }.count, duration: duration,
+        var count = 0, duration = 0.0
+        for e in many(p, "entries") {
+            if let t = e.value(forKey: "track") as? NSManagedObject { count += 1; duration += dbl(t, "duration") }
+            else if let d = str(e, "path").flatMap(outside) { count += 1; duration += d.duration }
+        }
+        return PlaylistDTO(id: str(p, "uid") ?? "", name: str(p, "name") ?? "", trackCount: count, duration: duration,
                            createdAt: dbl(p, "createdAt"), updatedAt: dbl(p, "updatedAt"))
     }
 
@@ -660,7 +691,11 @@ extension LibraryStore {
     }
 
     private func orderedEntries(_ p: NSManagedObject) -> [NSManagedObject] {
-        many(p, "entries").filter { $0.value(forKey: "track") != nil }.sorted { (int($0, "order") ?? 0) < (int($1, "order") ?? 0) }
+        many(p, "entries").filter { $0.value(forKey: "track") != nil || str($0, "path").flatMap(outside) != nil }.sorted { (int($0, "order") ?? 0) < (int($1, "order") ?? 0) }
+    }
+
+    private func entryPath(_ e: NSManagedObject) -> String? {
+        (e.value(forKey: "track") as? NSManagedObject).flatMap { str($0, "path") } ?? str(e, "path")
     }
 
     /// Appends tracks that are not already in the playlist. Returns how many were added.
@@ -669,14 +704,16 @@ extension LibraryStore {
         ctx.performAndWait {
             guard let p = one("Playlist", "uid == %@", id) else { return 0 }
             let existing = orderedEntries(p)
-            var have = Set(existing.compactMap { ($0.value(forKey: "track") as? NSManagedObject).flatMap { str($0, "path") } })
+            var have = Set(existing.compactMap(entryPath))
             var order = (existing.last.flatMap { int($0, "order") } ?? -1) + 1
             let byPath = Dictionary(fetch("Track", NSPredicate(format: "path IN %@", paths)).compactMap { t in str(t, "path").map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
             var added = 0
             for path in paths where !have.contains(path) {
-                guard let t = byPath[path] else { continue }
+                let t = byPath[path]
+                guard t != nil || outside(path) != nil else { continue }
                 let e = NSEntityDescription.insertNewObject(forEntityName: "PlaylistEntry", into: ctx)
-                set(e, "order", order); set(e, "addedAt", Date().timeIntervalSince1970); set(e, "playlist", p); set(e, "track", t)
+                set(e, "order", order); set(e, "addedAt", Date().timeIntervalSince1970); set(e, "playlist", p)
+                if let t { set(e, "track", t) } else { set(e, "path", path) }
                 have.insert(path); order += 1; added += 1
             }
             if added > 0 { set(p, "updatedAt", Date().timeIntervalSince1970); try? ctx.save() }
@@ -690,7 +727,7 @@ extension LibraryStore {
             let drop = Set(paths)
             var n = 0
             for e in orderedEntries(p) {
-                if let path = (e.value(forKey: "track") as? NSManagedObject).flatMap({ str($0, "path") }), drop.contains(path) { ctx.delete(e) } else { set(e, "order", n); n += 1 }
+                if let path = entryPath(e), drop.contains(path) { ctx.delete(e) } else { set(e, "order", n); n += 1 }
             }
             set(p, "updatedAt", Date().timeIntervalSince1970); try? ctx.save()
         }
@@ -713,14 +750,14 @@ extension LibraryStore {
     func playlistTracks(id: String) -> [TrackDTO] {
         ctx.performAndWait {
             guard let p = one("Playlist", "uid == %@", id) else { return [] }
-            return orderedEntries(p).compactMap { ($0.value(forKey: "track") as? NSManagedObject).map(trackDTO) }
+            return orderedEntries(p).compactMap { ($0.value(forKey: "track") as? NSManagedObject).map(trackDTO) ?? str($0, "path").flatMap(outside) }
         }
     }
 
     func playlistIDs(containing path: String) -> Set<String> {
         ctx.performAndWait {
-            guard let t = one("Track", "path == %@", path) else { return [] }
-            return Set(many(t, "playlistEntries").compactMap { ($0.value(forKey: "playlist") as? NSManagedObject).flatMap { str($0, "uid") } })
+            let entries = one("Track", "path == %@", path).map { many($0, "playlistEntries") } ?? fetch("PlaylistEntry", NSPredicate(format: "path == %@", path))
+            return Set(entries.compactMap { ($0.value(forKey: "playlist") as? NSManagedObject).flatMap { str($0, "uid") } })
         }
     }
 
@@ -953,6 +990,7 @@ extension LibraryStore {
     }
 
     func release(id: String) -> ReleaseDTO? { ctx.performAndWait { one("Release", "uid == %@", id).map(releaseDTO) } }
+    func hasParty(id: String) -> Bool { ctx.performAndWait { one("Party", "uid == %@", id) != nil } }
 
     /// Albums that predate the stored figures.
     func releasesWithoutFigures() -> Int {

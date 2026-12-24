@@ -30,9 +30,8 @@ struct DACCard: View {
     @StateObject private var facts = Box(DACFacts())
 
     var body: some View {
-        Card(title: m.selectedDevice?.name ?? "No output", subtitle: "Aureon keeps these settings for each output and loads them when you plug it in.") {
+        Card(title: m.selectedDevice?.name ?? "No output") {
             rates
-            Divider()
             health
             Divider()
             profile
@@ -50,28 +49,35 @@ struct DACCard: View {
     private var rates: some View {
         let have = m.selectedDevice?.rates ?? []
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Sample rates").microLabel().foregroundStyle(Brand.inkTertiary)
-            WrapLayout(spacing: 6, lineSpacing: 6) {
-                ForEach(DACFacts.ladder, id: \.self) { r in
-                    let on = have.contains { abs($0 - r) < 1 }
-                    let now = on && m.isActive && abs((m.status.info?.sampleRate ?? 0) - r) < 1
-                    Text(NPSignal.rate(r)).font(Typo.mono(12, now ? .semibold : .regular))
-                        .padding(.horizontal, 10).frame(height: 26)
-                        .foregroundStyle(now ? Brand.onAccent : (on ? Brand.ink : Brand.inkTertiary))
-                        .background(Capsule().fill(now ? Brand.accent : Brand.ink.opacity(on ? 0.1 : 0)))
-                        .overlay(Capsule().strokeBorder(Brand.rule, lineWidth: on ? 0 : Metrics.hairline))
-                        .accessibilityLabel("\(formatRate(r)), \(now ? "in use" : (on ? "supported" : "not supported"))")
-                }
-            }
+            rateGrid(have)
+            Note(text: "Rates in kHz. Grey ones are not offered by this device.")
             if !facts.v.depths.isEmpty { Note(text: "Integer formats: " + facts.v.depths.map { "\($0)-bit" }.joined(separator: ", ")) }
             if let dsd = DACFacts.dopCeiling(have) { Note(text: "Room for up to \(dsd) as DoP, if the DAC understands DoP. A device does not say whether it does: check its manual.") }
         }
     }
 
+    /// Five equal cells to a row: every rate keeps its place whatever the device has.
+    private func rateGrid(_ have: [Double]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
+            ForEach(DACFacts.ladder, id: \.self) { r in rateCell(r, have: have) }
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(Brand.window))
+    }
+
+    private func rateCell(_ r: Double, have: [Double]) -> some View {
+        let on = have.contains { abs($0 - r) < 1 }
+        let now = on && m.isActive && abs((m.status.info?.sampleRate ?? 0) - r) < 1
+        return Text(NPSignal.rate(r)).font(Typo.mono(12, now ? .semibold : .regular))
+            .frame(maxWidth: .infinity).frame(height: 32)
+            .foregroundStyle(now ? Brand.onAccent : (on ? Brand.ink : Brand.inkTertiary))
+            .background(RoundedRectangle(cornerRadius: Metrics.radius(8), style: .continuous).fill(now ? Brand.accent : Color.clear))
+            .accessibilityLabel("\(formatRate(r)), \(now ? "in use" : (on ? "supported" : "not supported"))")
+    }
+
     private var health: some View {
         let st = m.status, f = facts.v
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Right now").microLabel().foregroundStyle(Brand.inkTertiary)
+        return VStack(spacing: 0) {
             row("Format in use", f.format.isEmpty ? "Unknown" : f.format)
             if let c = f.clock { row("Clock", String(format: "%.1f Hz", c)) }
             if f.latency > 0 { row("Latency", String(format: "%.1f ms", f.latency * 1000)) }
@@ -82,7 +88,7 @@ struct DACCard: View {
     }
 
     private func row(_ label: String, _ value: String, color: Color = Brand.ink) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        SoundRow {
             Text(label).foregroundStyle(Brand.inkSecondary)
             Spacer(minLength: 12)
             Text(value).monospacedDigit().foregroundStyle(color)

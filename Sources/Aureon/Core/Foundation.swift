@@ -76,7 +76,7 @@ final class LosslessFile: FrameSource {
     }
 
     /// Takes over an open ExtAudioFile (the remote-file path builds one on top of AudioFileOpenWithCallbacks).
-    init(opened: ExtAudioFileRef, owner: AnyObject?) throws {
+    init(opened: ExtAudioFileRef, owner: AnyObject?, knownFrames: Int64? = nil) throws {
         ref = opened
         self.owner = owner
         let ref = opened
@@ -85,9 +85,11 @@ final class LosslessFile: FrameSource {
         var sz = UInt32(MemoryLayout.size(ofValue: fileFmt))
         try check(ExtAudioFileGetProperty(ref, kExtAudioFileProperty_FileDataFormat, &sz, &fileFmt), "file format")
 
-        var frames: Int64 = 0
-        sz = UInt32(MemoryLayout<Int64>.size)
-        try check(ExtAudioFileGetProperty(ref, kExtAudioFileProperty_FileLengthFrames, &sz, &frames), "length")
+        var frames: Int64 = knownFrames ?? 0
+        if knownFrames == nil {
+            sz = UInt32(MemoryLayout<Int64>.size)
+            try check(ExtAudioFileGetProperty(ref, kExtAudioFileProperty_FileLengthFrames, &sz, &frames), "length")
+        }
 
         // FLAC and ALAC carry the source bit depth in mFormatFlags (1=16, 2=20, 3=24, 4=32).
         var bits = Int(fileFmt.mBitsPerChannel)

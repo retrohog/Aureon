@@ -113,11 +113,12 @@ struct LyricsSection: View {
 
     var body: some View {
         let item = m.focusItem
-        let isSong = item != nil && item?.isStream != true
+        let isPodcast = item.map { PodcastPath.isPodcast($0.path) } ?? false
+        let isSong = item != nil && item?.isStream != true && !isPodcast
         VStack(alignment: .leading, spacing: 12) {
             if chrome { header }
             if isSong { content }
-            else { Text(item == nil ? "Play a song to see its words." : "Radio streams have no lyrics.").font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).padding(.top, 8) }
+            else { Text(item == nil ? "Play a song to see its words." : isPodcast ? "Podcasts have no lyrics." : "Radio streams have no lyrics.").font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).padding(.top, 8) }
             Spacer(minLength: 0)
         }
         .padding(chrome ? 16 : 0)
@@ -577,19 +578,25 @@ struct LyricsButton: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var size: CGFloat = 13
+    var sizes = TransportMetrics.bar
     /// Only one button owns ⌘L: the player bar's.
     var shortcut = true
+    /// On Now Playing it also puts the words away.
+    var toggles = false
     var body: some View {
         let item = m.focusItem
         let isSong = item.map { !$0.isStream } ?? false
-        Button { stage.showLyrics(m, reduceMotion: reduceMotion) } label: {
-            Image(systemName: "quote.bubble").font(Typo.sans(size)).foregroundStyle(Brand.ink)
+        let showing = toggles && isSong && m.look.showLyrics && stage.npTab == .lyrics
+        Button {
+            if showing { m.look.showLyrics = false } else { stage.showLyrics(m, reduceMotion: reduceMotion) }
+        } label: {
+            Image(systemName: "quote.bubble")
         }
-        .buttonStyle(IconButtonStyle()).disabled(!isSong)
+        .buttonStyle(PlayerIconStyle(sizes: sizes, on: showing)).disabled(!isSong)
         .keyboardShortcut(shortcut ? KeyboardShortcut("l", modifiers: .command) : nil)
         .help(isSong ? (shortcut ? "Lyrics (⌘L)" : "Lyrics")
               : item == nil ? "Lyrics: play a song first" : "Lyrics: radio streams have none")
+        .layoutProbe("lyricsButton")
         .accessibilityLabel("Show lyrics")
     }
 }

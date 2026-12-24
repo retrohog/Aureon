@@ -5,7 +5,7 @@ import AppKit
 // middle shows. They are drawn for 1440 × 900 and scaled to the window (`npScale`).
 //
 // Every layout is built the same way (`NPFrame`): the top bar's space, then a body that is given exactly the room left, then the dock (seek, transport,
-// the cluster). The dock is never inside the body, so it is always whole and visible; the body sizes its covers from the room it has and is clipped to it,
+// the other buttons). The dock is never inside the body, so it is always whole and visible; the body sizes its covers from the room it has and is clipped to it,
 // so nothing in it can reach the dock or the top bar, and what does not fit (the lyrics, the queue) shrinks instead of overlapping.
 
 /// What every layout needs to know about the window.
@@ -18,38 +18,129 @@ struct NPCanvas {
     var top: CGFloat { WindowChrome.band }
 }
 
-/// The bar of controls under a layout: the left block, the transport and the cluster. They fade with the rest of the interface.
-struct NPDockRow<Left: View, Right: View>: View {
-    @EnvironmentObject var idle: IdleTracker
-    let left: Left
-    let right: Right
-    init(@ViewBuilder left: () -> Left, @ViewBuilder right: () -> Right) { self.left = left(); self.right = right() }
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            left.frame(maxWidth: .infinity, alignment: .leading)
-            NPTransport().fixedSize()
-            right.frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .opacity(idle.awake ? 1 : 0).allowsHitTesting(idle.awake).animation(Motion.carpet, value: idle.awake)
+/// How wide the controls under a layout are, and what a narrow window has room for: the volume slider goes first, then output, then sleep.
+struct NPDockPlan: Equatable {
+    var column: CGFloat
+    var slider: CGFloat?
+    var output = true
+    var sleep = true
+
+    static let titledWidth: CGFloat = 800
+    /// Without a title row the volume joins the right side, which needs more room to keep its slider.
+    static let plainWidth: CGFloat = 960
+    static let volumeWidth: CGFloat = 112, volumeMinimum: CGFloat = 56
+
+    /// `available` is the width between the margins, `titled` whether the column has a title row (mute and volume are then at the left).
+    static func make(available: CGFloat, s: CGFloat, titled: Bool) -> NPDockPlan {
+        let z = TransportMetrics.nowPlaying(s)
+        let column = min(titled ? titledWidth : plainWidth, available)
+        let transport = 2 * z.hit + 2 * z.skipHit + z.playHit + 4 * 8 * s
+        let side = (column - transport) / 2 - 8
+        func buttons(_ n: Int) -> CGFloat { CGFloat(n) * z.hit + CGFloat(n - 1) * 4 }
+        var count = titled ? 4 : 5                                   // lyrics, queue, output, sleep, and mute without a title row
+        let room = min(volumeWidth, side - (titled ? z.hit : buttons(count)) - 4)
+        var plan = NPDockPlan(column: column, slider: room >= volumeMinimum ? room : nil)
+        if buttons(count) > side { plan.output = false; count -= 1 }
+        if buttons(count) > side { plan.sleep = false }
+        return plan
     }
 }
 
-/// Seek line above the dock row, with the bottom margin.
-struct NPDock<Left: View, Right: View>: View {
+/// The controls fade with the rest of the interface; the seek line stays.
+private struct NPResting: ViewModifier {
+    @EnvironmentObject var idle: IdleTracker
+    func body(content: Content) -> some View {
+        content.opacity(idle.awake ? 1 : 0).allowsHitTesting(idle.awake).animation(Motion.carpet, value: idle.awake)
+    }
+}
+
+/// The song's cover, title and names, with the quality tag, heart, add to playlist and more: for a layout whose middle does not show them.
+struct NPDockTitle: View {
+    @EnvironmentObject var m: PlayerModel
+    @EnvironmentObject var info: NPTrackInfo
+    @Environment(\.npScale) private var s
+
+    var body: some View {
+        let z = TransportMetrics.nowPlaying(s)
+        HStack(spacing: 14) {
+            cover
+            names
+            Spacer(minLength: 8)
+            if m.look.showSignalTags { QualityPill() }
+            NPActions()
+        }
+        .padding(.trailing, -(z.hit - z.icon) / 2)
+    }
+
+    private var cover: some View {
+        let item = m.focusItem
+        return CoverView(image: m.hero.image ?? item?.thumb, palette: m.hero.palette, corner: 8, symbol: item?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
+            .stageMatched(.cover)
+            .frame(width: 56, height: 56)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Cover")
+    }
+
+    private var names: some View {
+        let d = m.focusDisplay, album = m.focusItem?.album ?? ""
+        let under = [d?.artist ?? "", album].filter { !$0.isEmpty }.joined(separator: " · ")
+        let credits = m.look.showCredits ? NPCredits.line(info.credits) : ""
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(d?.title ?? "Nothing playing").font(Typo.sans(24, .semibold)).foregroundStyle(Brand.ink)
+            Text(under).font(Typo.sans(16)).foregroundStyle(Brand.inkSecondary)
+            if !credits.isEmpty { Text(credits).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary) }
+        }
+        .lineLimit(1).truncationMode(.tail)
+    }
+}
+
+/// The row under the seek line: the transport in the exact middle, one group each side, on one centre line. Glyphs, not button boxes, meet the column's edges.
+struct NPDockRow: View {
+    let plan: NPDockPlan
+    let sizes: PlayerSizes
+    let titled: Bool
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                left
+                Spacer(minLength: 0)
+                right
+            }
+            NPTransport().fixedSize()
+        }
+    }
+
+    private var pad: CGFloat { -(sizes.hit - sizes.icon) / 2 }
+
+    @ViewBuilder private var left: some View {
+        if titled {
+            VolumeControl(width: plan.slider, readout: false, sizes: sizes, slider: plan.slider != nil).fixedSize().padding(.leading, pad)
+        } else {
+            NPActions().padding(.leading, pad)
+        }
+    }
+
+    private var right: some View {
+        let endsOnSlider = !titled && plan.slider != nil
+        return NPCluster(plan: plan, sizes: sizes, volume: !titled).padding(.trailing, endsOnSlider ? 0 : pad)
+    }
+}
+
+/// The controls under a layout, one centred column: the title row (only where the layout does not show it), the seek line, the buttons, and the bottom margin.
+struct NPDock: View {
     let c: NPCanvas
     var seek = NPSeek.Style.waveform
-    var rowHeight: CGFloat = 84
-    let left: Left
-    let right: Right
-    init(_ c: NPCanvas, seek: NPSeek.Style = .waveform, rowHeight: CGFloat = 84, @ViewBuilder left: () -> Left, @ViewBuilder right: () -> Right) {
-        self.c = c; self.seek = seek; self.rowHeight = rowHeight; self.left = left(); self.right = right()
-    }
+    var titled = false
+    init(_ c: NPCanvas, seek: NPSeek.Style = .waveform, titled: Bool = false) { self.c = c; self.seek = seek; self.titled = titled }
     var body: some View {
-        VStack(spacing: 6 * c.s) {
-            NPSeek(style: seek).padding(.horizontal, c.margin)
-            NPDockRow(left: { left }, right: { right }).padding(.horizontal, c.margin).frame(minHeight: rowHeight * c.s)
+        let plan = NPDockPlan.make(available: c.size.width - 2 * c.margin, s: c.s, titled: titled)
+        VStack(spacing: 18 * c.s) {
+            if titled { NPDockTitle().modifier(NPResting()) }
+            NPSeek(style: seek)
+            NPDockRow(plan: plan, sizes: TransportMetrics.nowPlaying(c.s), titled: titled).modifier(NPResting())
         }
-        .padding(.bottom, 14 * c.s)
+        .frame(width: plan.column).frame(maxWidth: .infinity)
+        .padding(.bottom, 32 * c.s)
         .accessibilityElement(children: .contain).accessibilityIdentifier("np.dock").layoutProbe("dock")
     }
 }
@@ -90,7 +181,7 @@ struct NPStage: View {
                 off(size).padding(.horizontal, c.margin).padding(.top, 20 * c.s)
             }
         }, dock: {
-            NPDock(c, rowHeight: m.look.showLyrics ? 120 : 96, left: { dockLeft }, right: { NPCluster() })
+            NPDock(c, titled: m.look.showLyrics)
         })
     }
 
@@ -113,7 +204,7 @@ struct NPStage: View {
     /// Lyrics off: the credits on the left, the cover and its names in the middle, the queue on the right (the sides give way in a narrow window).
     private func off(_ size: CGSize) -> some View {
         let s = c.s
-        let names: CGFloat = 96 * s                                                  // the title, the artist line and the gaps under the cover
+        let names: CGFloat = (m.look.showSignalTags ? 166 : 96) * s                  // the title, the artist line, the quality tag, the signal path and the gaps under the cover
         let side = max(100, min(420 * s, size.height - names - 40 * s, size.width * 0.34))
         let column = min(340 * s, (size.width - 2 * c.margin - side - 80 * s) / 2)
         return HStack(alignment: .top, spacing: 40 * s) {
@@ -131,6 +222,10 @@ struct NPStage: View {
             VStack(spacing: 16 * s) {
                 NPCover(side: side, radius: 16)
                 NPTitleBlock(titleSize: 44, artistSize: 20, showsAlbumYear: true, credits: false, tags: false, centered: true)
+                if m.look.showSignalTags {
+                    QualityPill()
+                    NPSignalLine()
+                }
             }
             .frame(maxWidth: .infinity)
             if column >= 170 {
@@ -140,22 +235,6 @@ struct NPStage: View {
                     Spacer(minLength: 0)
                 }
                 .frame(width: column, alignment: .topLeading)
-            }
-        }
-    }
-
-    @ViewBuilder private var dockLeft: some View {
-        let s = c.s
-        if m.look.showLyrics {
-            HStack(spacing: 22 * s) {
-                NPCover(side: 120 * s, radius: 12)
-                NPTitleBlock(titleSize: 30, artistSize: 18, credits: true, tags: true, actions: 36)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 8 * s) {
-                NPActions(size: 40)
-                NPTags()
-                NPSignalLine()
             }
         }
     }
@@ -174,7 +253,7 @@ struct NPClassic: View {
             Group { if m.look.showLyrics { on(size) } else { off(size) } }
                 .padding(.horizontal, c.margin).padding(.top, 20 * c.s)
         }, dock: {
-            NPDock(c, left: { Color.clear.frame(width: 1, height: 1) }, right: { NPCluster(showsChip: false) })
+            NPDock(c)
         })
     }
 
@@ -216,7 +295,7 @@ struct NPClassic: View {
     private func words(_ plan: NPClassicPlan, width: CGFloat) -> some View {
         let s = c.s
         return VStack(alignment: .leading, spacing: 12 * s) {
-            NPTitleBlock(titleSize: 54, artistSize: 21, credits: false, tags: false, actions: 44)
+            NPTitleBlock(titleSize: 54, artistSize: 21, credits: false, tags: false)
             if m.look.showSignalTags { NPTags().frame(height: plan.tagsHeight - 4 * s, alignment: .topLeading) }
             NPTabs(selection: $stage.npTab, centered: false)
             tabContent.frame(maxHeight: .infinity)
@@ -261,7 +340,7 @@ struct NPClassic: View {
             }
             .frame(width: side, alignment: .topLeading)
             VStack(alignment: .leading, spacing: 16 * s) {
-                NPTitleBlock(titleSize: 60, artistSize: 22, showsAlbumYear: true, credits: false, tags: false, actions: 44)
+                NPTitleBlock(titleSize: 60, artistSize: 22, showsAlbumYear: true, credits: false, tags: false)
                 NPTags()
                 NPCreditsGrid(lines: Array(info.credits.prefix(6)), columns: 3, gap: 12)
                 HStack { Text("Up next").npFont(19, .medium); Spacer() }.padding(.top, 4)
@@ -286,7 +365,7 @@ struct NPFullBleed: View {
             Group { if m.look.showLyrics { on(size) } else { off(size) } }
                 .padding(.horizontal, c.margin).padding(.top, 16 * c.s)
         }, dock: {
-            NPDock(c, left: { HStack(spacing: 4) { NPActions(size: 44) } }, right: { NPCluster(showsChip: false) })
+            NPDock(c)
         })
         .background { backdrop }
     }
@@ -396,7 +475,7 @@ struct NPCarousel: View {
         NPFrame(c, content: { size in
             flow(size).padding(.horizontal, c.margin).padding(.top, 14 * c.s)
         }, dock: {
-            NPDock(c, seek: .slim, left: { HStack(spacing: 4) { NPActions(size: 44) } }, right: { NPCluster(showsChip: false) })
+            NPDock(c, seek: .slim)
         })
         .background { CarouselBackdrop() }
     }
@@ -480,7 +559,7 @@ struct AddToChips: View {
                     if c.add([t], to: p.id) >= 0 { added.v.insert(p.id) }
                 }
             }
-            if let path { NPPlaylistButton(path: path, size: 30).help("More playlists") }
+            if let path { NPPlaylistButton(path: path).help("More playlists") }
         }
         .disabled(path == nil)
     }
@@ -497,7 +576,7 @@ struct NPChillax: View {
         NPFrame(c, content: { size in
             body(size).padding(.horizontal, c.margin).padding(.top, 14 * c.s)
         }, dock: {
-            NPDock(c, seek: .slim, rowHeight: 70, left: { Color.clear.frame(width: 1, height: 1) }, right: { NPCluster(showsChip: false) })
+            NPDock(c, seek: .slim)
         })
     }
 
@@ -511,7 +590,7 @@ struct NPChillax: View {
             HStack(alignment: .top, spacing: 56 * s) {
                 NPCover(side: side, radius: 30)
                 VStack(alignment: .leading, spacing: 14 * s) {
-                    NPTitleBlock(titleSize: 76, artistSize: 22, showsAlbumYear: true, credits: true, tags: true, compactTags: size.width - 2 * c.margin - side - 56 * s < 470, actions: 44)
+                    NPTitleBlock(titleSize: 76, artistSize: 22, showsAlbumYear: true, credits: true, tags: true, compactTags: size.width - 2 * c.margin - side - 56 * s < 470)
                     if m.look.showLyrics {
                         GeometryReader { g in NPLyrics(style: LyricStyle(size: 32, centered: false, gap: 12, rest: 0.34), height: g.size.height) }.frame(maxHeight: .infinity)
                     } else {

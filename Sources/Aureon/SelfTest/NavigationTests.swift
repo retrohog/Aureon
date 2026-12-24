@@ -357,22 +357,77 @@ struct QualityBadgeTests {
         expect(LossyBitrates.snap(400) == 400 && LossyBitrates.snap(37) == 40, "far from any usual rate: rounded to ten (\(LossyBitrates.snap(400)), \(LossyBitrates.snap(37)))")
     }
 
-    func theBarGivesWayBadgeFirst() {
-        // the order things give way in as the bar narrows: the badge takes its short form first, then the volume slider shrinks, then goes
-        expect(BarRightColumn.plan(width: 280) == (false, 84) && BarRightColumn.plan(width: 232) == (false, 84))
-        expect(BarRightColumn.plan(width: 231) == (true, 56) && BarRightColumn.plan(width: 196) == (true, 56), "the badge is short while the volume is still there")
-        expect(BarRightColumn.plan(width: 195) == (true, nil) && BarRightColumn.plan(width: 150) == (true, nil))
-        for w in stride(from: 150.0, through: 280.0, by: 2) {
-            let p = BarRightColumn.plan(width: CGFloat(w))
-            expect(p.volumeWidth == nil || p.volumeWidth! > 0, "no empty slider")
-            if p.volumeWidth == nil || p.volumeWidth! < 84 { expect(p.shortBadge, "at \(w) the badge is already short") }
+    /// The order things leave the bar in as the window narrows: quality tag, volume slider, sleep timer, add to playlist, the two times.
+    @MainActor func theBarGivesWayTagFirst() {
+        expect(PlayerBar.plan(width: 2000) == PlayerBar.Plan(), "a wide window has everything")
+        var last = PlayerBar.Plan()
+        for w in stride(from: 2000.0, through: 700.0, by: -2) {
+            let width = CGFloat(w), p = PlayerBar.plan(width: width)
+            let gone = [p.tag, p.volume, p.sleep, p.add, p.times].map { !$0 }
+            expect(gone == gone.sorted(by: { $0 && !$1 }), "\(w): things leave in order: \(p)")
+            let before = [last.tag, last.volume, last.sleep, last.add, last.times].filter { $0 }.count
+            expect([p.tag, p.volume, p.sleep, p.add, p.times].filter { $0 }.count <= before, "\(w): nothing comes back as the window narrows")
+            last = p
+            if w >= 860 {
+                let side = PlayerBar.sideWidth(window: width, times: p.times)
+                expect(max(PlayerBar.leftWidth(p), PlayerBar.rightWidth(p)) <= side && p.times, "\(w): both sides fit beside the centred transport")
+            }
         }
+    }
+
+    /// The controls under Now Playing: one column, and a narrow one gives up the slider first, then output, then sleep.
+    func theDockFitsItsColumn() {
+        let wide = NPDockPlan.make(available: 1300, s: 1, titled: true)
+        expect(wide == NPDockPlan(column: 800, slider: 112), "\(wide)")
+        let plain = NPDockPlan.make(available: 1300, s: 1, titled: false)
+        expect(plain == NPDockPlan(column: 960, slider: 88), "\(plain)")
+        for w in stride(from: 500.0, through: 1800.0, by: 20) {
+            for titled in [true, false] {
+                let p = NPDockPlan.make(available: CGFloat(w), s: NPScale.of(CGSize(width: w, height: 900)), titled: titled)
+                expect(p.column <= CGFloat(w) && (p.slider.map { $0 >= 56 && $0 <= 112 } ?? true), "\(w): \(p)")
+                expect((p.sleep || !p.output) && (p.output || titled || p.slider == nil), "\(w): slider, then output, then sleep: \(p)")
+            }
+        }
+    }
+
+    /// In a real window: one size for every regular button of the bar, one centre line, play in the middle, the volume ending on the margin.
+    @MainActor func theBarIsOneLineWithPlayInTheMiddle() {
+        guard !NSScreen.screens.isEmpty else { return }
+        setenv("AUREON_NULLSINK", "1", 1)
+        let m = PlayerModel(), stage = StageModel()
+        navKeepAlive.append(m); navKeepAlive.append(stage)
+        let wav = tempDir("barline").appendingPathComponent("Bar Line.wav")
+        _ = writeWAV(wav, rate: 8000, bits: 16, frames: 16_000) { f, _ in Int(2000 * sin(Double(f) * 0.1)) }
+        m.add(urls: [wav])
+        m.tab = .home
+        LayoutProbe.enabled = true
+        defer { m.clear(); LayoutProbe.enabled = false }
+        let size = CGSize(width: 1280, height: 800)
+        let probe = LayoutProbe.begin()
+        let host = NSHostingView(rootView: AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, probe).frame(width: size.width, height: size.height).preferredColorScheme(.dark)))
+        host.frame = NSRect(origin: .zero, size: size)
+        let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = host; win.setFrameOrigin(NSPoint(x: -9000, y: -9000)); win.orderFront(nil)
+        defer { win.orderOut(nil); win.contentView = nil }
+        let end = Date().addingTimeInterval(1.0)
+        while Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)); host.layoutSubtreeIfNeeded() }
+        let f = LayoutProbe.frames
+        let regular = ["heart", "addToPlaylist", "shuffle", "repeat", "lyricsButton", "queue", "output.button", "sleep", "mute"]
+        let line = size.height - PlayerBar.height / 2
+        for name in regular + ["previous", "play", "next", "cover", "volume"] {
+            guard let r = f[name] else { expect(false, "\(name) is in the bar: \(f.keys.sorted())"); continue }
+            expect(abs(r.midY - line) < 1, "\(name) sits on the centre line: \(r)")
+            if regular.contains(name) { expect(abs(r.width - 36) < 0.5 && abs(r.height - 36) < 0.5, "\(name) has the regular size: \(r)") }
+        }
+        if let play = f["play"] { expect(abs(play.midX - size.width / 2) < 1, "play is in the middle of the window: \(play)") }
+        if let v = f["volume"] { expect(abs(v.maxX - (size.width - PlayerBar.margin)) < 1, "the slider ends on the margin: \(v)") }
     }
 }
 
 func qualityBadgeTests() -> [(String, TestFn)] {
     let t = QualityBadgeTests()
-    return [("ui.qualityMark", t.classificationAtTheBoundaries), ("ui.lossyBitrate", t.lossyBitratesAreSnappedToTheUsualOnes), ("ui.barGivesWay", t.theBarGivesWayBadgeFirst)]
+    return [("ui.qualityMark", t.classificationAtTheBoundaries), ("ui.lossyBitrate", t.lossyBitratesAreSnappedToTheUsualOnes), ("ui.barGivesWay", { MainActor.assumeIsolated { t.theBarGivesWayTagFirst() } }), ("ui.dockColumn", t.theDockFitsItsColumn),
+            ("ui.barOneLine", { MainActor.assumeIsolated { t.theBarIsOneLineWithPlayInTheMiddle() } })]
 }
 
 /// The analyser: all three graphs at once, at every width, filling the space.

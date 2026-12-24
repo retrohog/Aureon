@@ -115,7 +115,7 @@ enum EdgeAnalyzer {
     static let maxWindowFrames = 4_000_000
 
     static func analyze(path: String, cancelled: () -> Bool = { false }) -> EdgeProfile? {
-        guard !Player.isStreamURL(path) else { return nil }
+        guard !Player.isStreamURL(path), !PodcastPath.isPodcast(path) else { return nil }
         let ext = (path as NSString).pathExtension.lowercased()
         guard ext != "dsf", ext != "dff", let f = try? openLossless(path: path) else { return nil }
         return analyze(source: f, cancelled: cancelled)
@@ -281,7 +281,7 @@ final class EdgeCache: @unchecked Sendable {
 
     /// Analyses the files that are not cached yet, one at a time at utility priority.
     func prefetch(paths: [String]) {
-        for path in paths where !Player.isStreamURL(path) {
+        for path in paths where !Player.isStreamURL(path) && !PodcastPath.isPodcast(path) {
             lock.lock()
             let start = memory[key(path)] == nil && !inFlight.contains(path)
             if start { inFlight.insert(path) }

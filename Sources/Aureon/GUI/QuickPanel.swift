@@ -246,27 +246,19 @@ private struct DeviceRow: View {
     }
 }
 
-/// The entry button: a small speaker; the current device's short name appears beside it on hover. It opens the panel as a popover.
+/// The entry button: a small speaker. It opens the panel as a popover.
 struct QuickPanelButton: View {
     @EnvironmentObject var m: PlayerModel
     let anchor: QuickPanelAnchor
-    @StateObject private var hover = Box(false)
+    var sizes = TransportMetrics.bar
 
     var body: some View {
-        let name = m.selectedDevice.map { QuickDevices.shortName($0.name) } ?? "No device"
-        Button { withAnimation(Motion.glide) { m.toggleQuickPanel(anchor) } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "hifispeaker").font(Typo.sans(13, .light))
-                if hover.v && anchor == .rail { Text(name).font(Typo.mono(10, .regular)).tracking(0.4).lineLimit(1).transition(.opacity) }
+        Button { withAnimation(Motion.glide) { m.toggleQuickPanel(anchor) } } label: { Image(systemName: "hifispeaker") }
+            .buttonStyle(PlayerIconStyle(sizes: sizes, on: m.quickPanel == anchor))
+            .help("Output: \(m.selectedDevice?.name ?? "none"). Quick controls (⌥⌘D)")
+            .accessibilityLabel("Quick controls").accessibilityValue(m.selectedDevice?.name ?? "no device").layoutProbe("output.button")
+            .windowPopover(isPresented: Binding(get: { m.quickPanel == anchor }, set: { if !$0, m.quickPanel == anchor { m.quickPanel = nil } }), edge: anchor == .rail ? .bottom : .top) {
+                QuickPanelView().environmentObject(m)
             }
-            .foregroundStyle(m.quickPanel == anchor || hover.v ? Brand.ink : Brand.inkSecondary)
-            .padding(.horizontal, 8).frame(height: anchor == .rail ? 32 : 28).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).onHover { hover.v = $0 }.animation(Motion.touch, value: hover.v)
-        .help("Output: \(m.selectedDevice?.name ?? "none"). Quick controls (⌥⌘D)")
-        .accessibilityLabel("Quick controls").accessibilityValue(m.selectedDevice?.name ?? "no device")
-        .windowPopover(isPresented: Binding(get: { m.quickPanel == anchor }, set: { if !$0, m.quickPanel == anchor { m.quickPanel = nil } }), edge: anchor == .rail ? .bottom : .top) {
-            QuickPanelView().environmentObject(m)
-        }
     }
 }

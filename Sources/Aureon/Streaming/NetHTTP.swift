@@ -24,6 +24,7 @@ final class HTTPStreamer: @unchecked Sendable {
     private let extraHeaders: [String: String]
     private var connection: NWConnection?
     private var redirects = 0
+    var maxRedirects = 6
     private var buffer = Data()
     private var headerDone = false
     private var chunked = false
@@ -121,7 +122,7 @@ final class HTTPStreamer: @unchecked Sendable {
 
         if [301, 302, 303, 307, 308].contains(code), let loc = headers["location"], let next = URL(string: loc, relativeTo: url)?.absoluteURL {
             redirects += 1
-            if redirects > 6 { finish(Failure.tooManyRedirects); return }
+            if redirects > maxRedirects { finish(Failure.tooManyRedirects); return }
             connection?.cancel(); gen += 1
             url = next
             connect()

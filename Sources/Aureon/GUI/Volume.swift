@@ -129,18 +129,22 @@ struct VolumeControl: View {
     @EnvironmentObject var m: PlayerModel
     var width: CGFloat? = 120
     var readout = true
+    var sizes = TransportMetrics.bar
+    /// Off when there is no room: mute stays.
+    var slider = true
 
     var body: some View {
         let v = Double(m.volume), muted = m.muteMemory.isMuted(m.volume)
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             Button { m.toggleMute() } label: {
                 Image(systemName: !m.hasVolume ? "lock" : (muted ? "speaker.slash" : (v < 0.34 ? "speaker.wave.1" : (v < 0.67 ? "speaker.wave.2" : "speaker.wave.3"))))
-                    .font(Typo.sans(13, .light)).frame(width: 20).foregroundStyle(muted ? Brand.caution : Brand.inkSecondary)
             }
-            .buttonStyle(IconButtonStyle()).disabled(!m.hasVolume)
-            .help(muted ? "Unmute" : "Mute").accessibilityLabel(muted ? "Unmute" : "Mute")
-            VolumeSlider(value: Binding(get: { Double(m.volume) }, set: { m.setVolume(Float($0)) }), enabled: m.hasVolume, limit: Double(m.volumeLimit))
-                .frame(width: width)
+            .buttonStyle(PlayerIconStyle(sizes: sizes, ink: muted ? Brand.caution : nil)).disabled(!m.hasVolume)
+            .help(muted ? "Unmute" : "Mute").accessibilityLabel(muted ? "Unmute" : "Mute").layoutProbe("mute")
+            if slider {
+                VolumeSlider(value: Binding(get: { Double(m.volume) }, set: { m.setVolume(Float($0)) }), enabled: m.hasVolume, limit: Double(m.volumeLimit))
+                    .frame(width: width).layoutProbe("volume")
+            }
             if readout {
                 Text(m.hasVolume ? "\(Int((v * 100).rounded()))%" : "—").font(Typo.mono(11, .regular)).foregroundStyle(v > 0.85 ? Brand.caution : Brand.inkSecondary)
                     .frame(width: 36, alignment: .trailing).accessibilityHidden(true)

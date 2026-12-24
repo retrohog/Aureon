@@ -16,9 +16,7 @@ struct ContentView: View {
 
     /// The rail and, for a destination with several pages, its quiet sub-header: what the pages below it keep clear of.
     private var chromeHeight: CGFloat { chromeHeight(for: m.tab) }
-    private func chromeHeight(for tab: Tab) -> CGFloat { ChromeInset.height(hasSubNav: !RailDestination.of(tab).subNav.isEmpty, hasThirdNav: tab == .audio && !m.djMode) }
-    /// Atelier → Sound has its own line of tabs under the sub-header.
-    private var showsSoundTabs: Bool { m.tab == .audio && !m.djMode }
+    private func chromeHeight(for tab: Tab) -> CGFloat { ChromeInset.height(hasSubNav: !RailDestination.of(tab).subNav.isEmpty) }
     /// Pages that scroll under the chips through `PageScaffold` bring their own inset; the others are kept below it.
     private func pageKeepsOwnInset(_ tab: Tab) -> Bool { true }
     private var barIsGlass: Bool { false }
@@ -164,7 +162,6 @@ struct ContentView: View {
             if !m.currentDestination.subNav.isEmpty {
                 ChromeBar {
                     SubNavBar(destination: m.currentDestination).padding(.top, 8).transition(.opacity)
-                    if showsSoundTabs { SoundTabBar().padding(.horizontal, 24).padding(.bottom, 4).transition(.opacity) }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             }
@@ -183,7 +180,7 @@ struct ContentView: View {
         case .liked: LikedPage()
         case .playlists: PlaylistsPage()
         case .albums, .artists, .songs, .composers, .works, .conductors, .ensembles: LibraryPage(lib: m.library, tab: m.tab)
-        case .audio: PageScaffold(title: "Sound", subtitle: m.soundSection.blurb, ruled: false) { AudioTab() }
+        case .audio: PageScaffold(title: "", bare: true) { AudioTab() }          // the tab above already says Sound
         case .rip: RipPage()
         case .convert: ConvertPage()
         case .cloud: SettingsPage()          // sections of Settings (see `PlayerModel.go`)

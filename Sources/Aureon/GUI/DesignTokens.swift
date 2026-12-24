@@ -29,7 +29,7 @@ enum Metrics {
     // The fixed sizes of the shell.
     static let topBarHeight: CGFloat = 52
     static let railWidth: CGFloat = 72
-    static let playerBarHeight: CGFloat = 96
+    static let playerBarHeight: CGFloat = 72
     static let pillHeight: CGFloat = 36
     static let tagHeight: CGFloat = 24
 }

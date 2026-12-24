@@ -19,6 +19,7 @@ struct PodcastEpisode: Codable, Identifiable, Hashable {
     var audioURL: String
     var bytes: Int?
     var image: String?
+    var type: String? = nil      // the enclosure's MIME type
 }
 
 struct PodcastFeed: Equatable {
@@ -156,7 +157,7 @@ final class PodcastFeedParser: NSObject, XMLParserDelegate {
         case "item": item = PodcastEpisode(id: "", title: "", summary: "", date: nil, duration: nil, audioURL: "", bytes: nil, image: nil); guid = nil
         case "enclosure":
             if item != nil, let u = a["url"], (a["type"] ?? "").hasPrefix("audio") || a["type"] == nil || ["mp3", "m4a", "aac", "wav", "flac"].contains((u as NSString).pathExtension.lowercased().components(separatedBy: "?")[0]) {
-                item?.audioURL = u; item?.bytes = a["length"].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+                item?.audioURL = u; item?.type = a["type"]; item?.bytes = a["length"].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
             }
         case "itunes:image":
             if let h = a["href"] { if item != nil { item?.image = h } else if feed.image == nil { feed.image = h } }
@@ -201,39 +202,101 @@ final class PodcastFeedParser: NSObject, XMLParserDelegate {
     }
 }
 
-/// Downloads an episode into the cache before it plays, so seeking, resuming and the whole signal path work as for any file.
+/// Saves episodes in the cache: on request, alongside a stream, or before playing when a server cannot send parts of a file.
 final class PodcastDownloader: @unchecked Sendable {
     let directory: URL
+    private let lock = NSLock()
+    private var running: [String: Job] = [:]
+
+    private final class Job: @unchecked Sendable {
+        var task: Task<URL, Error>?
+        var listeners: [@Sendable (Int, Int) -> Void] = []
+        var streamer: HTTPStreamer?
+        var cancelled = false
+    }
+
     init(directory: URL? = nil) {
         self.directory = directory ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Aureon/Podcasts", isDirectory: true)
         try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
     }
 
+    private var files: [URL] { (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? [] }
+
+    /// The finished file; one still being written does not count.
     func cachedFile(for address: String) -> URL? {
         let prefix = Self.key(address)
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        return files.first { $0.lastPathComponent.hasPrefix(prefix + ".") && ((try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0 }
+        return files.first { $0.lastPathComponent.hasPrefix(prefix + ".") && $0.pathExtension != "part" && ((try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0 }
+    }
+
+    /// The keys of every finished file, for marking rows.
+    func downloadedKeys() -> Set<String> {
+        Set(files.filter { $0.pathExtension != "part" }.map { $0.deletingPathExtension().lastPathComponent })
     }
 
     static func key(_ address: String) -> String { SHA256.hash(data: Data(address.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined() }
 
-    /// Downloads (or finds) the episode file. `progress` gets (bytes so far, total or 0).
+    /// Downloads (or finds) the episode file. `progress` gets (bytes so far, total or 0). Asking twice joins the one download.
     func download(_ address: String, progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> URL {
         if let f = cachedFile(for: address) { return f }
+        return try await join(address, progress).value
+    }
+
+    private func join(_ address: String, _ progress: @escaping @Sendable (Int, Int) -> Void) -> Task<URL, Error> {
+        lock.lock(); defer { lock.unlock() }
+        let key = Self.key(address)
+        if let j = running[key], let t = j.task { j.listeners.append(progress); return t }
+        let job = Job()
+        job.listeners = [progress]
+        running[key] = job
+        let task = Task<URL, Error> { [self] in
+            defer { forget(key, job) }
+            return try await fetch(address, job)
+        }
+        job.task = task
+        return task
+    }
+
+    private func forget(_ key: String, _ job: Job) { lock.lock(); if running[key] === job { running[key] = nil }; lock.unlock() }
+
+    func cancel(_ address: String) {
+        lock.lock()
+        let job = running.removeValue(forKey: Self.key(address))
+        job?.cancelled = true
+        let s = job?.streamer
+        lock.unlock()
+        s?.cancel()
+    }
+
+    func remove(_ address: String) {
+        cancel(address)
+        if let f = cachedFile(for: address) { try? FileManager.default.removeItem(at: f) }
+    }
+
+    private func isCancelled(_ job: Job) -> Bool { lock.lock(); defer { lock.unlock() }; return job.cancelled }
+    private func listeners(_ job: Job) -> [@Sendable (Int, Int) -> Void] { lock.lock(); defer { lock.unlock() }; return job.listeners }
+    /// Only after `start`, so that a cancel always reaches the close handler.
+    private func started(_ s: HTTPStreamer, _ job: Job) {
+        lock.lock(); job.streamer = s; let cancelled = job.cancelled; lock.unlock()
+        if cancelled { s.cancel() }
+    }
+
+    private func fetch(_ address: String, _ job: Job) async throws -> URL {
         guard let url = URL(string: address) else { throw NetworkError.badResponse("bad episode address") }
-        let tmp = directory.appendingPathComponent(Self.key(address) + ".part")
+        let tmp = directory.appendingPathComponent(Self.key(address) + "." + UUID().uuidString + ".part")
         FileManager.default.createFile(atPath: tmp.path, contents: nil)
         let fh = try FileHandle(forWritingTo: tmp)
         let state = State()
         let finalURL: URL = try await withCheckedThrowingContinuation { cont in
             let s = HTTPStreamer(url: url)
-            state.streamer = s
+            s.maxRedirects = 12
             s.start(onResponse: { r in
                 state.status = r.status; state.total = Int(r.headers["content-length"] ?? "") ?? 0; state.type = r.headers["content-type"] ?? ""
-            }, onBody: { d in
-                try? fh.write(contentsOf: d); state.bytes += d.count; progress(state.bytes, state.total)
-            }, onClose: { [directory] e in
+            }, onBody: { [self] d in
+                try? fh.write(contentsOf: d); state.bytes += d.count
+                for l in listeners(job) { l(state.bytes, state.total) }
+            }, onClose: { [self] e in
                 try? fh.close()
+                if isCancelled(job) { try? FileManager.default.removeItem(at: tmp); cont.resume(throwing: CancellationError()); return }
                 if let e, state.bytes == 0 || state.status == 0 { try? FileManager.default.removeItem(at: tmp); cont.resume(throwing: e); return }
                 guard state.status == 200, state.bytes > 0 else { try? FileManager.default.removeItem(at: tmp); cont.resume(throwing: NetworkError.status(state.status, url.host ?? "")); return }
                 if state.total > 0 && state.bytes < state.total { try? FileManager.default.removeItem(at: tmp); cont.resume(throwing: NetworkError.badResponse("download interrupted")); return }
@@ -242,11 +305,12 @@ final class PodcastDownloader: @unchecked Sendable {
                 try? FileManager.default.removeItem(at: dest)
                 do { try FileManager.default.moveItem(at: tmp, to: dest); cont.resume(returning: dest) } catch { cont.resume(throwing: error) }
             })
+            started(s, job)
         }
         return finalURL
     }
 
-    private final class State: @unchecked Sendable { var status = 0, total = 0, bytes = 0; var type = ""; var streamer: HTTPStreamer? }
+    private final class State: @unchecked Sendable { var status = 0, total = 0, bytes = 0; var type = "" }
 
     static func fileExtension(url: URL, contentType: String) -> String {
         let ext = url.pathExtension.lowercased()

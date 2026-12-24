@@ -311,19 +311,23 @@ struct SearchEdgeTests {
     }
 
     @MainActor func hairlineTransportKeepsHitTargetsAndContrast() {
+        let bar = TransportMetrics.bar
         for k in [0.5, 0.75, 1.0, 1.25, 1.6] as [CGFloat] {
-            expect(TransportMetrics.play(k).hit >= 44 && TransportMetrics.skip(k).hit >= 44, "hit areas never drop below 44 points at scale \(k)")
+            let z = TransportMetrics.nowPlaying(k)
+            expect(z.hit >= bar.hit && z.icon >= bar.icon && z.skipHit >= bar.skipHit && z.playHit >= bar.playHit && z.skip >= bar.skip && z.play >= bar.play, "Now Playing is never smaller than the bar at scale \(k)")
+            expect(z.skipHit >= 44 && z.playHit >= 44 && z.hit >= 36, "hit areas at scale \(k)")
         }
-        expect(TransportMetrics.play().hit == 72 && TransportMetrics.play().glyph == 52 && TransportMetrics.skip().hit == 52 && TransportMetrics.skip().glyph == 28 && TransportMetrics.modeGlyph == 22 && TransportMetrics.minHit >= 44, "the sizes are the chosen ones: play 52 in 72, skip 28 in 52, modes 22 in 44")
+        expect(bar == PlayerSizes(icon: 18, hit: 36, skip: 22, skipHit: 44, play: 22, playHit: 44), "the bar: 18 in 36, skip 22 in 44, play 22 in 44")
+        expect(TransportMetrics.nowPlaying() == PlayerSizes(icon: 22, hit: 44, skip: 26, skipHit: 52, play: 32, playHit: 64), "Now Playing: 22 in 44, skip 26 in 52, play 32 in 64")
         expect(TransportMetrics.stroke(28) >= 2.4 && TransportMetrics.stroke(52) >= 6, "heavy, rounded")
         for t in Theme.all {
             let ink = WCAG.over(t.inkRGB, alpha: 1, t.canvasRGB)
             expect(WCAG.contrast(ink, t.canvasRGB) >= 4.5, "\(t.id): the glyph reads on the player bar: \(WCAG.contrast(ink, t.canvasRGB))")
             expect(WCAG.contrast(t.accentTextRGB, t.canvasRGB) >= 4.5, "\(t.id): the gold hover reads on the bar")
         }
-        if let text = source("GUI/PlayerBar.swift"), let np = source("GUI/Pulse/NowPlaying/NowPlayingParts.swift"), let mini = source("GUI/Pulse/Mini/MiniViews.swift") {
-            expect(text.contains("HairlineKeyStyle") && np.contains("HairlineKeyStyle") && mini.contains("HairlineKeyStyle"), "the player bar, every Now Playing layout and the mini player share one style")
-            expect(!text.contains("PlayKeyStyle") && !np.contains("PlayKeyStyle") && !mini.contains("PlayKeyStyle"), "no filled play plate is left")
+        if let text = source("GUI/PlayerBar.swift"), let np = source("GUI/Pulse/NowPlaying/NowPlayingParts.swift"), let mini = source("GUI/Pulse/Mini/MiniViews.swift"), let keys = source("GUI/TransportGlyphs.swift") {
+            expect(text.contains("TransportButtons(") && np.contains("TransportButtons(") && keys.contains("HairlineKeyStyle(") && mini.contains("HairlineKeyStyle"), "the player bar, every Now Playing layout and the mini player share one style")
+            expect(!text.contains("PlayKeyStyle") && !np.contains("PlayKeyStyle") && !mini.contains("PlayKeyStyle"), "the play circle comes from the shared key style")
         }
     }
 

@@ -897,7 +897,7 @@ extension PulseTests {
         for it in m.items { m.play(it.id) }
         let size = CGSize(width: 1100, height: 700)
         var hosts = 0
-        func run(_ what: String, seeks: Bool = false, setup: () -> Void, make: (Int) -> AnyView) {
+        func run(_ what: String, seeks: Bool = false, bar: Bool = false, setup: () -> Void, make: (Int) -> AnyView) {
             setup()
             let probe = LayoutProbe.begin()
             let host = NSHostingView(rootView: make(probe))
@@ -919,9 +919,10 @@ extension PulseTests {
             let thin = styles(.line)
             let own = styles(.layout)
             expect(!own.isEmpty, "\(what): a seek bar is drawn")
-            expect(thin == ["slim"], "\(what): Line draws the thin track: \(thin)")
+            // the bar's seek line is a line along its top, whatever is chosen
+            expect(thin == (bar ? ["edge"] : ["slim"]), "\(what): Line draws the thin track: \(thin)")
             let wave = styles(.waveform)
-            expect(!wave.isEmpty && !wave.contains("slim"), "\(what): Waveform draws a waveform: \(wave)")
+            expect(bar ? wave == ["edge"] : !wave.isEmpty && !wave.contains("slim"), "\(what): Waveform draws a waveform: \(wave)")
             let again = styles(.layout)
             expect(again == own, "\(what): back to the layout's own, as it was: \(own) then \(again)")
             if seeks {
@@ -942,7 +943,7 @@ extension PulseTests {
             }
             hosts += 1
         }
-        run("player bar", seeks: true, setup: { m.tab = .home; stage.immersive = false }, make: { p in AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, p).frame(width: size.width, height: size.height).preferredColorScheme(.dark)) })
+        run("player bar", seeks: true, bar: true, setup: { m.tab = .home; stage.immersive = false }, make: { p in AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, p).frame(width: size.width, height: size.height).preferredColorScheme(.dark)) })
         for layout in NowPlayingLayout.allCases {
             run("Now Playing, \(layout.rawValue)", seeks: layout == .stage, setup: { m.look.nowPlayingLayout = layout.rawValue; m.look.showLyrics = false; stage.open(m, reduceMotion: true) }, make: { p in AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, p).frame(width: size.width, height: size.height).preferredColorScheme(.dark)) })
         }

@@ -13,20 +13,16 @@ enum ShuffleChoices {
 /// up when shuffle is on. (A drawn list rather than a system menu: the menu's rows took the theme's text colour and could come up blank.)
 struct ShuffleButton: View {
     @EnvironmentObject var m: PlayerModel
-    var size: CGFloat = 13
+    var sizes = TransportMetrics.bar
     var tint: Color? = nil
-    @StateObject private var hover = Box(false)
     @StateObject private var open = Box(false)
 
     var body: some View {
         Button { open.v.toggle() } label: {
-            Image(systemName: m.shuffle.icon).font(Typo.sans(TransportMetrics.modeGlyph, .heavy))
-                .foregroundStyle(hover.v || m.shuffle != .off ? Brand.accentText : (tint ?? Brand.ink))
-                .frame(width: TransportMetrics.minHit, height: TransportMetrics.minHit)
-                .overlay(alignment: .bottom) { if m.shuffle != .off { Circle().fill(Brand.accent).frame(width: 4, height: 4).offset(y: -5) } }
-                .contentShape(Circle())
+            Image(systemName: m.shuffle.icon)
         }
-        .buttonStyle(.plain).onHover { hover.v = $0 }
+        .buttonStyle(PlayerIconStyle(sizes: sizes, on: m.shuffle != .off, ink: tint))
+        .overlay(alignment: .bottom) { if m.shuffle != .off { ModeDot(sizes: sizes) } }
         .help(m.shuffle == .off ? "Shuffle is off" : "Shuffle: \(m.shuffle.title) is on")
         .accessibilityLabel("Shuffle: \(m.shuffle.title)").layoutProbe("shuffle")
         .windowPopover(isPresented: Binding(get: { open.v }, set: { open.v = $0 }), edge: .top) {
@@ -65,24 +61,27 @@ struct ShuffleRow: View {
     }
 }
 
+/// The small dot under shuffle and repeat while they are on.
+private struct ModeDot: View {
+    let sizes: PlayerSizes
+    var body: some View { Circle().fill(Brand.accent).frame(width: 4, height: 4).offset(y: -(sizes.hit - sizes.icon) / 4).allowsHitTesting(false) }
+}
+
 /// Repeat: off → all → one.
 struct RepeatButton: View {
     @EnvironmentObject var m: PlayerModel
-    var size: CGFloat = 13
+    var sizes = TransportMetrics.bar
     var tint: Color? = nil
-    @StateObject private var hover = Box(false)
 
     var body: some View {
         Button {
             withAnimation(.snappy(duration: 0.2)) { m.repeatMode = RepeatMode(rawValue: (m.repeatMode.rawValue + 1) % 3) ?? .off }
         } label: {
-            Image(systemName: m.repeatMode == .one ? "repeat.1" : "repeat").font(Typo.sans(TransportMetrics.modeGlyph, .heavy))
-                .foregroundStyle(hover.v || m.repeatMode != .off ? Brand.accentText : (tint ?? Brand.ink))
-                .frame(width: TransportMetrics.minHit, height: TransportMetrics.minHit)
-                .overlay(alignment: .bottom) { if m.repeatMode != .off { Circle().fill(Brand.accent).frame(width: 4, height: 4).offset(y: -5) } }
-                .contentShape(Circle())
+            Image(systemName: m.repeatMode == .one ? "repeat.1" : "repeat")
         }
-        .buttonStyle(.plain).onHover { hover.v = $0 }
+        .buttonStyle(PlayerIconStyle(sizes: sizes, on: m.repeatMode != .off, ink: tint))
+        .overlay(alignment: .bottom) { if m.repeatMode != .off { ModeDot(sizes: sizes) } }
+        .layoutProbe("repeat")
         .help(m.repeatMode == .off ? "Repeat: off" : (m.repeatMode == .all ? "Repeat the queue" : "Repeat this song"))
         .accessibilityLabel("Repeat \(m.repeatMode == .off ? "off" : m.repeatMode == .all ? "all" : "one")")
     }
@@ -91,13 +90,9 @@ struct RepeatButton: View {
 /// Opens or closes the queue panel.
 struct QueueButton: View {
     @EnvironmentObject var m: PlayerModel
-    var size: CGFloat = 13
-    /// Glyph colour when the queue is closed: the theme's ink by default, white on the always-dark player bar and Now Playing.
-    var ink: Color? = nil
     var body: some View {
-        Button { withAnimation(.smooth(duration: 0.28)) { m.showQueue.toggle() } } label: {
-            Image(systemName: "list.bullet").foregroundStyle(m.showQueue ? AnyShapeStyle(Brand.gradient) : AnyShapeStyle(ink ?? Brand.ink))
-        }
-        .buttonStyle(IconButtonStyle()).help(m.showQueue ? "Hide the queue" : "Show the queue")
+        Button { withAnimation(.smooth(duration: 0.28)) { m.showQueue.toggle() } } label: { Image(systemName: "list.bullet") }
+            .buttonStyle(PlayerIconStyle(on: m.showQueue)).help(m.showQueue ? "Hide the queue" : "Show the queue").accessibilityLabel("Queue")
+            .layoutProbe("queue")
     }
 }

@@ -23,14 +23,14 @@ enum LyricsDriver {
 
     static func trigger(for f: LyricsFocus, show: Bool) -> Trigger {
         let item = f.focusItem
-        let song = item.map { !$0.isStream } ?? false
+        let song = item.map { !$0.isStream && !PodcastPath.isPodcast($0.path) } ?? false
         return Trigger(path: song ? item?.path : nil, tagsRead: item.map { $0.artSource != .unknown } ?? false, show: show)
     }
 
     /// The request for a song: nil for nothing playing and for radio. The tags may not have been read yet, and the length may be 0: it is
     /// asked again when they arrive.
     static func request(for item: QueueItem?, duration: Double) -> LyricsRequest? {
-        guard let item, !item.isStream else { return nil }
+        guard let item, !item.isStream, !PodcastPath.isPodcast(item.path) else { return nil }
         return LyricsRequest(path: item.path, title: item.title, artist: item.artist.isEmpty ? item.albumArtist : item.artist, album: item.album, duration: max(0, duration))
     }
 
@@ -45,7 +45,7 @@ enum LyricsDriver {
     /// match), without waiting more than a few seconds. Lyrics switched off, or no song: clears the page's lyrics.
     static func ask(_ f: LyricsFocus, show: Bool, service: LyricsService = .shared, maxWait: TimeInterval = 3) async {
         LyricsDebug.log("ask: show=\(show) song=\(f.focusItem.map { !$0.isStream } ?? false)")
-        guard show, let item = f.focusItem, !item.isStream else { service.show(nil); return }
+        guard show, let item = f.focusItem, !item.isStream, !PodcastPath.isPodcast(item.path) else { service.show(nil); return }
         start(f, service: service)
         var waited = 0.0
         while ((f.focusItem ?? item).artSource == .unknown || f.lyricsDuration <= 0) && waited < maxWait && !Task.isCancelled {

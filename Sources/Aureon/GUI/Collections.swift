@@ -228,6 +228,7 @@ struct PlaylistCard: View {
             Button("Play") { m.play(tracks: m.library.store?.playlistTracks(id: playlist.id) ?? [], at: 0) }
             Button("Rename…") { if let n = promptForText(title: "Rename Playlist", initial: playlist.name, confirm: "Rename") { c.rename(playlist.id, to: n) } }
             Button("Export…") { PlaylistPanels.export(name: playlist.name, tracks: m.library.store?.playlistTracks(id: playlist.id) ?? []) }
+            RailPinButton(entry: .playlist(id: playlist.id, name: playlist.name))
             Divider()
             Button("Delete Playlist", role: .destructive) { c.delete(playlist.id) }
         }
@@ -313,8 +314,7 @@ extension View {
 struct AddToPlaylistButton: View {
     @EnvironmentObject var c: CollectionsModel
     let path: String?
-    var size: CGFloat = 13
-    var ink: Color? = nil
+    var sizes = TransportMetrics.bar
     @StateObject private var added = Box<String?>(nil)
     @StateObject private var resolved = Box<(path: String, track: TrackDTO?)?>(nil)
 
@@ -335,12 +335,13 @@ struct AddToPlaylistButton: View {
                 Text("This song is not in your library")
             }
         } label: {
-            Image(systemName: added.v != nil ? "checkmark" : "text.badge.plus").font(Typo.sans(size, .medium))
-                .foregroundStyle(added.v != nil ? AnyShapeStyle(Brand.accent) : AnyShapeStyle((ink ?? Brand.ink).opacity(0.7)))
-                .frame(width: size + 10, height: size + 10).contentShape(Rectangle())
+            Image(systemName: added.v != nil ? "checkmark" : "text.badge.plus").font(Typo.sans(sizes.icon, .regular))
+                .foregroundStyle(added.v != nil ? Brand.accentText : Brand.ink)
+                .frame(width: sizes.hit, height: sizes.hit).contentShape(Circle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .disabled(path == nil)
+        .frame(width: sizes.hit, height: sizes.hit).softRound()
+        .disabled(path == nil).accessibilityLabel("Add to a playlist").layoutProbe("addToPlaylist")
         .help(added.v.map { "Added to \($0)" } ?? "Add to a playlist")
     }
 

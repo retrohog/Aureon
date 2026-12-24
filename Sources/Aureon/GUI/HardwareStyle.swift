@@ -76,51 +76,6 @@ struct LEDLamp: Identifiable, Equatable {
     static func fitting(_ lamps: [LEDLamp], maxPriority: Int) -> [LEDLamp] { lamps.filter { $0.priority <= maxPriority } }
 }
 
-/// A readout and its legend: tracked SF Mono in the tone's colour. The Hi-Res lamp carries a hairline frame, like a hallmark.
-struct LEDIndicator: View {
-    let lamp: LEDLamp
-    var size: CGFloat = 10
-
-    var body: some View {
-        let c = lamp.tone.color
-        Text(lamp.text).font(Typo.mono(size, .regular)).tracking(1.2).foregroundStyle(c)
-            .lineLimit(1).fixedSize()
-            .padding(.horizontal, lamp.id == "hires" ? 6 : 0).padding(.vertical, lamp.id == "hires" ? 2 : 0)
-            .overlay { if lamp.id == "hires" { RoundedRectangle(cornerRadius: Metrics.tagRadius, style: .continuous).strokeBorder(c.opacity(0.8), lineWidth: Metrics.hairline) } }
-            .help(lamp.help)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(lamp.text)
-    }
-}
-
-/// A row of readouts separated by hairlines.
-struct LEDStrip: View {
-    let lamps: [LEDLamp]
-    var body: some View {
-        HStack(spacing: 12) {
-            ForEach(Array(lamps.enumerated()), id: \.element.id) { i, l in
-                if i > 0 { Rule(vertical: true).frame(height: 8) }
-                LEDIndicator(lamp: l).transition(.opacity)
-            }
-        }
-        .fixedSize()
-        .animation(Motion.glide, value: lamps.map(\.id))
-    }
-}
-
-/// The strip that fits the space available: lower-priority lamps go first.
-struct AdaptiveLEDStrip: View {
-    let lamps: [LEDLamp]
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            LEDStrip(lamps: lamps)
-            LEDStrip(lamps: LEDLamp.fitting(lamps, maxPriority: 1))
-            LEDStrip(lamps: LEDLamp.fitting(lamps, maxPriority: 0))
-            EmptyView()
-        }
-    }
-}
-
 // MARK: - Surfaces
 
 extension View {

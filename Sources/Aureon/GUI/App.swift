@@ -8,6 +8,7 @@ struct AureonApp: App {
     var body: some Scene {
         WindowGroup("Aureon") {
             ContentView()
+                .modifier(FirstLaunchSetup(setup: .shared, m: model))
                 .environmentObject(model)
                 .frame(minWidth: model.djMode ? model.djMinimum.width : 860, minHeight: model.djMode ? model.djMinimum.height : 540)     // the two decks and the mixer need the extra width; the window grows to it when DJ mode starts
                 .onOpenURL { url in if url.isFileURL { model.add(urls: [url], play: true) } else { PlayerLink(url)?.run(model) } }
@@ -114,7 +115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-func runGUI() { AureonApp.main() }
+func runGUI() {
+    SetupModel.checkAtLaunch()          // before anything has saved a preference or made the library
+    AureonApp.main()
+}
 
 // MARK: - Snapshot hook (development aid)
 // AUREON_SNAPSHOT=/path/out.png [AUREON_TAB=Audio] [AUREON_SNAPSHOT_PLAY=1] Aureon files… renders the real view hierarchy to a PNG and exits.

@@ -3,14 +3,14 @@ import SwiftUI
 // The sleep timer's moon button on Now Playing, its card, and the dark layer over the window while it runs.
 
 struct SleepTimerButton: View {
-    var size: CGFloat = 36
+    var sizes = TransportMetrics.bar
     @ObservedObject var timer = SleepTimer.shared
     @StateObject private var open = Box(false)
 
     var body: some View {
         Button { open.v.toggle() } label: { Image(systemName: timer.isOn ? "moon.fill" : "moon") }
-            .buttonStyle(RoundIconStyle(on: timer.isOn || open.v, size: size))
-            .help("Sleep timer").accessibilityLabel("Sleep timer").accessibilityValue(timer.isOn ? "on" : "off")
+            .buttonStyle(PlayerIconStyle(sizes: sizes, on: timer.isOn || open.v))
+            .help("Sleep timer").accessibilityLabel("Sleep timer").accessibilityValue(timer.isOn ? "on" : "off").layoutProbe("sleep")
             .windowPopover(isPresented: Binding(get: { open.v }, set: { open.v = $0 }), edge: .top) { SleepTimerCard() }
     }
 }

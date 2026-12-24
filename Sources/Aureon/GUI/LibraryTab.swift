@@ -4,7 +4,8 @@ import AppKit
 func fmtDuration(_ s: Double) -> String { let t = Int(s.rounded()); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60) }
 
 func trackQuality(_ t: TrackDTO) -> String {
-    t.bitDepth == 1 ? "DSD" : "\(t.codec) \(t.bitDepth)/\(formatRate(t.sampleRate).replacingOccurrences(of: " kHz", with: ""))"
+    if t.bitDepth == 0 && t.sampleRate == 0 { return t.codec }          // an episode that has not been decoded
+    return t.bitDepth == 1 ? "DSD" : "\(t.codec) \(t.bitDepth)/\(formatRate(t.sampleRate).replacingOccurrences(of: " kHz", with: ""))"
 }
 func isHiRes(_ t: TrackDTO) -> Bool { t.bitDepth == 1 || t.sampleRate > 48_000 || t.bitDepth > 16 }
 
@@ -18,6 +19,8 @@ struct PageScaffold<Trailing: View, Content: View>: View {
     var backTitle = "Back"
     /// A hairline under the title; off for pages whose first section brings its own.
     var ruled = false
+    /// No title and nothing at its right: the content starts at the top.
+    var bare = false
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
 
@@ -27,7 +30,7 @@ struct PageScaffold<Trailing: View, Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                if title.isEmpty { HStack(spacing: 8) { Spacer(minLength: 0); trailing }.frame(height: 40) }
+                if title.isEmpty && !bare { HStack(spacing: 8) { Spacer(minLength: 0); trailing }.frame(height: 40) }
                 if let back {
                     Button(action: back) { Label(backTitle, systemImage: "chevron.left").font(Typo.sans(13, .medium)) }
                         .buttonStyle(.plain).foregroundStyle(Brand.accentText)
@@ -58,8 +61,8 @@ struct PageScaffold<Trailing: View, Content: View>: View {
 }
 
 extension PageScaffold where Trailing == EmptyView {
-    init(title: String, subtitle: String? = nil, back: (() -> Void)? = nil, backTitle: String = "Back", ruled: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title: title, subtitle: subtitle, back: back, backTitle: backTitle, ruled: ruled, trailing: { EmptyView() }, content: content)
+    init(title: String, subtitle: String? = nil, back: (() -> Void)? = nil, backTitle: String = "Back", ruled: Bool = false, bare: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, subtitle: subtitle, back: back, backTitle: backTitle, ruled: ruled, bare: bare, trailing: { EmptyView() }, content: content)
     }
 }
 
@@ -481,6 +484,7 @@ struct ArtistsView: View {
     private func row(_ r: LibraryModel.Row) -> some View {
         RowButton(title: r.title, subtitle: "\(r.count) songs", count: r.count, symbol: "person", image: art.info[r.id]?.image) { open(r.id) }
             .onAppear { art.load(id: r.id, name: r.title) }
+            .contextMenu { RailPinButton(entry: .artist(id: r.id, name: r.title)) }
     }
 }
 
@@ -506,6 +510,7 @@ struct ArtistCard: View {
         .onTapGesture { open(row.id) }
         .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover.v = h } }
         .onAppear { art.load(id: row.id, name: row.title) }
+        .contextMenu { RailPinButton(entry: .artist(id: row.id, name: row.title)) }
     }
 }
 
@@ -596,6 +601,7 @@ struct AlbumListRow: View {
         .padding(.horizontal, 8).padding(.vertical, 4).contentShape(Rectangle())
         .background(Rectangle().fill(Brand.ink.opacity(hover.v ? 0.05 : 0))).overlay(alignment: .bottom) { Rule(strength: 0.5) }
         .onHover { hover.v = $0 }.onTapGesture(perform: open).onAppear { art.load(album) }
+        .contextMenu { RailPinButton(entry: .album(id: album.id, name: album.title)) }
     }
 }
 
@@ -638,6 +644,7 @@ struct AlbumCard: View {
         .contextMenu {
             Button("Play") { play() }
             Button("Add to Queue") { if let s = m.library.store { m.library.onAdd?(s.tracks(releaseID: album.id), false) } }
+            RailPinButton(entry: .album(id: album.id, name: album.title))
         }
     }
 

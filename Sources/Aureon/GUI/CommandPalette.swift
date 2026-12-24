@@ -9,7 +9,7 @@ enum PaletteAction: Hashable {
     case togglePlay, next, previous, toggleQueue, showLyrics, addMusic
     case theme(String), appearance(AppearanceMode), backdrop(BackdropMode)
     case search(String)
-    case sound(SoundSection), intensity(BackdropIntensity), glass(Bool), pureBlack(Bool), quickPanel, toggleAppearance, levelSpeakers
+    case sound(SoundSection), intensity(BackdropIntensity), glass(Bool), pureBlack(Bool), quickPanel, toggleAppearance, levelSpeakers, runSetup
 }
 
 struct PaletteItem: Identifiable, Hashable {
@@ -65,6 +65,8 @@ enum PaletteCatalog {
             PaletteItem(id: "act:lyrics", title: "Lyrics", group: "Playback", icon: "quote.bubble", action: .showLyrics),
             PaletteItem(id: "act:add", title: "Add a music folder", group: "Library", icon: "folder.badge.plus", action: .addMusic, keywords: "import scan"),
         ]
+        out.append(PaletteItem(id: "act:setup", title: "Run setup again", group: "Settings", icon: "wand.and.stars", action: .runSetup, keywords: "welcome first launch start"))
+        out.append(PaletteItem(id: "act:rail", title: "Edit side rail", group: "Appearance", icon: "sidebar.left", action: .go(.settings(.sidebar)), keywords: "pin unpin reorder add remove left rail customise customize"))
         out += Theme.families.map { PaletteItem(id: "theme:" + $0.id, title: "Colour · " + $0.name, group: "Appearance", icon: "paintpalette", action: .theme($0.id), keywords: "colour color theme family " + $0.blurb) }
         out += [PaletteItem(id: "black:on", title: "Pure black · On", group: "Appearance", icon: "circle.fill", action: .pureBlack(true), keywords: "amoled oled black dark"),
                 PaletteItem(id: "black:off", title: "Pure black · Off", group: "Appearance", icon: "circle", action: .pureBlack(false), keywords: "amoled oled black dark")]
@@ -202,6 +204,7 @@ enum PaletteRunner {
         case .pureBlack(let on): m.look.pureBlack = on
         case .quickPanel: m.quickPanel = .rail
         case .levelSpeakers: m.showLevelSpeakers()
+        case .runSetup: SetupModel.shared.present()
         case .toggleAppearance: m.toggleAppearance(from: nil)
         case .search(let q): m.searchText = q; withAnimation(Motion.page) { m.go(.tab(.search)) }
         }

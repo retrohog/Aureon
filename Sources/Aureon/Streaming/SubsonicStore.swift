@@ -16,17 +16,19 @@ enum SubsonicPath {
 
 /// Everything that plays from somewhere other than a local file goes through here.
 enum RemoteMedia {
-    static func isRemote(_ path: String) -> Bool { CloudPath.isCloud(path) || SubsonicPath.isSubsonic(path) || LMSPath.isLMS(path) || MediaServerPath.isMediaServer(path) }
+    static func isRemote(_ path: String) -> Bool { CloudPath.isCloud(path) || SubsonicPath.isSubsonic(path) || LMSPath.isLMS(path) || MediaServerPath.isMediaServer(path) || PodcastPath.isPodcast(path) }
 
     static func openFile(_ path: String) throws -> LosslessFile {
         if CloudPath.isCloud(path) { return try CloudRegistry.shared.openFile(path) }
         if SubsonicPath.isSubsonic(path) { return try SubsonicRegistry.shared.openFile(path) }
         if LMSPath.isLMS(path) { return try LMSRegistry.shared.openFile(path) }
         if MediaServerPath.isMediaServer(path) { return try MediaServerRegistry.shared.openFile(path) }
+        if PodcastPath.isPodcast(path) { return try PodcastRegistry.shared.openFile(path) }
         return try LosslessFile(path: path)
     }
 
     static func warm(_ path: String) {
+        if PodcastPath.isPodcast(path) { PodcastRegistry.shared.warm(path); return }
         if MediaServerPath.isMediaServer(path) { MediaServerRegistry.shared.warm(path); return }
         if CloudPath.isCloud(path) { CloudRegistry.shared.warm(path) } else if SubsonicPath.isSubsonic(path) { SubsonicRegistry.shared.warm(path) } else if LMSPath.isLMS(path) { LMSRegistry.shared.warm(path) }
     }

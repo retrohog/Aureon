@@ -144,7 +144,7 @@ struct DesignSystemTests {
     func metricsStayOnTheGridAndRound() {
         for r: CGFloat in [2.5, 3, 5, 6, 8, 10, 12, 14, 16, 18, 20, 28, 40] { expect(Metrics.radius(r) >= 6 && Metrics.radius(r) <= 20, "radius \(r) → \(Metrics.radius(r))") }
         expect(Metrics.panelRadius == 16 && Metrics.cardRadius == 14 && Metrics.controlRadius == 10 && Metrics.tagRadius == 6, "the shapes of the shell")
-        expect(Metrics.topBarHeight == 52 && Metrics.railWidth == 72 && Metrics.playerBarHeight == 96 && Metrics.pillHeight == 36 && Metrics.tagHeight == 24, "the fixed sizes of the shell")
+        expect(Metrics.topBarHeight == 52 && Metrics.railWidth == 72 && Metrics.playerBarHeight == 72 && Metrics.pillHeight == 36 && Metrics.tagHeight == 24, "the fixed sizes of the shell")
         expect(Metrics.radius(1.5) == 1.5 && Metrics.radius(0) == 0, "tiny radii are kept")
         expect(Metrics.unit == 8 && Metrics.grid(3) == 24 && Metrics.hairline == 0.5)
         for v: CGFloat in [1, 5, 7, 9, 10, 13, 17, 22] { expect(Metrics.snap4(v) .truncatingRemainder(dividingBy: 4) == 0 && Metrics.snap4(v) >= 4, "\(v) → \(Metrics.snap4(v))") }

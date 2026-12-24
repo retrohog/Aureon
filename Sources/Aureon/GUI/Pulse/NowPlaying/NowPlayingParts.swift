@@ -66,17 +66,12 @@ struct NPTitleBlock: View {
     /// A short column has no room for the full strip: the one-line pill takes its place.
     var compactTags = false
     var centered = false
-    /// The heart, add-to-playlist and more buttons at the right of the title (at this size), or none.
-    var actions: CGFloat? = nil
 
     var body: some View {
         let d = m.focusDisplay, item = m.focusItem
         VStack(alignment: centered ? .center : .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 10) {
-                Text(d?.title ?? "Nothing playing").npFont(titleSize, .medium).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.55).foregroundStyle(Brand.ink)
-                    .multilineTextAlignment(centered ? .center : .leading)
-                if let actions { NPActions(size: actions).padding(.top, max(0, titleSize * 0.12)) }
-            }
+            Text(d?.title ?? "Nothing playing").npFont(titleSize, .medium).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.55).foregroundStyle(Brand.ink)
+                .multilineTextAlignment(centered ? .center : .leading)
             if let d, !d.artist.isEmpty || !(item?.album ?? "").isEmpty {
                 (Text(d.artist).foregroundColor(Brand.ink) + Text(albumTail(item)).foregroundColor(Brand.inkSecondary))
                     .npFont(artistSize, .medium).lineLimit(2).padding(.top, 2).multilineTextAlignment(centered ? .center : .leading)
@@ -112,15 +107,15 @@ struct NPTags: View {
 
 struct NPActions: View {
     @EnvironmentObject var m: PlayerModel
-    var size: CGFloat = 44
     @Environment(\.npScale) private var s
 
     var body: some View {
         let path = m.focusItem.flatMap { $0.isStream ? nil : $0.path }
-        HStack(spacing: 2) {
-            NPHeart(path: path, size: size * s)
-            if m.look.showPlaylistButton { NPPlaylistButton(path: path, size: size * s) }
-            NPMoreMenu(size: size * s)
+        let sizes = TransportMetrics.nowPlaying(s)
+        HStack(spacing: 4) {
+            NPHeart(path: path, sizes: sizes)
+            if m.look.showPlaylistButton { NPPlaylistButton(path: path, sizes: sizes) }
+            NPMoreMenu(sizes: sizes)
         }
         .layoutProbe("actions")
     }
@@ -129,25 +124,26 @@ struct NPActions: View {
 struct NPHeart: View {
     @EnvironmentObject var c: CollectionsModel
     let path: String?
-    let size: CGFloat
+    let sizes: PlayerSizes
     var body: some View {
         let on = path.map { c.isLiked($0) } ?? false
         Button { if let path { c.toggleLike(path: path) } } label: { Image(systemName: on ? "heart.fill" : "heart") }
-            .buttonStyle(RoundIconStyle(on: on, size: size)).disabled(path == nil)
+            .buttonStyle(PlayerIconStyle(sizes: sizes, on: on)).disabled(path == nil)
             .help(on ? "Remove from Liked Songs" : "Add to Liked Songs").accessibilityLabel(on ? "Remove from Liked Songs" : "Add to Liked Songs")
+            .layoutProbe("heart")
     }
 }
 
 /// The button that opens the playlist card.
 struct NPPlaylistButton: View {
     let path: String?
-    let size: CGFloat
+    var sizes = TransportMetrics.bar
     @StateObject private var open = Box(false)
     var body: some View {
         Button { open.v.toggle() } label: { Image(systemName: "text.badge.plus") }
-            .buttonStyle(RoundIconStyle(on: open.v, size: size)).disabled(path == nil)
+            .buttonStyle(PlayerIconStyle(sizes: sizes, on: open.v)).disabled(path == nil)
             .help("Add to a playlist").accessibilityLabel("Add to a playlist").layoutProbe("playlistButton")
-            .windowPopover(isPresented: Binding(get: { open.v }, set: { open.v = $0 }), edge: .bottom) { if let path { PlaylistPicker(path: path) } }
+            .windowPopover(isPresented: Binding(get: { open.v }, set: { open.v = $0 }), edge: .top) { if let path { PlaylistPicker(path: path) } }
     }
 }
 
@@ -243,7 +239,7 @@ struct PlaylistPicker: View {
 struct NPMoreMenu: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
-    let size: CGFloat
+    let sizes: PlayerSizes
     var body: some View {
         Menu {
             Button("Analyser", systemImage: "waveform") { stage.toggle(.analyser) }
@@ -255,9 +251,10 @@ struct NPMoreMenu: View {
                 ForEach(NowPlayingLayout.allCases) { Text($0.title).tag($0) }
             }
         } label: {
-            Image(systemName: "ellipsis").font(Typo.sans(16)).foregroundStyle(Brand.inkSecondary).frame(width: size, height: size).contentShape(Circle())
+            Image(systemName: "ellipsis").font(Typo.sans(sizes.icon)).foregroundStyle(Brand.ink).frame(width: sizes.hit, height: sizes.hit).contentShape(Circle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .frame(width: sizes.hit, height: sizes.hit).softRound()
         .help("More").accessibilityLabel("More")
     }
 }
@@ -432,76 +429,48 @@ struct NPSeek: View {
     enum Style { case waveform, slim }
     @EnvironmentObject var m: PlayerModel
     var style = Style.waveform
-    var remaining = false
 
     /// The layout's own bar, unless the listener chose one for all of them.
     private var shown: Style {
         switch m.look.seekChoice { case .layout: style; case .waveform: .waveform; case .line: .slim }
     }
 
+    /// Elapsed, the line or waveform, total, on one line.
     var body: some View {
-        VStack(spacing: 2) {
-            if shown == .waveform {
-                WaveformScrubber(style: .line, tint: Brand.accent).stageMatched(.waveform)
-                HStack { BarTime(remaining: false); Spacer(); BarTime(remaining: true) }
-            } else {
-                HStack(spacing: 14) {
-                    BarTime(remaining: false)
-                    WaveformScrubber(style: .slim, tint: Brand.accent).stageMatched(.waveform)
-                    BarTime(remaining: true)
-                }
-            }
+        HStack(spacing: 18) {
+            BarTime(remaining: false, outer: true)
+            WaveformScrubber(style: shown == .waveform ? .line : .slim, tint: Brand.accent).stageMatched(.waveform)
+            BarTime(remaining: true, outer: true)
         }
         .layoutProbe("seek")
     }
 }
 
 struct NPTransport: View {
-    @EnvironmentObject var m: PlayerModel
     @Environment(\.npScale) private var s
     var body: some View {
-        HStack(spacing: 6 * s) {
-            ShuffleButton(size: 16, tint: Brand.inkSecondary)
-            Button { m.player.send(.previous) } label: { TransportGlyph(kind: .previous, size: TransportMetrics.skip(s).glyph) }
-                .buttonStyle(HairlineKeyStyle(hit: TransportMetrics.skip(s).hit)).keyboardShortcut(.leftArrow, modifiers: .command).help("Previous").accessibilityLabel("Previous")
-            Button { m.togglePlay() } label: { TransportGlyph(kind: m.isActive && m.status.state == .playing ? .pause : .play, size: TransportMetrics.play(s).glyph) }
-                .buttonStyle(HairlineKeyStyle(hit: TransportMetrics.play(s).hit)).keyboardShortcut(.space, modifiers: []).help("Play / pause")
-                .accessibilityLabel(m.isActive && m.status.state == .playing ? "Pause" : "Play")
-            Button { m.player.send(.next) } label: { TransportGlyph(kind: .next, size: TransportMetrics.skip(s).glyph) }
-                .buttonStyle(HairlineKeyStyle(hit: TransportMetrics.skip(s).hit)).keyboardShortcut(.rightArrow, modifiers: .command).help("Next").accessibilityLabel("Next")
-            RepeatButton(size: 16, tint: Brand.inkSecondary)
-        }
-        .disabled(m.items.isEmpty)
-        .layoutProbe("transport")
+        TransportButtons(sizes: TransportMetrics.nowPlaying(s), spacing: 8 * s)
+            .layoutProbe("transport")
     }
 }
 
-/// The output chip, the queue, the sleep timer and the volume (the mini player button is in the top bar). When there is not room for all of it the chip goes first, then the volume slider shrinks and
-/// then goes; the buttons stay.
+/// Lyrics, queue, output and sleep timer; in layouts without a title row, mute and the volume too (the mini player button is in the top bar).
 struct NPCluster: View {
-    @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
-    var showsChip = false
-    var volumeWidth: CGFloat = 96
-
-    private func buttons(volume: CGFloat?, chip: Bool) -> some View {
-        HStack(spacing: 4) {
-            if chip { OutputChip(anchor: .stage).padding(.trailing, 6) }
-            Button { stage.toggle(.queue) } label: { Image(systemName: "list.bullet") }
-                .buttonStyle(RoundIconStyle(on: stage.panel == .queue)).help("Queue").accessibilityLabel("Queue")
-            SleepTimerButton()
-            if let volume { Color.clear.frame(width: 4); VolumeControl(width: volume, readout: false) }
-        }
-        .fixedSize()
-    }
+    let plan: NPDockPlan
+    let sizes: PlayerSizes
+    var volume = false
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            if showsChip { buttons(volume: volumeWidth, chip: true) }
-            buttons(volume: volumeWidth, chip: false)
-            buttons(volume: volumeWidth * 0.6, chip: false)
-            buttons(volume: nil, chip: false)
+        HStack(spacing: 4) {
+            LyricsButton(sizes: sizes, shortcut: false, toggles: true)
+            Button { stage.toggle(.queue) } label: { Image(systemName: "list.bullet") }
+                .buttonStyle(PlayerIconStyle(sizes: sizes, on: stage.panel == .queue)).help("Queue").accessibilityLabel("Queue").layoutProbe("queue")
+            if plan.output { QuickPanelButton(anchor: .stage, sizes: sizes) }
+            if plan.sleep { SleepTimerButton(sizes: sizes) }
+            if volume { VolumeControl(width: plan.slider, readout: false, sizes: sizes, slider: plan.slider != nil) }
         }
+        .fixedSize()
         .layoutProbe("cluster")
     }
 }

@@ -102,7 +102,7 @@ struct NPVUMeters: View {
         NPFrame(c, content: { size in
             page(size).padding(.horizontal, c.margin).padding(.top, 14 * c.s)
         }, dock: {
-            NPDock(c, seek: .slim, left: { HStack(spacing: 4) { NPActions(size: 44) } }, right: { NPCluster(showsChip: false) })
+            NPDock(c, seek: .slim)
         })
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             visible.v = (n.object as? NSWindow)?.occlusionState.contains(.visible) ?? true

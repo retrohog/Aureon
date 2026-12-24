@@ -49,7 +49,30 @@ extension PlayerModel {
     func showSound(_ s: SoundSection) { soundSection = s; djMode = false; settingsPage = nil; tab = .audio }
 }
 
-/// The thin strip at the top of Sound: the chain as it stands, and whether it is still bit-perfect.
+/// The top of the Sound page: the switcher between its sections, and at its right the signal path as it stands. In a narrow window the path goes below.
+struct SoundHeader: View {
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { SoundSwitcher(); Spacer(minLength: 16); SoundVerdictStrip() }
+            VStack(alignment: .leading, spacing: 10) {
+                SoundSwitcher()
+                ScrollView(.horizontal, showsIndicators: false) { SoundVerdictStrip() }
+            }
+        }
+    }
+}
+
+struct SoundSwitcher: View {
+    @EnvironmentObject var m: PlayerModel
+
+    var body: some View {
+        PillSwitcher(items: SoundSection.allCases, selection: Binding(get: { m.soundSection }, set: { s in withAnimation(TabMotion.animation) { m.soundSection = s } }),
+                     label: { $0.title }, prefix: "Sound")
+            .layoutProbe("sound.tabs")
+    }
+}
+
+/// The chain as it stands, and whether it is still bit-perfect.
 struct SoundVerdictStrip: View {
     @EnvironmentObject var m: PlayerModel
 
@@ -73,37 +96,17 @@ struct SoundVerdictStrip: View {
     var body: some View {
         let stages = Self.stages(m.settings)
         let altered = stages.filter(\.alters).map(\.name)
-        HStack(alignment: .center, spacing: 16) {
-            HStack(spacing: 6) {
-                Rectangle().fill(altered.isEmpty ? Brand.accent : Brand.caution).frame(width: 6, height: 6)
-                Text(altered.isEmpty ? "Bit-perfect" : "Processing").font(Typo.sans(10, .medium)).tracking(1.6).textCase(.uppercase)
-                    .foregroundStyle(altered.isEmpty ? Brand.accentText : Brand.caution)
+        HStack(spacing: 8) {
+            Text(altered.isEmpty ? "Bit-perfect" : "Processing").font(Typo.sans(13, .semibold))
+                .foregroundStyle(altered.isEmpty ? Brand.accentText : Brand.caution)
+                .padding(.trailing, 4)
+            ForEach(Array(stages.enumerated()), id: \.offset) { i, s in
+                if i > 0 { Text("›").font(Typo.sans(13)).foregroundStyle(Brand.inkTertiary) }
+                Text(s.name).font(Typo.sans(13)).foregroundStyle(s.alters ? Brand.caution : Brand.ink)
             }
-            .fixedSize()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(stages.enumerated()), id: \.offset) { i, s in
-                        Text(s.name).font(Typo.mono(10, .regular)).tracking(0.8).textCase(.uppercase)
-                            .foregroundStyle(s.alters ? Brand.caution : Brand.inkSecondary)
-                        if i < stages.count - 1 { Text("›").font(Typo.mono(10, .regular)).foregroundStyle(Brand.inkTertiary) }
-                    }
-                }
-            }
-            Spacer(minLength: 0)
         }
-        .padding(.vertical, 12)
-        .overlay(alignment: .top) { Rule() }.overlay(alignment: .bottom) { Rule() }
+        .lineLimit(1).fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(altered.isEmpty ? "Signal path is bit-perfect: \(stages.map(\.name).joined(separator: ", "))" : "Signal path is processing: \(altered.joined(separator: ", "))")
-    }
-}
-
-/// The tab line under the Atelier line when Sound is open: the five tabs in small capitals, the gold line gliding to the chosen one.
-struct SoundTabBar: View {
-    @EnvironmentObject var m: PlayerModel
-
-    var body: some View {
-        TabLine(items: SoundSection.allCases.map { TabLineItem(id: $0, title: $0.title) }, selection: Binding(get: { m.soundSection }, set: { s in withAnimation(TabMotion.animation) { m.soundSection = s } }), tracking: 1.6, spacing: 24, height: 28, labelPrefix: "Sound")
-            .frame(maxWidth: .infinity).layoutProbe("sound.tabs")
     }
 }

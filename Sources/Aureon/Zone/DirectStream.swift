@@ -238,7 +238,7 @@ final class DirectStream: ObservableObject {
     /// Makes one queued track fetchable under an address nobody can guess.
     private func prepare(_ id: UUID) async throws -> Offer {
         guard let m = model, let item = m.items.first(where: { $0.id == id }) else { throw Refused(reason: "That track left the queue.") }
-        let path = item.path
+        let path = PodcastRegistry.shared.localFile(item.path)?.path ?? item.path        // a downloaded episode is a file like any other
         guard !item.isStream, !RemoteMedia.isRemote(path), !Player.isStreamURL(path), FileManager.default.fileExists(atPath: path) else {
             throw Refused(reason: "“\(item.title)” is not a file on this Mac.")
         }

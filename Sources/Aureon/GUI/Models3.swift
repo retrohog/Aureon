@@ -440,8 +440,10 @@ final class RadioModel: ObservableObject {
 
 @MainActor
 final class PodcastModel: ObservableObject {
-    enum Section: String, CaseIterable, Identifiable { case top = "Top shows", categories = "Categories", languages = "Languages"; var id: String { rawValue }
-        var icon: String { switch self { case .top: "chart.line.uptrend.xyaxis"; case .categories: "square.grid.2x2"; case .languages: "character.bubble" } } }
+    enum Section: String, CaseIterable, Identifiable { case yours = "Your shows", saved = "Saved episodes", top = "Top shows", categories = "Categories", languages = "Languages"; var id: String { rawValue }
+        var icon: String { switch self { case .yours: "checkmark.circle"; case .saved: "bookmark"; case .top: "chart.line.uptrend.xyaxis"; case .categories: "square.grid.2x2"; case .languages: "character.bubble" } }
+        /// Filled from the shelf, not from the directory.
+        var isLocal: Bool { self == .yours || self == .saved } }
 
     @Published var section: Section = .top { didSet { if section != oldValue { Task { await loadShows() }; publishKey() } } }
     @Published var language = PodcastLanguage.all[0].name { didSet { if language != oldValue { Task { await loadShows() }; publishKey() } } }
@@ -453,16 +455,28 @@ final class PodcastModel: ObservableObject {
     @Published private(set) var loading = false
     @Published private(set) var error: String?
     @Published private(set) var episodeError: String?
-    @Published private(set) var downloads: [String: Double] = [:]      // episode id → 0…1 while downloading
+    @Published private(set) var downloads: [String: Double] = [:]      // episode path → 0…1 while downloading
+    @Published private(set) var onDisk: Set<String> = []               // download keys of finished files
+    @Published private(set) var starting: String?                      // path of the episode being opened
+    @Published private(set) var revision = 0                           // moves when the shelf changes
     @Published private(set) var navKey = ""
 
     let directory: PodcastDirectory
-    let downloader: PodcastDownloader
+    let registry: PodcastRegistry
+    var shelf: PodcastShelf { registry.shelf }
     private var searchTask: Task<Void, Never>?
     private var token = 0
-    var onPlay: ((PodcastEpisode, PodcastShow, URL) -> Void)?
+    private var playToken = 0
+    private var feedAddresses: [String: String] = [:]
+    var onPlay: ((String) -> Void)?
 
-    init(directory: PodcastDirectory = PodcastDirectory(), downloader: PodcastDownloader = PodcastDownloader()) { self.directory = directory; self.downloader = downloader }
+    init(directory: PodcastDirectory = PodcastDirectory(), registry: PodcastRegistry = .shared) {
+        self.directory = directory; self.registry = registry
+        if !registry.shelf.followed.isEmpty { _section = Published(initialValue: .yours) }
+        registry.shelf.onChange = { [weak self] in Task { @MainActor in self?.revision &+= 1 } }
+        registry.onProgress = { [weak self] path, fraction in Task { @MainActor in self?.progress(path, fraction) } }
+        refreshOnDisk()
+    }
 
     var country: String { PodcastLanguage.all.first { $0.name == language }?.country ?? "us" }
     private func publishKey() { navKey = "\(section.rawValue)|\(language)|\(genre?.rawValue ?? 0)|\(selected?.id ?? "")" }
@@ -471,7 +485,7 @@ final class PodcastModel: ObservableObject {
         let p = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         guard p.count == 4, let s = Section(rawValue: p[0]) else { return }
         section = s; language = p[1]; genre = PodcastGenre(rawValue: Int(p[2]) ?? 0)
-        selected = p[3].isEmpty ? nil : (shows.first { $0.id == p[3] } ?? selected)
+        selected = p[3].isEmpty ? nil : (shows.first { $0.id == p[3] } ?? shelf.followed.first { $0.id == p[3] } ?? selected)
     }
 
     private func scheduleSearch() {
@@ -485,8 +499,10 @@ final class PodcastModel: ObservableObject {
 
     func loadShows() async {
         token += 1; let t = token
-        error = nil; loading = true; defer { if t == token { loading = false } }
         let q = query.trimmingCharacters(in: .whitespaces)
+        error = nil
+        if q.isEmpty && section.isLocal { shows = []; loading = false; return }
+        loading = true; defer { if t == token { loading = false } }
         do {
             let r: [PodcastShow]
             if !q.isEmpty { r = try await directory.search(q, country: country) }
@@ -500,27 +516,96 @@ final class PodcastModel: ObservableObject {
     func openShow(_ show: PodcastShow) async {
         do {
             let url = try await directory.feedURL(for: show)
+            feedAddresses[show.id] = url
             let f = try await directory.episodes(feed: url)
+            if let newest = f.episodes.compactMap(\.date).max() { shelf.noteLatest(show.id, newest) }
             if selected?.id == show.id { feed = f }
         } catch { if selected?.id == show.id { episodeError = "This show's feed could not be loaded." } }
     }
 
-    /// Downloads the episode (with progress) and hands the file to the player.
+    // MARK: episodes
+
+    func path(for ep: PodcastEpisode, of show: PodcastShow) -> String { shelf.path(for: ep, of: show) }
+
+    /// Puts the episode on the shelf, so that everything which meets its path can name it.
+    @discardableResult
+    func remember(_ ep: PodcastEpisode, of show: PodcastShow) -> String {
+        let art = selected?.id == show.id ? feed?.image : nil
+        return shelf.remember(ep, of: show, artwork: art, feed: feedAddresses[show.id])
+    }
+
+    func track(_ ep: PodcastEpisode, of show: PodcastShow) -> TrackDTO? { shelf.track(remember(ep, of: show)) }
+
+    /// Plays at once; only a server that cannot send parts of a file makes the episode download first.
     func play(_ ep: PodcastEpisode, of show: PodcastShow) {
-        guard downloads[ep.id] == nil else { return }
-        downloads[ep.id] = 0
+        let path = remember(ep, of: show)
+        episodeError = nil
+        playToken += 1
+        let mine = playToken
+        if registry.localFile(path) != nil { starting = nil; onPlay?(path); return }
+        starting = path
+        let registry = registry
         Task {
             do {
-                let url = try await downloader.download(ep.audioURL) { [weak self] b, total in
-                    let f = total > 0 ? Double(b) / Double(total) : min(0.95, Double(b) / Double(max(ep.bytes ?? 30_000_000, 1)))
-                    Task { @MainActor in self?.downloads[ep.id] = f }
-                }
-                downloads[ep.id] = nil
-                onPlay?(ep, show, url)
+                if try await registry.probe(path) == 0 { try await registry.fetchFile(path) }
+                guard mine == playToken else { return }
+                starting = nil
+                refreshOnDisk()
+                onPlay?(path)
             } catch {
-                downloads[ep.id] = nil
-                episodeError = "Could not download “\(ep.title)”."
+                guard mine == playToken else { return }
+                starting = nil
+                episodeError = "Could not play “\(ep.title)”."
             }
+        }
+    }
+
+    func playLatest() {
+        guard let show = selected, let f = feed else { return }
+        guard let ep = f.episodes.max(by: { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }) else { return }
+        play(f.episodes.contains { $0.date != nil } ? ep : f.episodes[0], of: show)
+    }
+
+    func download(_ ep: PodcastEpisode, of show: PodcastShow) {
+        let path = remember(ep, of: show)
+        shelf.setExplicit(path, true)
+        episodeError = nil
+        downloads[path] = downloads[path] ?? 0
+        let registry = registry
+        Task {
+            do { try await registry.fetchFile(path) }
+            catch is CancellationError {}
+            catch { episodeError = "Could not download “\(ep.title)”." }
+            refreshOnDisk()
+        }
+    }
+
+    func removeDownload(_ ep: PodcastEpisode, of show: PodcastShow) {
+        let path = remember(ep, of: show)
+        shelf.setExplicit(path, false)
+        registry.removeDownload(path)
+        refreshOnDisk()
+    }
+
+    func setPlayed(_ ep: PodcastEpisode, of show: PodcastShow, _ played: Bool) { shelf.setPlayed(remember(ep, of: show), played) }
+
+    func toggleFollow(_ show: PodcastShow) {
+        if shelf.isFollowing(show.id) { shelf.unfollow(show.id); return }
+        var s = show
+        s.feedURL = show.feedURL ?? feedAddresses[show.id]
+        shelf.follow(s)
+    }
+
+    private func progress(_ path: String, _ fraction: Double?) {
+        guard let fraction else { downloads[path] = nil; refreshOnDisk(); return }
+        if abs(fraction - (downloads[path] ?? -1)) >= 0.01 { downloads[path] = fraction }
+    }
+
+    func refreshOnDisk() {
+        let downloader = registry.downloader
+        Task {
+            let keys = await Task.detached(priority: .utility) { downloader.downloadedKeys() }.value
+            if keys != onDisk { onDisk = keys }
         }
     }
 }

@@ -1,30 +1,14 @@
 import SwiftUI
 
-/// A row of pill-shaped section switches.
+/// The sections of a page, in the one switcher.
 struct SectionChips<T: Hashable & Identifiable>: View {
     let items: [T]
     @Binding var selection: T
     let label: (T) -> String
     var icon: ((T) -> String)? = nil
-    @Namespace private var ns
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(items) { it in
-                    let on = it == selection
-                    Button { withAnimation(.easeOut(duration: 0.18)) { selection = it } } label: {
-                        HStack(spacing: 4) {
-                            if let icon { Image(systemName: icon(it)).font(Typo.sans(11, .medium)) }
-                            Text(label(it)).font(Typo.sans(12, on ? .semibold : .medium))
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .foregroundStyle(on ? Color.white : Color.primary.opacity(0.85))
-                        .background { if on { Slab().fill(Brand.accent).matchedGeometryEffect(id: "chip", in: ns) } else { Slab().fill(Brand.ink.opacity(0.07)) } }
-                    }.buttonStyle(.plain)
-                }
-            }.padding(.vertical, 2)
-        }
+        PillSwitcher(items: items, selection: Binding(get: { selection }, set: { s in withAnimation(.easeOut(duration: 0.18)) { selection = s } }), label: label, icon: icon)
     }
 }
 
@@ -172,6 +156,7 @@ struct StationCard: View {
         .contextMenu {
             Button("Play") { radio.onPlay?(station) }
             Button(radio.isFavorite(station) ? "Remove from Favorites" : "Add to Favorites") { radio.toggleFavorite(station) }
+            RailPinButton(entry: .station(station))
             if station.isUserAdded { Button("Remove Station", role: .destructive) { radio.remove(station) } }
         }
     }
@@ -216,7 +201,11 @@ struct PodcastsPage: View {
                 } else if pod.query.isEmpty && pod.section == .categories {
                     FacetColumn(title: "Categories", items: PodcastGenre.allCases.map { (String($0.rawValue), $0.title, nil) }, selected: pod.genre.map { String($0.rawValue) }) { id in pod.genre = Int(id).flatMap(PodcastGenre.init) }
                 }
-                VStack(alignment: .leading, spacing: 12) { shows }.frame(maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 12) {
+                    if pod.query.isEmpty && pod.section == .yours { YourShows() }
+                    else if pod.query.isEmpty && pod.section == .saved { SavedEpisodes() }
+                    else { shows }
+                }.frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
         .task { if pod.shows.isEmpty { await pod.loadShows() } }
@@ -256,6 +245,9 @@ struct ShowCard: View {
         }
         .contentShape(Rectangle()).onTapGesture { pod.selected = show }
         .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover.v = h } }
+        .contextMenu {
+            Button(pod.shelf.isFollowing(show.id) ? "Unfollow" : "Follow") { pod.toggleFollow(show) }
+        }
     }
 }
 
@@ -274,6 +266,7 @@ struct ShowDetail: View {
                         Text(show.artist).font(Typo.sans(15, .medium)).foregroundStyle(Brand.accent)
                         if let g = show.genre { Text(g).microLabel().foregroundStyle(Brand.inkSecondary) }
                         if let f = pod.feed, !f.summary.isEmpty { Text(f.summary).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(4).padding(.top, 2) }
+                        ShowActions(show: show).padding(.top, 10)
                     }
                     Spacer(minLength: 0)
                 }
@@ -286,40 +279,5 @@ struct ShowDetail: View {
                 }
             }
         }
-    }
-}
-
-struct EpisodeRow: View {
-    @EnvironmentObject var pod: PodcastModel
-    @EnvironmentObject var m: PlayerModel
-    let ep: PodcastEpisode
-    let show: PodcastShow
-    @StateObject private var hover = Box(false)
-
-    var body: some View {
-        let progress = pod.downloads[ep.id]
-        let playing = m.current?.title == ep.title && m.isActive
-        HStack(alignment: .top, spacing: 12) {
-            Button { pod.play(ep, of: show) } label: {
-                ZStack {
-                    Circle().fill(playing ? AnyShapeStyle(Brand.gradient) : AnyShapeStyle(Brand.ink.opacity(hover.v ? 0.16 : 0.09))).frame(width: 34, height: 34)
-                    if let progress { ProgressView(value: progress).progressViewStyle(.circular).controlSize(.small) }
-                    else { Image(systemName: playing && m.status.state == .playing ? "waveform" : "play.fill").font(Typo.sans(12, .bold)).foregroundStyle(.white) }
-                }
-            }.buttonStyle(.plain).help(progress != nil ? "Downloading…" : "Play")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ep.title).font(Typo.sans(13, .semibold)).lineLimit(2)
-                if !ep.summary.isEmpty { Text(ep.summary).font(Typo.sans(11.5)).foregroundStyle(Brand.inkSecondary).lineLimit(2) }
-                HStack(spacing: 8) {
-                    if let d = ep.date { Text(d.formatted(date: .abbreviated, time: .omitted)).microLabel() }
-                    if let t = ep.duration { Text(fmtDuration(t)).microLabel() }
-                    if let b = ep.bytes { Text(formatBytes(b)).microLabel() }
-                }.foregroundStyle(Brand.inkTertiary).padding(.top, 2)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: Metrics.radius(10), style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.06 : 0)))
-        .onHover { hover.v = $0 }
     }
 }
