@@ -5,6 +5,7 @@
 <br/>
 
 [![Download Aureon 0.5.0](https://img.shields.io/badge/Download-Aureon%200.5.0-f0b45f?style=for-the-badge&logo=apple&logoColor=111111)](https://github.com/retrohog/Aureon/releases/latest)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-f0b45f?style=for-the-badge&logo=buymeacoffee&logoColor=111111)](https://buymeacoffee.com/retrohog0327)
 
 ![Apple Silicon and Intel](https://img.shields.io/badge/Apple%20Silicon%20%C2%B7%20Intel-macOS%2013%2B-1c2340?style=flat-square&logo=apple&logoColor=white)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)](Package.swift)
@@ -33,6 +34,46 @@ switch them on; when they are off they are out of the path, not set to neutral.
 |:--|:--|:--|
 | **Bit-perfect by default**<br/>FLAC, ALAC, WAV and AIFF at their native rate and depth, gapless, with exclusive mode and automatic rate switching. | **Sound shaping, opt-in**<br/>Sinc upsampling, PCM→DSD up to DSD512, EQ, AutoEQ, crossfeed, room correction and dither. | **Signal path**<br/>Shows every stage, and marks the first one that changes a sample. |
 | **Soulseek, built in**<br/>Search, download and share from inside the player, with finished albums joining your library. Off until you switch it on. | **Seven Now Playing layouts**<br/>Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax, with a quality tag that tells the truth about each file. | **DJ console**<br/>A new console in the style of professional DJ software. Optional, and off until you turn it on. |
+
+<br/>
+
+## Coming in 0.6.0
+
+<img src="Docs/images/0.6/banner.svg" alt="Aureon 0.6" width="100%" />
+
+The biggest update so far is being finished and tested now. Until it is out, the download above is 0.5.0.
+
+<table>
+<tr>
+<td width="50%"><img src="Docs/images/0.6/player-bar.jpg" alt="The library with the new one-line player bar" /><br/><sub><b>A slimmer player bar.</b> One line, with the seek bar along its top edge.</sub></td>
+<td width="50%"><img src="Docs/images/0.6/sound-page.jpg" alt="The Sound page with one line of tabs" /><br/><sub><b>A calmer Sound page.</b> One line of tabs, one switcher, even rows.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="Docs/images/0.6/setup-theme.jpg" alt="First launch: choosing a theme next to a wall of album covers" /><br/><sub><b>A setup for the first launch.</b> Theme, music folder, output and layout, once.</sub></td>
+<td width="50%"><img src="Docs/images/0.6/setup-side-rail.jpg" alt="First launch: choosing what sits on the side rail" /><br/><sub><b>Your own side rail.</b> Pick the pages you use, then pin playlists, albums and stations.</sub></td>
+</tr>
+</table>
+
+<sub>Pictures of the new design. Details can differ a little in the finished app.</sub>
+
+| | |
+|:--|:--|
+| **Geek mode and VU meters** | Two new Now Playing layouts. Geek mode is the default, with the format, the path to the DAC, levels and buffers next to the cover. |
+| **Your DACs** | A profile for each output, a page that shows what the DAC can do, and Aureon returns to a DAC when you plug it in again. |
+| **The Lab** | Prove that a digital path is bit-perfect, compare two DACs blind, and correct your room with a microphone. |
+| **Know your music** | A check for fake hi-res files, a best version finder, a listening report and Discogs pressings. |
+| **Library** | Smart playlists, M3U import and export, CUE sheets, WavPack and Opus. |
+| **Servers and network** | Jellyfin and Plex, streaming the file itself to a network DAC, and Aureon as a network player. |
+| **Phone remote** | Control Aureon from any phone's browser on your Wi-Fi. Off until you switch it on. |
+| **Everyday** | Media keys, global shortcuts, a sleep timer, two EQs side by side, and links for the Shortcuts app. |
+| **Your side rail** | Pin playlists, albums, artists, stations and pages, in your own order. It scrolls when it gets long. |
+| **Podcasts** | Episodes play while they download. Follow shows, like and save episodes, queue them, and carry on where you left off. |
+| **Soulseek** | Downloads start sooner, results come by song, and Soulseek has its own place on the side rail. |
+| **First launch** | A short setup for theme, music folder, output and layout. It comes up once. |
+
+<img src="Docs/images/0.6/windows.svg" alt="Aureon is coming to Windows" width="100%" />
+
+**The same planet, a new window.** A native Windows 11 app is in the works, with its own look and the same promise: your music reaches the DAC untouched. There is no date yet. Want to help test it? [Say so in an issue](https://github.com/retrohog/Aureon/issues) and tell us which DAC you use.
 
 <br/>
 
@@ -258,6 +299,10 @@ swift build -c release
 Found a bug, or something that does not feel right? Please [open an issue](https://github.com/retrohog/Aureon/issues) with what you did, what you expected and what happened, plus your Mac model and macOS version. Soulseek reports are especially useful, since that part is new.
 
 Pull requests are welcome, small or large, and we will look at every one. Fork the repository, make your change on a branch, and open a pull request against `main`; see [CONTRIBUTING.md](CONTRIBUTING.md) for the build and the checks to run. Most useful right now: reports from real Intel Macs and macOS 13, a USB-DAC `hwdebug --json` report, Soulseek testing on different networks, libsoxr as an alternative resampler, and a fix for the cast encoder.
+
+## Support Aureon
+
+<a href="https://buymeacoffee.com/retrohog0327"><img src="assets/support.svg" alt="Enjoying Aureon? Buy me a coffee" width="100%" /></a>
 
 ## Credits and licence
 

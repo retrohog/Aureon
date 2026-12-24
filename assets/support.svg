@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 200" role="img" aria-label="Enjoying Aureon? Buy me a coffee">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c2747"/><stop offset="1" stop-color="#090d1c"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd896"/><stop offset="1" stop-color="#eda94a"/></linearGradient>
+    <linearGradient id="cup" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff6e4"/><stop offset="1" stop-color="#d9b98a"/></linearGradient>
+    <clipPath id="card"><rect width="880" height="200" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="880" height="200" fill="url(#night)"/>
+    <g fill="none" stroke="#f0b45f" stroke-opacity=".16"><circle cx="124" cy="112" r="92"/><circle cx="124" cy="112" r="116"/><circle cx="124" cy="112" r="140"/><circle cx="124" cy="112" r="164"/></g>
+    <g fill="#fff3d6"><circle cx="318" cy="26" r="1.6"/><circle cx="452" cy="174" r="1.4"/><circle cx="560" cy="30" r="1.8"/><circle cx="742" cy="24" r="1.4"/><circle cx="836" cy="168" r="1.8"/></g>
+    <ellipse cx="122" cy="164" rx="72" ry="10" fill="#050814"/>
+    <path d="M160 98h14a21 21 0 0 1 0 42h-20" fill="none" stroke="#e3c597" stroke-width="10"/>
+    <path d="M74 86h92v38a38 38 0 0 1-38 38h-16a38 38 0 0 1-38-38z" fill="url(#cup)"/>
+    <ellipse cx="120" cy="86" rx="46" ry="11" fill="#fff6e4"/><ellipse cx="120" cy="87" rx="39" ry="8" fill="#5b3420"/>
+    <g fill="none" stroke="#f0b45f" stroke-width="5" stroke-linecap="round"><path d="M98 64V52"/><path d="M109 64V38"/><path d="M120 64V26"/><path d="M131 64V42"/><path d="M142 64V54"/></g>
+  </g>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="236" y="92" font-size="34" font-weight="700" fill="#fdf6e8">Enjoying Aureon?</text>
+    <text x="236" y="128" font-size="19" fill="#c3cbe0">It's free and open source.</text>
+    <rect x="596" y="68" width="244" height="64" rx="32" fill="url(#gold)"/>
+    <text x="718" y="108" font-size="22" font-weight="700" fill="#1a1408" text-anchor="middle">Buy me a coffee</text>
+  </g>
+</svg>
