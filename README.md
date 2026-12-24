@@ -11,7 +11,7 @@
 [![MIT](https://img.shields.io/badge/license-MIT-f0b45f?style=flat-square)](LICENSE)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-f0b45f?style=flat-square&logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/retrohog0327)
 
-<img src="Docs/images/0.5/now-playing-cover-flow.png" alt="Aureon's Now Playing page in the Cover flow layout" width="100%" />
+<img src="Docs/images/0.6/hero.jpg" alt="Aureon: the library with album covers and the player bar, with the setup and Sound pages behind it" width="100%" />
 
 </div>
 
