@@ -588,7 +588,20 @@ struct MultiOutputTests {
     }
 }
 
+private func anotherOutputIsChosenWhenOneIsUnplugged() {
+    expect(PlayerModel.output(inUse: 7, present: [3, 7], systemDefault: 3) == 7, "an output that is still there is kept")
+    expect(PlayerModel.output(inUse: 7, present: [3, 5], systemDefault: 5) == 5, "a missing one gives way to the system's")
+    expect(PlayerModel.output(inUse: 7, present: [3, 5], systemDefault: 7) == 3, "the system can still name the missing one for a moment")
+    expect(PlayerModel.output(inUse: 7, present: [], systemDefault: nil) == 0)
+    expect(PlayerModel.output(inUse: 0, present: [3, 5], systemDefault: 5) == 5, "first start")
+}
+
+private func absurdSeekTimesAreHeld() {
+    expect(Player.frames(1.5, rate: 44_100) == 66_150 && Player.frames(-2, rate: 48_000) == -96_000)
+    expect(Player.frames(1e300, rate: 192_000) > 0 && Player.frames(-1e300, rate: 192_000) < 0 && Player.frames(.nan, rate: 44_100) == 0 && Player.frames(.infinity, rate: 44_100) == 0)
+}
+
 func multiOutputTests() -> [(String, TestFn)] {
     let t = MultiOutputTests()
-    return [("audio.alignLatency", t.outputsAreAlignedByTheirLatency), ("audio.delayLine", t.theDelayLineDelaysExactlyAndCrossFades), ("audio.ambienceBeat", t.ambienceKeepsTheBeat), ("audio.ambienceLevel", t.ambienceSitsBehindTheMusic)]
+    return [("audio.outputUnplugged", anotherOutputIsChosenWhenOneIsUnplugged), ("audio.seekRange", absurdSeekTimesAreHeld), ("audio.alignLatency", t.outputsAreAlignedByTheirLatency), ("audio.delayLine", t.theDelayLineDelaysExactlyAndCrossFades), ("audio.ambienceBeat", t.ambienceKeepsTheBeat), ("audio.ambienceLevel", t.ambienceSitsBehindTheMusic)]
 }

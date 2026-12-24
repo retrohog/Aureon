@@ -281,11 +281,11 @@ final class ZoneCoordinator: @unchecked Sendable {
 
     /// Starts every room. Returns the rooms that could not start (they are removed from the zone).
     func start(title: String = "Aureon") async throws -> [String: String] {
-        _ = try output.startStreaming()
         output.onBlock = { [weak self] pcm, n in
             guard let self else { return }
             for m in self.members { m.feed.push(pcm, frames: n) }
         }
+        _ = try output.startStreaming()
         running = true
         var failures: [String: String] = [:]
         await withTaskGroup(of: (String, String?).self) { group in
@@ -306,10 +306,10 @@ final class ZoneCoordinator: @unchecked Sendable {
 
     func stop() async {
         running = false
+        output.stop()                        // waits for the pacing thread, so nothing is pushed to a room that is going away
         output.onBlock = nil
         for m in members { await m.endpoint.stop(); m.feed.stop() }
         lock.lock(); _members.removeAll(); lock.unlock()
-        output.stop()
     }
 
     func setVolume(_ v: Double) async { for m in members { await m.endpoint.setVolume(v) } }

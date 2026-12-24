@@ -222,6 +222,11 @@ final class Player: @unchecked Sendable {
     }
     private func note(_ e: String) { update { if !$0.errors.contains(e) { $0.errors.append(e) } } }
 
+    /// Seconds as frames. A remote client can send any number: one that is absurd is held to the ends of the track by the caller, never a crash.
+    static func frames(_ seconds: Double, rate: Double) -> Int {
+        seconds.isFinite ? Int(max(-1e15, min(1e15, seconds * rate))) : 0
+    }
+
     // MARK: engine thread
 
     private enum GroupExit { case finished; case continueAt(UUID, seconds: Double) }
@@ -582,8 +587,8 @@ final class Player: @unchecked Sendable {
         }
         applyDSP(cfg.dsp)
         publishRT(fmt.isDoP ? RTSettings() : cfg.rt, renderer: renderer, rate: fmt.sampleRate, channels: fmt.channels, async: false)
+        defer { renderer.useDSP.store(false, ordering: .relaxed); sink.stop(); dsp.teardown() }     // also when start() fails half way
         try sink.start(renderer: renderer)
-        defer { renderer.useDSP.store(false, ordering: .relaxed); sink.stop(); dsp.teardown() }
 
         // producer state
         var src: FrameSource? = opened0.source
@@ -591,7 +596,7 @@ final class Player: @unchecked Sendable {
         var pendingFilterFlush = false                 // a new oversampling filter is being built; the buffered audio is replaced once it is ready
         var srcID = startID, tailID = startID
         var exhausted = false, endOfGroup = false, groupNext: UUID? = nil, prefilled = false
-        let startFrame = max(0, min(Int(startSeconds * fmt.sampleRate), max(0, Int(fmt.totalFrames) - 1)))
+        let startFrame = max(0, min(Self.frames(startSeconds, rate: fmt.sampleRate), max(0, Int(fmt.totalFrames) - 1)))
         if startFrame > 0 { src?.seek(to: Int64(startFrame)) }
         var bounds = [Boundary(ringFrame: 0, entryID: startID, offset: startFrame, opened: opened0, info: fmt)]
         let chunk = 8192
@@ -744,8 +749,8 @@ final class Player: @unchecked Sendable {
                 switch c {
                 case .togglePause: userPaused.toggle(); if prefilled && !refilling { ring.paused.store(userPaused, ordering: .relaxed) }
                 case .setPaused(let p): userPaused = p; if prefilled && !refilling { ring.paused.store(p, ordering: .relaxed) }
-                case .seekBy(let s): if !b.info.isLive { try seekHeard(to: pos + Int(s * b.info.sampleRate)) }
-                case .seekTo(let s): if !b.info.isLive { try seekHeard(to: Int(s * b.info.sampleRate)) }
+                case .seekBy(let s): if !b.info.isLive { try seekHeard(to: pos + Self.frames(s, rate: b.info.sampleRate)) }
+                case .seekTo(let s): if !b.info.isLive { try seekHeard(to: Self.frames(s, rate: b.info.sampleRate)) }
                 case .next: if let n = neighbour(of: b.entryID, 1) { return .continueAt(n.id, seconds: 0) }
                 case .previous:
                     if Double(pos) / b.info.sampleRate > 3 && !b.info.isLive { try seekHeard(to: 0) }

@@ -122,7 +122,12 @@ final class CastOutput: @unchecked Sendable {
     var onVolume: ((Double, Bool) -> Void)?
     var title = "Aureon", artist = "Processed output"
     /// Every paced block of interleaved PCM (format.channels wide), on the pacing thread: how a multi-room zone gets its own copy per speaker.
-    var onBlock: ((UnsafePointer<Int32>, Int) -> Void)?
+    /// Set and cleared from other threads while the pacing thread runs, so it is only touched under the lock.
+    var onBlock: ((UnsafePointer<Int32>, Int) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return _onBlock }
+        set { lock.lock(); let old = _onBlock; _onBlock = newValue; lock.unlock(); _ = old }
+    }
+    private var _onBlock: ((UnsafePointer<Int32>, Int) -> Void)?
 
     init(format: CastFormat = CastFormat()) {
         self.format = format
@@ -138,6 +143,7 @@ final class CastOutput: @unchecked Sendable {
     /// Starts the server and the pacing thread (no speaker yet: tests and the "listen in a browser" case use this alone).
     @discardableResult
     func startStreaming() throws -> UInt16 {
+        if running.load(ordering: .acquiring) { return server.port }       // already streaming: a second listener would replace the first
         let port = try server.start()
         guard !running.exchange(true, ordering: .acquiringAndReleasing) else { return port }
         let t = Thread { [weak self] in self?.pace() }

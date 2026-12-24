@@ -21,7 +21,7 @@ enum SelfTestRunner {
     static var all: [(String, TestFn)] {
         var t: [(String, TestFn)] = []
         let r = RingTests()
-        t += [("ring.roundTrip", r.writeReadRoundTrip), ("ring.wrapAround", r.wrapAround), ("ring.truncateDropsTail", r.truncateDropsOnlyTheTail),
+        t += [("ring.roundTrip", r.writeReadRoundTrip), ("ring.wrapAround", r.wrapAround), ("ring.wrapChannels", r.wrapAroundKeepsChannelsInPlace), ("ring.truncateDropsTail", r.truncateDropsOnlyTheTail),
               ("ring.truncateRefused", r.truncateRefusedWhenAlreadyPlayed), ("ring.flush", r.flushDiscardsEverything),
               ("ring.concurrentOrder", r.concurrentProducerConsumerKeepsOrder)]
         let s = ResamplerTests()

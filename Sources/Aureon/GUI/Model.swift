@@ -385,7 +385,8 @@ final class PlayerModel: ObservableObject {
     private var heroLoading = ""
     @Published var scrub: Double?
 
-    @Published var deviceID: AudioDeviceID = 0 { didSet { if oldValue != deviceID { bindVolumeDevice(); restartInPlace() } } }
+    @Published var deviceID: AudioDeviceID = 0 { didSet { if oldValue != deviceID { bindVolumeDevice(); if !outputLost { restartInPlace() } } } }
+    private var outputLost = false          // the output in use was unplugged and `deviceID` is being moved to another one
     @Published var exclusive = false { didSet { if oldValue != exclusive { restartInPlace(); defaults.set(exclusive, forKey: "aureon.exclusive") } } }
     @Published var followRate = true { didSet { if oldValue != followRate { restartInPlace(); defaults.set(followRate, forKey: "aureon.followRate") } } }
 
@@ -506,6 +507,10 @@ final class PlayerModel: ObservableObject {
         LibraryModelBridge.shared.model = library
         if let d = defaults.data(forKey: "aureon.viewOptions"), let v = try? JSONDecoder().decode([String: ViewOptions].self, from: d) { viewOptions = v }
         refreshDevices()
+        var deviceList = addr(kAudioHardwarePropertyDevices)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &deviceList, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.refreshDevices() }
+        }
         availableEffects = DSPChain.availableEffects()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -591,10 +596,28 @@ final class PlayerModel: ObservableObject {
 
     // MARK: devices
 
+    /// Reads the outputs again; runs by itself whenever one is plugged in or removed. When the output in use is gone, the queue stays where it is, on
+    /// another output and paused: music should not come out of the speakers because a headphone cable was pulled.
     func refreshDevices() {
-        devices = listOutputDevices()
-        if deviceID == 0 || !devices.contains(where: { $0.id == deviceID }) { deviceID = OutputDevice()?.id ?? devices.first?.id ?? 0 }
+        let found = listOutputDevices()
+        if found != devices { devices = found }
+        let next = Self.output(inUse: deviceID, present: found.map(\.id), systemDefault: OutputDevice()?.id)
+        if next != deviceID {
+            outputLost = deviceID != 0
+            deviceID = next
+            if outputLost {
+                outputLost = false
+                if zone.sinkFactory == nil, cast.sinkFactory == nil { restartInPlace(paused: true) }      // rooms and Cast speakers play on
+            }
+        }
         bindVolumeDevice()
+    }
+
+    /// The output to use: the current one while it is there, else the system's, else any.
+    nonisolated static func output(inUse: AudioDeviceID, present: [AudioDeviceID], systemDefault: AudioDeviceID?) -> AudioDeviceID {
+        if inUse != 0, present.contains(inUse) { return inUse }
+        if let d = systemDefault, present.contains(d) { return d }
+        return present.first ?? 0
     }
 
     private func bindVolumeDevice() {
@@ -809,14 +832,15 @@ final class PlayerModel: ObservableObject {
         return o
     }
 
-    func play(_ id: UUID, at seconds: Double = 0) {
+    func play(_ id: UUID, at seconds: Double = 0, paused: Bool = false) {
         pendingResume = nil; resumeOffer = nil
         requestMetadata(id, urgent: true)
         if isActive && seconds == 0 { player.send(.jump(id)); return }
         started = true
         resetStatus()
         syncRemoteOptions()
-        player.start(startID: id, startSeconds: seconds, options: options)
+        var o = options; o.startPaused = paused
+        player.start(startID: id, startSeconds: seconds, options: o)
     }
 
     func togglePlay() {
@@ -826,11 +850,9 @@ final class PlayerModel: ObservableObject {
     }
 
     /// Device / exclusive / rate-follow changes need the device re-negotiated: resume at the same spot.
-    func restartInPlace() {
+    func restartInPlace(paused: Bool = false) {
         guard isActive, let id = status.trackID, status.state != .idle else { return }
-        let pos = status.position, wasPaused = status.state == .paused
-        play(id, at: max(pos, 0.0001))
-        if wasPaused { player.send(.setPaused(true)) }
+        play(id, at: max(status.position, 0.0001), paused: paused || status.state == .paused)
     }
 
     private func tick() {

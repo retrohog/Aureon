@@ -24,8 +24,10 @@ final class LiveStreamHub: @unchecked Sendable {
 
     func subscribe(_ deliver: @escaping @Sendable (Data) -> Void) -> Subscriber {
         let s = Subscriber(deliver: deliver)
-        lock.lock(); subscribers[s.id] = s; let h = header; lock.unlock()
-        _ = s.backlog.add(h.count, ordering: .relaxed); deliver(h)
+        lock.lock(); defer { lock.unlock() }
+        _ = s.backlog.add(header.count, ordering: .relaxed)
+        deliver(header)                       // before the subscriber is visible to publish(): no frame may overtake the header
+        subscribers[s.id] = s
         return s
     }
     func unsubscribe(_ s: Subscriber) { lock.lock(); subscribers[s.id] = nil; lock.unlock() }

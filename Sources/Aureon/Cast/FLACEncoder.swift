@@ -95,28 +95,23 @@ final class LiveFLACEncoder {
         if x.allSatisfy({ $0 == x[0] }) {
             w.write(0, 8); w.writeSigned(Int64(x[0]), bits); return
         }
-        var best: (cost: Int, order: Int, partOrder: Int, params: [Int])?
+        let order = Self.bestOrder(x)
         var residual = [Int64](repeating: 0, count: n)
-        for order in 0...min(4, n - 1) {
-            computeResidual(x, order: order, into: &residual)
-            let r = Self.bestPartitioning(residual, order: order, n: n)
-            let cost = 8 + order * bits + 2 + 4 + r.cost
-            if best == nil || cost < best!.cost { best = (cost, order, r.partOrder, r.params) }
-        }
-        guard let b = best, b.cost < 8 + n * bits else {
+        computeResidual(x, order: order, into: &residual)
+        let b = Self.bestPartitioning(residual, order: order, n: n)
+        guard 8 + order * bits + 2 + 4 + b.cost < 8 + n * bits else {
             w.write(1 << 1, 8)                                   // VERBATIM
             for s in x { w.writeSigned(Int64(s), bits) }
             return
         }
-        w.write(UInt64(0x10 | b.order << 1), 8)                  // 0, type = 001ooo, no wasted bits
-        for i in 0..<b.order { w.writeSigned(Int64(x[i]), bits) }
-        computeResidual(x, order: b.order, into: &residual)
+        w.write(UInt64(0x10 | order << 1), 8)                    // 0, type = 001ooo, no wasted bits
+        for i in 0..<order { w.writeSigned(Int64(x[i]), bits) }
         w.write(1, 2)                                            // RICE2
         w.write(UInt64(b.partOrder), 4)
         let parts = 1 << b.partOrder, per = n >> b.partOrder
-        var pos = b.order
+        var pos = order
         for p in 0..<parts {
-            let count = p == 0 ? per - b.order : per, k = b.params[p]
+            let count = p == 0 ? per - order : per, k = b.params[p]
             w.write(UInt64(k), 5)
             for i in pos..<(pos + count) {
                 let e = residual[i], u = UInt64(bitPattern: (e << 1) ^ (e >> 63))
@@ -125,6 +120,26 @@ final class LiveFLACEncoder {
             }
             pos += count
         }
+    }
+
+    /// The predictor order that leaves the smallest residual, found in one pass over the block: each order is the difference of the one below it.
+    private static func bestOrder(_ x: [Int32]) -> Int {
+        guard x.count > 4 else { return 0 }
+        var d0 = Int64(x[3]), d1 = d0 - Int64(x[2])
+        var d2 = d1 - (Int64(x[2]) - Int64(x[1]))
+        var d3 = d2 - (Int64(x[2]) - 2 * Int64(x[1]) + Int64(x[0]))
+        var s0: Int64 = 0, s1: Int64 = 0, s2: Int64 = 0, s3: Int64 = 0, s4: Int64 = 0
+        for i in 4..<x.count {
+            let e0 = Int64(x[i]), e1 = e0 - d0, e2 = e1 - d1, e3 = e2 - d2, e4 = e3 - d3
+            s0 += abs(e0); s1 += abs(e1); s2 += abs(e2); s3 += abs(e3); s4 += abs(e4)
+            d0 = e0; d1 = e1; d2 = e2; d3 = e3
+        }
+        var order = 0, least = s0
+        if s1 < least { order = 1; least = s1 }
+        if s2 < least { order = 2; least = s2 }
+        if s3 < least { order = 3; least = s3 }
+        if s4 < least { order = 4 }
+        return order
     }
 
     private func computeResidual(_ x: [Int32], order: Int, into r: inout [Int64]) {
@@ -184,14 +199,10 @@ struct BitWriter {
 
     mutating func write(_ value: UInt64, _ n: Int) {
         guard n > 0 else { return }
-        var remaining = n
-        while remaining > 0 {
-            let take = min(remaining, 8 - nbits)
-            let part = (value >> UInt64(remaining - take)) & ((1 << UInt64(take)) - 1)
-            acc = (acc << UInt64(take)) | part
-            nbits += take; remaining -= take
-            if nbits == 8 { bytes.append(UInt8(truncatingIfNeeded: acc)); acc = 0; nbits = 0 }
-        }
+        if n > 32 { write(value >> 32, n - 32); write(value, 32); return }
+        acc = (acc << UInt64(n)) | (value & ((1 << UInt64(n)) - 1))      // at most 7 bits are waiting, so 32 more always fit
+        nbits += n
+        while nbits >= 8 { nbits -= 8; bytes.append(UInt8(truncatingIfNeeded: acc >> UInt64(nbits))) }
     }
     mutating func writeSigned(_ v: Int64, _ n: Int) { write(UInt64(bitPattern: v) & (n == 64 ? ~0 : (1 << UInt64(n)) - 1), n) }
     mutating func writeUnary(_ q: Int) { var left = q; while left >= 32 { write(0, 32); left -= 32 }; write(1, left + 1) }

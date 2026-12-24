@@ -45,10 +45,9 @@ final class RingBuffer: @unchecked Sendable {
     func write(_ src: UnsafePointer<Int32>, frames: Int) -> Int {
         let n = min(frames, availableToWrite)
         let w = written.load(ordering: .relaxed)
-        for i in 0..<n {
-            let dst = ((w + i) % capacity) * channels
-            for c in 0..<channels { data[dst + c] = src[i * channels + c] }
-        }
+        let start = w % capacity, first = min(n, capacity - start)      // up to the end of the buffer, then the rest from its beginning
+        (data + start * channels).update(from: src, count: first * channels)
+        if n > first { data.update(from: src + first * channels, count: (n - first) * channels) }
         written.store(w + n, ordering: .releasing)
         return n
     }
@@ -69,10 +68,9 @@ final class RingBuffer: @unchecked Sendable {
         if paused.load(ordering: .relaxed) { return 0 }
         let r = consumed.load(ordering: .relaxed)
         let n = min(frames, readable(r))
-        for i in 0..<n {
-            let s = ((r + i) % capacity) * channels
-            for c in 0..<channels { dst[i * channels + c] = data[s + c] }
-        }
+        let start = r % capacity, first = min(n, capacity - start)
+        dst.update(from: data + start * channels, count: first * channels)
+        if n > first { (dst + first * channels).update(from: data, count: (n - first) * channels) }
         consumed.store(r + n, ordering: .releasing)
         return n
     }

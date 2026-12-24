@@ -87,6 +87,43 @@ struct CastTests {
     }
 }
 
+extension CastTests {
+    /// Listeners join while frames are being published: the stream header still comes before any frame.
+    func lateListenersAlwaysGetTheHeaderFirst() {
+        let hub = LiveStreamHub(header: Data("head".utf8))
+        let on = Atomic<Bool>(true), exited = DispatchSemaphore(value: 0)
+        Thread { while on.load(ordering: .relaxed) { hub.publish(Data("body".utf8)) }; exited.signal() }.start()
+        var wrong = 0
+        for _ in 0..<2000 {
+            let lock = NSLock(); var first: Data?
+            let s = hub.subscribe { d in lock.lock(); if first == nil { first = d }; lock.unlock() }
+            hub.unsubscribe(s)
+            lock.lock(); if first != Data("head".utf8) { wrong += 1 }; lock.unlock()
+        }
+        on.store(false, ordering: .relaxed); exited.wait()
+        expect(wrong == 0, "\(wrong) of 2000 listeners got a frame before the header")
+    }
+
+    /// Rooms come and go while the stream runs: the block handler is replaced over and over under a pacing thread that is calling it.
+    func blockHandlerCanChangeWhileStreaming() {
+        let out = CastOutput(format: CastFormat(sampleRate: 48_000, bitsPerSample: 24, channels: 2))
+        out.lead = 600                                  // far ahead of real time: the thread never rests
+        let feed = ZoneFeed(format: out.format, path: "/swap.flac")
+        let blocks = Counter()
+        let port = try! out.startStreaming()
+        expect((try? out.startStreaming()) == port, "starting again keeps the one server")
+        for _ in 0..<20_000 {
+            out.onBlock = { pcm, n in feed.push(pcm, frames: n); _ = blocks.n.add(1, ordering: .relaxed) }
+            out.onBlock = nil
+        }
+        out.onBlock = { pcm, n in feed.push(pcm, frames: n); _ = blocks.n.add(1, ordering: .relaxed) }
+        let end = Date().addingTimeInterval(5)
+        while blocks.n.load(ordering: .relaxed) < 10, Date() < end { Thread.sleep(forTimeInterval: 0.01) }
+        out.stop()
+        expect(blocks.n.load(ordering: .relaxed) >= 10 && feed.hub.framesPublished > 0, "the room was fed: \(blocks.n.load(ordering: .relaxed)) blocks")
+    }
+}
+
 // MARK: - a speaker in software
 
 /// The receiver side of CASTV2 as far as the media receiver goes. Feed it messages, get the answers.

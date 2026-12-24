@@ -33,6 +33,16 @@ struct RingTests {
         }
     }
 
+    func wrapAroundKeepsChannelsInPlace() {
+        let ring = RingBuffer(frames: 7, channels: 3)
+        var out = [Int32](repeating: 0, count: 15), next: Int32 = 0
+        for _ in 0..<40 {
+            let chunk: [Int32] = (0..<15).map { _ in defer { next += 1 }; return next }
+            expect(ring.write(chunk, frames: 5) == 5 && ring.read(into: &out, frames: 5) == 5)
+            expect(out == chunk)
+        }
+    }
+
     func truncateDropsOnlyTheTail() {
         let ring = RingBuffer(frames: 4096, channels: 1)
         let flag = Flag(); startConsumer(ring, flag: flag); defer { flag.on.store(false, ordering: .relaxed) }
