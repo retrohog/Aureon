@@ -132,7 +132,10 @@ struct StageInteractionTests {
                 click(r, CGPoint(x: x, y: home.map { Double($0.midY) } ?? 32))
                 left = r.m.tab != .player
             }
-            expect(left, "round \(round): a click on Home leaves the Gallery (home \(String(describing: home)), tab \(r.m.tab), host \(r.host.bounds.size))")
+            // what is under that point, from the window's outermost view inwards: names the culprit when the click goes elsewhere
+            let at = NSPoint(x: xs[0], y: r.host.bounds.height - (home.map { Double($0.midY) } ?? 32))
+            let under = r.win.contentView?.superview?.hitTest(at).map { String(describing: type(of: $0)) } ?? "nothing"
+            expect(left, "round \(round): a click on Home leaves the Gallery (home \(String(describing: home)), tab \(r.m.tab), host \(r.host.bounds.size), under it \(under), key \(r.win.isKeyWindow))")
             pump(1.5, r.host)
             let after = probe(r)
             expect(after.rail >= before.rail - 2 && after.bar >= before.bar - 1, "round \(round): after the Gallery the rail and the bar answer as before: \(after) vs \(before)")
