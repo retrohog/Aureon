@@ -21,6 +21,15 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 <br/>
 
+## Faster Soulseek downloads
+
+- **Slow senders no longer hold up your list.** Every song is asked for at once; before, three slow ones kept all the others waiting.
+- **A crawling download looks for someone faster.** When it stays under 100 KB/s, Aureon asks another person from your search who has the same file, and switches when they start sending.
+- **Best match counts speed.** People with a free slot and a good connection come first, before a bigger file at a crawl.
+- **Downloads keep their pace in the background**, also when the window is hidden and nothing is playing.
+
+<br/>
+
 ## Install
 
 1. Download **Aureon-0.7.0.dmg** for Apple Silicon, or **Aureon-0.7.0-universal.dmg** for Intel Macs.

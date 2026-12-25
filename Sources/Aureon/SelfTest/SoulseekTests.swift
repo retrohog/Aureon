@@ -572,6 +572,9 @@ extension SoulseekTests {
             }
         }
         expect(SlskRows.songs(three, filters: SlskFilters(), query: "charlie").map(\.name) == ["alpha", "Charlie", "Bravo"], "after free slots, names with the words searched for come first")
+        var crawl = three[1], quick = three[0]
+        crawl.speed = 20_000; quick.speed = 2_000_000; quick.freeSlot = true
+        expect(SlskRows.songs([crawl, quick], filters: SlskFilters()).map(\.user) == ["x", "y"], "someone fast comes before a better file at a crawl")
 
         // format and size filters, in both views
         func users(_ f: SlskFilters) -> [String] {
@@ -595,7 +598,7 @@ extension SoulseekTests {
         expect(RailDestination.rail.last == .soulseek && RailDestination.rail.filter { $0 == .soulseek }.count == 1, "Soulseek is always on the rail, last")
         expect(RailDestination.of(.soulseek) == .soulseek, "its page belongs to it")
         let fresh = SlskConfig(downloadsDir: URL(fileURLWithPath: "/tmp/d"), incompleteDir: URL(fileURLWithPath: "/tmp/i"))
-        expect(!fresh.sharing && fresh.maxDownloads == 3 && fresh.uploadSlots == 3, "sharing is off and three downloads run at once by default")
+        expect(!fresh.sharing && fresh.uploadSlots == 3, "sharing is off by default")
         expect(SlskPaths.destination(remote: "a\\b\\c.flac", in: fresh.downloadsDir).path.hasPrefix("/tmp/d/") && fresh.incompleteDir.path != fresh.downloadsDir.path, "the unfinished folder is not inside the downloads folder")
     }
 }
@@ -752,10 +755,76 @@ extension SoulseekTests {
     }
 }
 
+extension SoulseekTests {
+    /// Three people sending at a crawl do not keep a fourth from being asked.
+    func slowSendersDoNotHoldUpOthers() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        let file = bytes(300_000)
+        var slow: [FakeUploader] = []
+        defer { for u in slow { u.gate.signal(); u.stop() } }
+        for i in 0..<3 {
+            let u = FakeUploader(name: "slow\(i)", data: file, mode: .hold(1000), clientPort: { rig.client.listeningPort }); slow.append(u)
+            rig.server.addresses.value[u.name] = ("127.0.0.1", u.port)
+            rig.client.download(user: u.name, path: "S\\A\\B\\\(i).flac", size: UInt64(file.count))
+            expect(wait { rig.client.snapshotNow().downloads.last?.state == .transferring }, "slow sender \(i) is sending")
+        }
+        let up = FakeUploader(name: "alice", data: file, clientPort: { rig.client.listeningPort }); defer { up.stop() }
+        rig.server.addresses.value["alice"] = ("127.0.0.1", up.port)
+        rig.client.download(user: "alice", path: "S\\A\\B\\mine.flac", size: UInt64(file.count))
+        expect(wait(5) { rig.client.snapshotNow().downloads.last?.state == .finished }, "the fourth finishes while three crawl: \(rig.client.snapshotNow().downloads.map(\.state))")
+    }
+
+    /// A download that crawls moves to someone else from the search who has the same file.
+    func slowDownloadMovesToSomeoneFaster() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        rig.client.config.slowAfter = 0.5
+        let file = bytes(600_000), size = UInt64(file.count)
+        let slow = FakeUploader(name: "alice", data: file, mode: .hold(50_000), clientPort: { rig.client.listeningPort }); defer { slow.gate.signal(); slow.stop() }
+        let fast = FakeUploader(name: "bob", data: file, clientPort: { rig.client.listeningPort }); defer { fast.stop() }
+        rig.server.addresses.value["alice"] = ("127.0.0.1", slow.port); rig.server.addresses.value["bob"] = ("127.0.0.1", fast.port)
+        rig.client.search("same file")
+        expect(wait { rig.client.log.all().contains { $0.text.hasPrefix("FileSearch") } })
+        let token = UInt32(rig.client.log.all().last { $0.text.hasPrefix("FileSearch") }!.text.split(separator: " ").last!)!
+        let loop = SlskLoop(); loop.start(); defer { loop.stop() }
+        // carol's file has the name but not the size, so she is never asked
+        for (user, path, n) in [("bob", "Other\\X\\Y\\1.flac", size), ("carol", "S\\A\\B\\1.flac", size + 1)] {
+            let r = SlskSearchResponse(user: user, token: token, files: [SlskFileResult(path: path, size: n, ext: "flac", bitrate: nil, duration: nil, sampleRate: 44100, bitDepth: 16, vbr: false)], freeSlot: true, speed: 5_000_000, queueLength: 0)
+            _ = loop.connect(host: "127.0.0.1", port: rig.client.listeningPort, label: user) { l in
+                l.onConnect = { [unowned l] in l.send(SlskMessages.peerInit(user: "\(user) search", type: "P", token: 0)); l.send(SlskSearchResponse.encode(r)) }
+            }
+        }
+        expect(wait { rig.client.snapshotNow().resultCount == 2 }, "both results arrive")
+        rig.client.download(user: "alice", path: "S\\A\\B\\1.flac", size: size)
+        expect(wait(10) { rig.client.snapshotNow().downloads.first?.state == .finished }, "it finishes although alice stopped sending: \(rig.client.snapshotNow().downloads.map(\.state))")
+        let d = rig.client.snapshotNow().downloads
+        expect(d.count == 1 && d.first?.user == "bob" && fast.offsets.value == [0], "bob sent it, from the beginning: \(d.map(\.user)) \(fast.offsets.value)")
+        expect((try? Data(contentsOf: rig.downloads.appendingPathComponent("A/B/1.flac"))) == file, "the file is whole and in the place it was asked for")
+        expect(wait { ((try? FileManager.default.contentsOfDirectory(atPath: rig.incomplete.path)) ?? []).filter { $0.hasSuffix(".part") }.isEmpty }, "alice's half is gone")
+    }
+
+    /// How fast the client itself can take a file in, so that a slow download is never its doing.
+    func downloadsRunAtFullSpeed() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        let file = bytes(64 << 20)
+        let up = FakeUploader(name: "alice", data: file, clientPort: { rig.client.listeningPort }); defer { up.stop() }
+        rig.server.addresses.value["alice"] = ("127.0.0.1", up.port)
+        let t0 = Date()
+        rig.client.download(user: "alice", path: "S\\A\\B\\big.flac", size: UInt64(file.count))
+        expect(wait(30) { rig.client.snapshotNow().downloads.first?.state == .finished }, "64 MB arrive: \(rig.client.snapshotNow().downloads.map(\.state))")
+        let rate = 64 / Date().timeIntervalSince(t0)
+        FileHandle.standardError.write(Data(String(format: "soulseek download: %.0f MB/s\n", rate).utf8))
+        expect(rate > 20, "the client takes in \(Int(rate)) MB/s")
+    }
+}
+
 func soulseekTests() -> [(String, TestFn)] {
     let t = SoulseekTests()
     return [("slsk.longNames", t.longNamesAndLargeInputs), ("slsk.connectTwice", t.connectingTwiceOpensOneLink), ("slsk.deadOffers", t.offersThatLeadNowhere), ("slsk.wire", t.wireFormat), ("slsk.login", t.loginAndReconnect), ("slsk.noRealNetwork", t.realNetworkIsBlocked), ("slsk.search", t.searchResults),
             ("slsk.relay", t.searchResultsViaRelayedConnect), ("slsk.crowd", t.manyPeersAnswerAtOnce), ("slsk.download", t.downloadResumeAbortAndSize), ("slsk.downloadLinks", t.downloadsFinishWhenTheLinkArrivesInOtherWays), ("slsk.unreachable", t.peerUnreachable), ("slsk.slots", t.queuedDownloadsDoNotBlockOthers), ("slsk.cancelAll", t.cancelAllRemovesUnfinishedAndKeepsFinished),
             ("slsk.upload", t.uploadsMirrorTheShareList), ("slsk.log", t.protocolLogIsReadable), ("slsk.store", t.storeKeepsQueueAndLists), ("slsk.protection", t.playbackProtectionPausesTransfers), ("slsk.rows", t.rowsGroupFilterAndStayFast), ("slsk.off", t.soulseekIsOffUntilTurnedOn),  ("slsk.expand", { MainActor.assumeIsolated { t.expandingResultsStaysResponsive() } }),
-            ("slsk.fullTable", t.fullLinkTableMakesRoom), ("slsk.ghosts", t.unreachableUsersDoNotHoldUpOthers), ("slsk.deadRoutes", t.bothRoutesDeadFailsAtOnce), ("slsk.portMap", t.routerIsLeftAloneOnLoopback)]
+            ("slsk.fullTable", t.fullLinkTableMakesRoom), ("slsk.ghosts", t.unreachableUsersDoNotHoldUpOthers), ("slsk.deadRoutes", t.bothRoutesDeadFailsAtOnce), ("slsk.portMap", t.routerIsLeftAloneOnLoopback),
+            ("slsk.slowSenders", t.slowSendersDoNotHoldUpOthers), ("slsk.faster", t.slowDownloadMovesToSomeoneFaster), ("slsk.speed", t.downloadsRunAtFullSpeed)]
 }

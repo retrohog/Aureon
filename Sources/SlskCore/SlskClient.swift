@@ -16,8 +16,10 @@ public struct SlskConfig {
     public var mapPort = false
     public var downloadsDir: URL
     public var incompleteDir: URL
-    public var maxDownloads = 3
-    /// How many different people are being reached at once for waiting downloads; reaching someone does not use a download slot.
+    /// A download below this many bytes per second for `slowAfter` seconds looks for someone faster with the same file.
+    public var slowSpeed = 100_000.0
+    public var slowAfter: TimeInterval = 20
+    /// How many different people are being reached at once for waiting downloads.
     public var maxContacting = 8
     public var uploadSlots = 3
     public var sharing = false
@@ -177,6 +179,7 @@ public final class SlskClient: @unchecked Sendable {
     static let rowCap = 5000
 
     // transfers
+    struct Source { let user: String, path: String, speed: Double }
     final class Download {
         var info: SlskTransferInfo
         var token: UInt32?
@@ -184,7 +187,10 @@ public final class SlskClient: @unchecked Sendable {
         var part: URL
         var link: SlskLink?
         var retryAt: Date?
-        var contacting = false      // still reaching the person: no download slot used yet
+        var contacting = false      // still reaching the person
+        var others: [Source] = []   // people who offered the same file in the search it came from
+        var asked: Source?          // the one asked to take over because this download is slow
+        var slowSince: Date?
         var windowBytes: UInt64 = 0
         init(info: SlskTransferInfo, dest: URL, part: URL) { self.info = info; self.dest = dest; self.part = part }
     }
@@ -249,7 +255,9 @@ public final class SlskClient: @unchecked Sendable {
             let have = (try? FileManager.default.attributesOfItem(atPath: part.path)[.size] as? UInt64) ?? 0
             let info = SlskTransferInfo(id: self.nextTransferID, kind: .download, user: user, path: path, size: size, done: min(have, size), state: .waiting, speed: 0, attempts: 0)
             self.nextTransferID += 1
-            self.downloads.append(Download(info: info, dest: dest, part: part))
+            let d = Download(info: info, dest: dest, part: part)
+            d.others = self.otherSources(of: info)
+            self.downloads.append(d)
             self.persist(info, dest: dest)
             self.pump()
         }
@@ -508,7 +516,7 @@ public final class SlskClient: @unchecked Sendable {
     /// People with a transfer wanted or under way, or being reached right now.
     private func busyUsers() -> Set<String> {
         var users = Set(waiters.keys)
-        for d in downloads where d.info.state.isActive { users.insert(d.info.user) }
+        for d in downloads where d.info.state.isActive { users.insert(d.info.user); if let a = d.asked { users.insert(a.user) } }
         for u in uploads where u.info.state.isActive { users.insert(u.info.user) }
         return users
     }
@@ -629,7 +637,7 @@ public final class SlskClient: @unchecked Sendable {
         case SlskCode.transferRequest:
             guard let t = SlskTransferRequest.parse(f) else { return }
             log.add("←", "TransferRequest dir \(t.direction) \(t.path)")
-            if t.direction == 1, let d = downloads.first(where: { $0.info.user == user && $0.info.path == t.path && $0.info.state.isActive }) {
+            if t.direction == 1, let d = downloads.first(where: { $0.info.user == user && $0.info.path == t.path && $0.info.state.isActive }) ?? takeOver(user, t.path) {
                 d.token = t.token
                 if let s = t.size { d.info.size = s }
                 if Date() < pausedUntil { p.link.send(SlskMessages.transferResponse(token: t.token, allowed: false, reason: "Queued")); return }
@@ -701,15 +709,12 @@ public final class SlskClient: @unchecked Sendable {
         }
     }
 
-    /// Starts waiting downloads. Only those about to move or moving count against the limit; reaching a person has its own, wider one.
+    /// Asks for every waiting download. The people sending decide when each one starts, so a slow sender never keeps the rest from being asked for.
     private func pump() {
         // begin() can finish at once over an open link and come back here: the loop below is already on it
         guard !pumping else { return }
         shield()
         guard state.isOnline, Date() >= pausedUntil else { dirty = true; return }
-        // songs waiting in another person's queue, or waiting to try again, use no slot either
-        let moving = downloads.filter { $0.info.state == .transferring || ($0.info.state == .connecting && !$0.contacting) }.count
-        guard moving < config.maxDownloads else { dirty = true; return }
         pumping = true; defer { pumping = false }
         var calling = Set(downloads.filter { $0.contacting && $0.info.state == .connecting }.map(\.info.user))
         for d in downloads {
@@ -735,7 +740,7 @@ public final class SlskClient: @unchecked Sendable {
             guard let p else { fail(d, why ?? "Can't connect", final: false, quick: true); return }
             p.link.send(SlskMessages.queueUpload(d.info.path)); log.add("→", "QueueUpload \(d.info.path)")
             d.info.state = .queued(place: nil); dirty = true
-            pump()                                              // a slot may be free for the next one
+            pump()                                              // there is room to reach the next person
             q.asyncAfter(deadline: .now() + 3) { if case .queued = d.info.state, p.link.isOpen { p.link.send(SlskMessages.placeInQueueRequest(d.info.path)) } }
         }
     }
@@ -754,6 +759,58 @@ public final class SlskClient: @unchecked Sendable {
             q.asyncAfter(deadline: .now() + delay) { if case .retrying = d.info.state { self.pump() } }
         }
         persist(d.info, dest: d.dest); dirty = true; pump()
+    }
+
+    // MARK: slow downloads
+
+    /// People in the current search results with a file of the same name and size, those with a free slot and the fastest first.
+    private func otherSources(of i: SlskTransferInfo) -> [Source] {
+        var found: [Source] = []
+        for r in responses where r.freeSlot && r.user != i.user && Double(r.speed) > config.slowSpeed && !store.isBanned(r.user) {
+            if let f = r.files.first(where: { $0.size == i.size && $0.name.lowercased() == i.name.lowercased() }) { found.append(Source(user: r.user, path: f.path, speed: Double(r.speed))) }
+        }
+        return Array(found.sorted { $0.speed > $1.speed }.prefix(5))
+    }
+
+    /// Starting over with someone else pays when it should take less than half the time that is left here.
+    private func isWorthMoving(_ d: Download, to s: Source) -> Bool {
+        let left = Double(d.info.size - min(d.info.done, d.info.size))
+        return d.info.speed < config.slowSpeed && Double(d.info.size) / s.speed * 2 < left / max(d.info.speed, 1)
+    }
+
+    /// Asks the next person for a file that has been slow for a while. The slow download goes on until they start sending.
+    private func watchSpeed(_ d: Download) {
+        guard d.info.state == .transferring, d.info.speed < config.slowSpeed, Date() >= pausedUntil else { d.slowSince = nil; return }
+        guard let since = d.slowSince else { d.slowSince = Date(); return }
+        guard Date().timeIntervalSince(since) > config.slowAfter else { return }
+        d.slowSince = Date()
+        guard let i = d.others.firstIndex(where: { isWorthMoving(d, to: $0) }) else { return }
+        let s = d.others.remove(at: i)
+        d.asked = s
+        ensurePeer(s.user) { [self] p, _ in
+            guard let p, d.asked?.user == s.user, d.info.state == .transferring else { return }
+            p.link.send(SlskMessages.queueUpload(s.path)); log.add("→", "\(d.info.name) is slow from \(d.info.user), asking \(s.user)")
+        }
+    }
+
+    /// The download that `user` was asked to take over, moved to them, or nil when it is no longer needed. The new file starts from the beginning:
+    /// two files of one name and size can still differ.
+    private func takeOver(_ user: String, _ path: String) -> Download? {
+        guard let d = downloads.first(where: { $0.asked?.user == user && $0.asked?.path == path }), let s = d.asked else { return nil }
+        d.asked = nil
+        guard d.info.state.isActive, d.info.state != .connecting, d.info.state != .transferring || isWorthMoving(d, to: s) else { return nil }
+        log.add("·", "\(d.info.name) moves from \(d.info.user) to \(user)")
+        let old = d.part, link = d.link
+        d.link = nil; d.slowSince = nil; d.retryAt = nil
+        if let p = peers.values.first(where: { $0.dl === d }), let w = p.writer {
+            p.writer = nil; p.dl = nil
+            w.finish { _ in try? FileManager.default.removeItem(at: old) }
+        } else { try? FileManager.default.removeItem(at: old) }
+        link?.close()
+        d.info.user = user; d.info.path = path; d.info.done = 0; d.info.speed = 0; d.info.attempts = 0
+        d.part = config.incompleteDir.appendingPathComponent(SlskPaths.partName(user: user, remote: path))
+        persist(d.info, dest: d.dest)
+        return d
     }
 
     private func transferLinkLost(_ d: Download) {
@@ -957,6 +1014,7 @@ public final class SlskClient: @unchecked Sendable {
         var down = 0.0, up = 0.0
         for d in downloads { let s = Double(d.windowBytes) / 0.25; d.info.speed = d.info.speed * 0.5 + s * 0.5; d.windowBytes = 0; if d.info.state == .transferring { down += d.info.speed } else { d.info.speed = 0 } }
         for u in uploads { let s = Double(u.windowBytes) / 0.25; u.info.speed = u.info.speed * 0.5 + s * 0.5; u.windowBytes = 0; if u.info.state == .transferring { up += u.info.speed } else { u.info.speed = 0 } }
+        for d in downloads { watchSpeed(d) }
         if down != downSpeed || up != upSpeed { dirty = true }
         downSpeed = down; upSpeed = up
         if state.isOnline, Date().timeIntervalSince(lastPing) > 300 { lastPing = Date(); server?.send(SlskMessages.ping) }

@@ -247,7 +247,7 @@ enum SlskRows {
         switch sort {
         case .best:
             let name = words.isEmpty ? "" : SlskAudio.fileName(f.path).lowercased()
-            k.a = r.freeSlot ? 1 : 0
+            k.a = readiness(free: r.freeSlot, speed: Int(r.speed))
             k.b = words.reduce(0) { $0 + (name.contains($1) ? 1 : 0) }      // a word may be the artist, which is in the folder
             k.c = SlskAudio.quality(f)
             k.d = Int(r.speed)
@@ -261,10 +261,13 @@ enum SlskRows {
         return k
     }
 
+    /// Free slots first, and among them people who usually send at 250 KB/s or more: a better file is no use at a crawl.
+    private static func readiness(free: Bool, speed: Int) -> Int { (free ? 2 : 0) + (speed >= 256_000 ? 1 : 0) }
+
     private static func key(for row: SlskRow, sort: SlskSort) -> SlskSortKey {
         var k = SlskSortKey(tie: row.id)
         switch sort {
-        case .best: k.a = row.freeSlot ? 1 : 0; k.b = row.files.count; k.c = row.speed
+        case .best: k.a = readiness(free: row.freeSlot, speed: row.speed); k.b = row.files.count; k.c = row.speed
         case .name: k.text = row.title.lowercased()
         case .size: k.a = Int(clamping: row.bytes)
         case .quality: k.a = row.files.map(SlskAudio.quality).max() ?? 0
@@ -342,6 +345,7 @@ final class SoulseekModel: ObservableObject {
     private(set) var client: SlskClient?
     private var store: SlskStore?
     private var rowTask: Task<Void, Never>?
+    private var activity: NSObjectProtocol?
     private var shareTask: Task<Void, Never>?
     private var lastResultCount = -1
     /// The words of the search whose results are shown (the field may hold something newer).
@@ -495,9 +499,16 @@ final class SoulseekModel: ObservableObject {
     private func take(_ snap: SlskSnapshot) {
         let results = snap.resultCount
         snapshot = snap
+        keepRunning(snap.state.isOnline && snap.activeCount > 0)
         if results != lastResultCount { lastResultCount = results; rebuildRows() }
         if panelOpen || page == .log { log = Array((client?.log.all() ?? []).suffix(400)) }
         if snap.state.isOnline, sharing { scheduleShareRebuild(initial: true) }
+    }
+
+    /// Without this macOS slows the app down while its window is hidden and nothing plays, and transfers with it.
+    private func keepRunning(_ on: Bool) {
+        if on, activity == nil { activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Soulseek transfers") }
+        else if !on, let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
 
     private func rebuildRows() {

@@ -344,7 +344,7 @@ Listed so nothing here is a surprise:
 
 A native client for the Soulseek network, built into the player. It is off until you switch it on in **Settings → General**, and nothing connects until you sign in with your own account.
 
-- **Search and downloads.** Search the network, filter by lossless, free slot or bit depth, and download with resume. Up to three downloads run at once, and a failed one is retried with a growing delay before it is marked as needing attention.
+- **Search and downloads.** Search the network, filter by lossless, free slot or bit depth, and download with resume. Every song is asked for at once, a slow download moves to someone faster with the same file, and a failed one is retried with a growing delay before it is marked as needing attention.
 - **Clean files.** Downloads are written to a hidden folder (`~/Music/Aureon Soulseek/.incomplete`) and moved into `Downloads` in one step once the size matches. Finished albums join your library once, with the files unchanged.
 - **Sharing is your choice.** Sharing is a separate switch, off by default; only folders you tick are shared, under share names that never contain your folders or your user name. Uploads are taken in turn per user, with a slot limit and an optional speed limit.
 - **People.** Browse another user's shares, send private messages, join rooms, block users, keep a wishlist.
