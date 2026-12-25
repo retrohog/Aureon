@@ -19,7 +19,6 @@ public struct SlskConfig {
     /// A download below this many bytes per second for `slowAfter` seconds looks for someone faster with the same file.
     public var slowSpeed = 100_000.0
     public var slowAfter: TimeInterval = 20
-    /// How many different people are being reached at once for waiting downloads.
     public var maxContacting = 8
     public var uploadSlots = 3
     public var sharing = false
@@ -187,9 +186,9 @@ public final class SlskClient: @unchecked Sendable {
         var part: URL
         var link: SlskLink?
         var retryAt: Date?
-        var contacting = false      // still reaching the person
-        var others: [Source] = []   // people who offered the same file in the search it came from
-        var asked: Source?          // the one asked to take over because this download is slow
+        var contacting = false
+        var others: [Source] = []
+        var asked: Source?
         var slowSince: Date?
         var windowBytes: UInt64 = 0
         init(info: SlskTransferInfo, dest: URL, part: URL) { self.info = info; self.dest = dest; self.part = part }
@@ -763,7 +762,6 @@ public final class SlskClient: @unchecked Sendable {
 
     // MARK: slow downloads
 
-    /// People in the current search results with a file of the same name and size, those with a free slot and the fastest first.
     private func otherSources(of i: SlskTransferInfo) -> [Source] {
         var found: [Source] = []
         for r in responses where r.freeSlot && r.user != i.user && Double(r.speed) > config.slowSpeed && !store.isBanned(r.user) {
@@ -778,7 +776,7 @@ public final class SlskClient: @unchecked Sendable {
         return d.info.speed < config.slowSpeed && Double(d.info.size) / s.speed * 2 < left / max(d.info.speed, 1)
     }
 
-    /// Asks the next person for a file that has been slow for a while. The slow download goes on until they start sending.
+    /// The slow download goes on until the next person starts sending, so nothing is lost if they never do.
     private func watchSpeed(_ d: Download) {
         guard d.info.state == .transferring, d.info.speed < config.slowSpeed, Date() >= pausedUntil else { d.slowSince = nil; return }
         guard let since = d.slowSince else { d.slowSince = Date(); return }
@@ -793,7 +791,7 @@ public final class SlskClient: @unchecked Sendable {
         }
     }
 
-    /// The download that `user` was asked to take over, moved to them, or nil when it is no longer needed. The new file starts from the beginning:
+    /// The new file starts from the beginning:
     /// two files of one name and size can still differ.
     private func takeOver(_ user: String, _ path: String) -> Download? {
         guard let d = downloads.first(where: { $0.asked?.user == user && $0.asked?.path == path }), let s = d.asked else { return nil }

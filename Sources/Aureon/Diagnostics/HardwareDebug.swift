@@ -20,7 +20,7 @@ struct DiagStep: Codable, Identifiable {
         let c = try d.container(keyedBy: CodingKeys.self)
         title = try c.decode(String.self, forKey: .title); status = try c.decode(Status.self, forKey: .status); detail = try c.decode(String.self, forKey: .detail)
     }
-    var symbol: String { switch status { case .pass: "✓"; case .warn: "⚠"; case .fail: "✗"; case .info: "·"; case .skip: "–" } }
+    var symbol: String { switch status { case .pass: "✓"; case .warn: "!"; case .fail: "✗"; case .info: "·"; case .skip: "–" } }
 }
 
 struct DiagReport: Codable {

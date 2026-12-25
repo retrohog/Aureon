@@ -1,9 +1,7 @@
 import SwiftUI
 import AppKit
 
-// The Albums page as a shelf: every album is a coloured spine, and the one pulled out shows its cover and songs.
 
-/// The colours a cover gives its spine and the card beside it when the record is pulled out.
 struct ShelfTint: Equatable, Sendable {
     var spine: RGB, spineInk: RGB
     var ground: RGB, quiet: RGB, accent: RGB, onAccent: RGB
@@ -26,7 +24,6 @@ struct ShelfTint: Equatable, Sendable {
         return ShelfTint(main: hues[0], second: hues[1], mean: mean(of: image) ?? hues[0])
     }
 
-    /// An album without a cover: colours that follow from its title.
     static func fallback(_ title: String) -> ShelfTint {
         let p = ArtPalette.fallback(seed: title)
         return ShelfTint(main: p.accent, second: p.accent, mean: p.grid[4])
@@ -50,19 +47,18 @@ enum ShelfMath {
     static let spine: CGFloat = 45
     static let card: CGFloat = 300
 
-    /// The height of the shelf, which is also the side of the open cover: as large as the page allows with a spine still showing on either side.
+    /// Also the side of the open cover, so it stops where a spine still shows on either side.
     static func side(width: CGFloat, height: CGFloat) -> CGFloat {
         max(240, min(640, height - 200, width - card - 2 * spine))
     }
 
-    /// The letter a title or name is filed under ("#" for digits and everything outside A to Z).
     static func letter(_ name: String) -> Character {
         guard let c = LibraryStore.fold(name).first, ("a"..."z").contains(c) else { return "#" }
         return Character(c.uppercased())
     }
 }
 
-/// Which record is pulled out, with its songs and large cover, and the colours of the spines seen so far. Kept by the library, so the shelf is as it was left.
+/// Kept by the library, so the shelf is as it was left.
 @MainActor
 final class ShelfModel: ObservableObject {
     struct Record { var id: String; var tracks: [TrackDTO]; var cover: NSImage? }
@@ -83,7 +79,6 @@ final class ShelfModel: ObservableObject {
         query = q
     }
 
-    /// After a page of albums has arrived: the open place takes the album that is there now.
     func refresh(from pager: AlbumPager) {
         if pager.total > 0, open >= pager.total { open = pager.total - 1; album = nil }
         if let a = pager.peek(open), a != album { album = a }
@@ -192,7 +187,6 @@ struct ShelfAlbums: View {
     }
 }
 
-/// The condensed face of the spines and the big title. It comes with macOS.
 private func shelfFace(_ size: CGFloat, bold: Bool = false) -> Font { .custom(bold ? "AvenirNextCondensed-Bold" : "AvenirNextCondensed-DemiBold", fixedSize: size) }
 
 private struct ShelfSpine: View {
@@ -240,7 +234,6 @@ private struct ShelfMenu: View {
     }
 }
 
-/// The record that is pulled out: its cover, and a card in the cover's colour with the songs.
 private struct ShelfRecord: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var art: AlbumArt
@@ -316,7 +309,6 @@ private struct ShelfRecord: View {
             .buttonStyle(.plain).help(name).accessibilityLabel(name)
     }
 
-    /// "1958 · 42 min · 24-bit, 192 kHz"
     private var meta: String {
         var parts = [album.year.map(String.init)].compactMap { $0 }
         let minutes = Int((tracks.reduce(0) { $0 + $1.duration } / 60).rounded())

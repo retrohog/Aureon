@@ -291,7 +291,7 @@ func cmdPlay(_ args: [String]) throws {
                 let raw = st.sourceInfo ?? info
                 print("▶ \(((files[min(st.trackIndex, files.count - 1)]) as NSString).lastPathComponent): \(raw.codec) \(raw.sourceBits)-bit \(Int(raw.sampleRate)) Hz \(raw.channels) ch")
                 for l in st.pipeline { print("  · \(l)") }
-                for l in st.rtStages { print("  ⚙ \(l)") }
+                for l in st.rtStages { print("  - \(l)") }
                 for l in st.pathLines { print("  → \(l)") }
                 print("  stream: \(Int(info.sampleRate)) Hz\(info.isDoP ? " DoP" : "") — \(st.bitPerfect ? "bit-perfect" : "processed")")
             }

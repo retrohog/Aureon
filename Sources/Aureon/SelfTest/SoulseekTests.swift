@@ -756,7 +756,6 @@ extension SoulseekTests {
 }
 
 extension SoulseekTests {
-    /// Three people sending at a crawl do not keep a fourth from being asked.
     func slowSendersDoNotHoldUpOthers() {
         let rig = Rig(); defer { rig.close() }
         expect(rig.online())
@@ -775,7 +774,6 @@ extension SoulseekTests {
         expect(wait(5) { rig.client.snapshotNow().downloads.last?.state == .finished }, "the fourth finishes while three crawl: \(rig.client.snapshotNow().downloads.map(\.state))")
     }
 
-    /// A download that crawls moves to someone else from the search who has the same file.
     func slowDownloadMovesToSomeoneFaster() {
         let rig = Rig(); defer { rig.close() }
         expect(rig.online())

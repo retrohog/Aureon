@@ -4,7 +4,6 @@ import AppKit
 
 nonisolated(unsafe) private var shelfKeepAlive: [AnyObject] = []
 
-/// The Albums shelf: its colours, where a letter begins, what is saved, and that the open record fits.
 struct ShelfTests {
     func everyTintIsReadable() {
         var seed: UInt64 = 11
