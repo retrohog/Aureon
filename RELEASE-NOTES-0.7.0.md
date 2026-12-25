@@ -39,6 +39,37 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 <br/>
 
+## A new icon
+
+A black record on cream paper, with the planet as its label.
+
+<br/>
+
+## Faster
+
+- **Large libraries open and search faster.** The library now has proper indexes, so finding a song no longer means reading through all of them. Your library is updated once, the first time you open 0.7.
+- **Typing in the Songs filter stays smooth.** A word is looked up once, not again for every letter.
+- **Less work while music plays.** A full buffer no longer makes the window redraw itself.
+- **Long download lists scroll smoothly**, and Soulseek results ask the disk for much less.
+
+<br/>
+
+## Fixes
+
+- Renaming a file by changing only capital letters no longer shows it as a duplicate. Before, removing that duplicate could put the only copy in the Trash.
+- Choosing another song while paused now plays it.
+- Shuffle and repeat are remembered after you quit.
+- A short network drop no longer cuts off a streamed song when the connection is already back.
+- Play Next works on a queue restored at launch: the songs go after the one that is waiting, not before it.
+- Songs from cloud storage and music servers can be played again from History.
+- Finished Soulseek downloads reach your library even when another download is still queued.
+- A cancelled or refused Soulseek download can be started again from the search results.
+- Soulseek downloads waiting in someone's queue are asked for again after a reconnect.
+- "Pause all" stays paused while high-resolution music plays from the network.
+- A download that ran out of disk space no longer leaves a damaged file behind.
+
+<br/>
+
 ## Install
 
 1. Download **Aureon-0.7.0.dmg** for Apple Silicon, or **Aureon-0.7.0-universal.dmg** for Intel Macs.
