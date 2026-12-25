@@ -69,7 +69,7 @@ struct ShelfTests {
         let store = try! LibraryStore()
         store.upsert(PerfData.items(albums: 120))
         let m = PlayerModel(), pager = AlbumPager(), shelf = ShelfModel()
-        [m, pager, shelf].forEach { shelfKeepAlive.append($0) }
+        shelfKeepAlive += [m, pager, shelf] as [AnyObject]
         pager.store = store
         LayoutProbe.enabled = true
         defer { LayoutProbe.enabled = false }
