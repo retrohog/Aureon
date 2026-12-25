@@ -12,7 +12,7 @@
 
 <br/><br/>
 
-<img src="Docs/images/0.6/hero.jpg" alt="Aureon: the library with album covers and the player bar, with the setup and Sound pages behind it" width="100%" />
+<img src="Docs/images/0.7/shelf.jpg" alt="Aureon: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
 
 </div>
 

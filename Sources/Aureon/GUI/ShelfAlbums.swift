@@ -52,7 +52,7 @@ enum ShelfMath {
 
     /// The height of the shelf, which is also the side of the open cover: as large as the page allows with a spine still showing on either side.
     static func side(width: CGFloat, height: CGFloat) -> CGFloat {
-        max(240, min(640, height - 250, width - card - 2 * spine))
+        max(240, min(640, height - 200, width - card - 2 * spine))
     }
 
     /// The letter a title or name is filed under ("#" for digits and everything outside A to Z).
