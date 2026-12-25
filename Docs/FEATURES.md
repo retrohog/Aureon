@@ -144,7 +144,7 @@ The engine is complete: a C++ overlap-add and watchdog core (`AureonNeuralCore`)
 
 ### Library
 - **Core Data library** with multi-valued artists, composers, conductors, ensembles and soloists; work, movement, opus and catalog number. Browse **Composer → Work → Recordings → Movements** for classical music. See [LIBRARY.md](LIBRARY.md).
-- **Albums, Artists, Songs** pages with sorting, quality filters, A–Z grouping, grid or list, and a cover-size slider. Hi-res marks on album art.
+- **Albums, Artists, Songs** pages with sorting, quality filters, A–Z grouping, a shelf, grid or list, and a cover-size slider. The shelf shows every album as a coloured spine and opens the one you pull out. Hi-res marks on album art.
 - **Always current without rescanning.** An FSEvents watcher notices changes, including those made while Aureon was closed (it replays the history since the last event it handled), and compares only the files that changed. A full sweep still runs every 14 days. A folder that suddenly lists empty (an unplugged drive) is never wiped.
 - **Liked Songs and playlists**, a heart on every song, and "Add to Playlist" in every song menu.
 - **Smart playlists** filled by rules, **M3U** import and export, and **CUE sheets**: any track of a one-file album can be started, and playback runs on from there.

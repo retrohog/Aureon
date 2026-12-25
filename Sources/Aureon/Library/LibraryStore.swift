@@ -989,6 +989,17 @@ extension LibraryStore {
         ctx.performAndWait { (try? ctx.count(for: albumRequest(q))) ?? 0 }
     }
 
+    /// Where the albums filed under `letter` (A to Z) begin when the query sorts by title or artist.
+    func releaseOffset(_ q: AlbumQuery, letter: Character) -> Int {
+        guard let a = letter.lowercased().unicodeScalars.first, let after = Unicode.Scalar(a.value + 1) else { return 0 }
+        let key = q.sort == .artist ? "sortArtist" : "sortTitle"
+        let r = albumRequest(q)
+        // everything in front of the letter: names below it, or, from Z to A, names past the last one that starts with it
+        let front = q.ascending ? NSPredicate(format: "%K < %@", key, String(a)) : NSPredicate(format: "%K >= %@", key, String(after))
+        r.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [r.predicate, front].compactMap { $0 })
+        return ctx.performAndWait { (try? ctx.count(for: r)) ?? 0 }
+    }
+
     func release(id: String) -> ReleaseDTO? { ctx.performAndWait { one("Release", "uid == %@", id).map(releaseDTO) } }
     func hasParty(id: String) -> Bool { ctx.performAndWait { one("Party", "uid == %@", id) != nil } }
 

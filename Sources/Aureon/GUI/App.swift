@@ -291,6 +291,7 @@ extension DemoData {
     let model = PlayerModel()
     let env = ProcessInfo.processInfo.environment
     if let t = env["AUREON_TAB"], let tab = Tab(rawValue: t) { model.tab = tab }
+    if env["AUREON_SHELF"] != nil { var o = model.options(for: .albums); o.shelf = true; model.setOptions(o, for: .albums) }
     if let s = env["AUREON_SECTION"], let sec = SettingsSection(rawValue: s) { model.settingsSection = sec }
     let files = env["AUREON_DEMO_ART"] != nil && !files.isEmpty ? DemoData.taggedCopies(of: files[0]) : files
     model.add(urls: files.map { URL(fileURLWithPath: $0) })

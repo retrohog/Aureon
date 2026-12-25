@@ -191,6 +191,7 @@ struct ViewOptions: Codable, Equatable {
     var ascending = true
     var quality: QualityFilter = .all
     var list = false              // grid or list
+    var shelf: Bool?              // albums as spines on a shelf; optional, so options saved by older versions still load
     var size = 0.3                // 0…1: cover size in grids
     var letters = true           // group lists under A–Z headers
 

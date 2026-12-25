@@ -131,12 +131,14 @@ struct LibraryPage: View {
     let tab: Tab
 
     private var opts: ViewOptions { m.options(for: tab) }
+    private var shelved: Bool { tab == .albums && opts.shelf == true }
     private func update(_ f: (inout ViewOptions) -> Void) { var o = opts; f(&o); m.setOptions(o, for: tab) }
 
     var body: some View {
         if let focus = lib.focus { PersonFocusPage(graph: focus, lib: lib).id(focus.person.id) }
         else if lib.stats.tracks == 0 && !lib.importing { empty }
         else if lib.selectedID != nil, tab != .songs { detailPage }
+        else if shelved { shelfPage }
         else { listPage }
     }
 
@@ -160,10 +162,11 @@ struct LibraryPage: View {
             }
             if tab == .albums || tab == .artists {
                 HStack(spacing: 2) {
-                    viewToggle("square.grid.2x2", on: !opts.list) { update { $0.list = false } }
-                    viewToggle("list.bullet", on: opts.list) { update { $0.list = true } }
+                    if tab == .albums { viewToggle("books.vertical", "Shelf", on: shelved) { update { $0.shelf = true } } }
+                    viewToggle("square.grid.2x2", "Grid", on: !shelved && !opts.list) { update { $0.shelf = nil; $0.list = false } }
+                    viewToggle("list.bullet", "List", on: !shelved && opts.list) { update { $0.shelf = nil; $0.list = true } }
                 }.padding(3).background(Capsule().fill(Brand.panel2))
-                if !opts.list {
+                if !shelved && !opts.list {
                     ValueSlider(value: Binding(get: { opts.size }, set: { v in update { $0.size = v } }), in: 0...1).controlSize(.mini).frame(width: 70).help("Cover size")
                 }
             }
@@ -179,11 +182,11 @@ struct LibraryPage: View {
         }
     }
 
-    private func viewToggle(_ symbol: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+    private func viewToggle(_ symbol: String, _ name: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(Typo.sans(13, .regular)).foregroundStyle(on ? Brand.panel : Brand.inkSecondary)
                 .frame(width: 30, height: 28).background(Circle().fill(on ? Brand.ink : Color.clear)).contentShape(Circle())
-        }.buttonStyle(.plain).accessibilityLabel(symbol == "list.bullet" ? "List" : "Grid").accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(.plain).help(name).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// "1,284 albums · 48,210 songs · 4 folders" (or the import's progress while it runs).
@@ -224,6 +227,15 @@ struct LibraryPage: View {
     }
 
     // MARK: list level
+
+    private var shelfPage: some View {
+        GeometryReader { g in
+            PageScaffold(title: "Library", subtitle: libraryLine, trailing: { toolbar }) {
+                DuplicateBanner(lib: lib)
+                ShelfAlbums(pager: lib.pager, shelf: lib.shelf, query: AlbumQuery(opts, search: lib.search), side: ShelfMath.side(width: g.size.width, height: g.size.height), openPage: { lib.selectedID = $0.id })
+            }
+        }
+    }
 
     @ViewBuilder private var listPage: some View {
         PageScaffold(title: "Library", subtitle: libraryLine, trailing: { toolbar }) {

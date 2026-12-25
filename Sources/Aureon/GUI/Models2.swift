@@ -34,6 +34,7 @@ final class LibraryModel: ObservableObject {
     var onReplace: (([TrackDTO]) -> Void)?
     /// The albums page, a page at a time (see AlbumPager). `albums` is what it holds at the moment, not the whole library.
     let pager = AlbumPager()
+    let shelf = ShelfModel()
     var albums: [ReleaseDTO] { pager.resident }
     /// The album whose detail page is open.
     @Published var selectedAlbum: ReleaseDTO?
