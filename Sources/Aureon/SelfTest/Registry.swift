@@ -7,6 +7,7 @@ func extraTests() -> [(String, TestFn)] {
     t += soulseekTests()
     t += stageInteractionTests()
     t += railTests()
+    t += layoutTests()
     t += shelfTests()
     t += setupTests()
     t += podcastTests()

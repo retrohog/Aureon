@@ -21,7 +21,7 @@ struct HomePage: View {
         }
         .underChrome(chrome, inset: inset)
         .background(alignment: .top) {
-            LinearGradient(colors: [m.hero.palette.accent.color.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom).frame(height: 300).allowsHitTesting(false)
+            LinearGradient(colors: [m.hero.palette.accent.color.opacity(m.layout.coverTint ? 0.22 : 0), .clear], startPoint: .top, endPoint: .bottom).frame(height: 300).allowsHitTesting(false)
         }
         .onAppear { home.load(l.store, tracks: l.stats.tracks) }
         .onChangeCompat(of: l.stats.tracks) { _, n in home.load(l.store, tracks: n) }
@@ -29,21 +29,31 @@ struct HomePage: View {
 
     @ViewBuilder private var mixContent: some View {
         if let mix = home.mix {
-            header(mix)
-            HStack(spacing: 8) {
-                ForEach(HomeFilter.allCases) { f in PillChip(title: f.title, on: home.filter == f) { withAnimation(Motion.touch) { home.filter = f } } }
-            }.padding(.top, 18)
-            let quick = Array(home.visibleQuick().prefix(8))
-            if !quick.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
-                    ForEach(quick) { QuickTile(album: $0) }
-                }.padding(.top, 18)
+            let quick = Array(home.visibleQuick().prefix(8)), shelves = home.visibleShelves()
+            let sections = m.layout.homeSections(mix: shelves.map(\.shelf.id))
+            if m.layout.greeting { header(mix) }
+            if m.layout.moodChips {
+                HStack(spacing: 8) {
+                    ForEach(HomeFilter.allCases) { f in PillChip(title: f.title, on: home.filter == f) { withAnimation(Motion.touch) { home.filter = f } } }
+                }.padding(.top, m.layout.greeting ? 18 : 0)
             }
-            ForEach(home.visibleShelves(), id: \.shelf.id) { s in
-                HomeShelfView(shelf: s.shelf, items: s.items).padding(.top, 26)
+            ForEach(sections) { section in
+                switch section {
+                case .quick:
+                    if !quick.isEmpty {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+                            ForEach(quick) { QuickTile(album: $0) }
+                        }.padding(.top, 18)
+                    }
+                case .stations:
+                    if !radio.favorites.isEmpty { stations.padding(.top, 26) }
+                default:
+                    if let s = shelves.first(where: { $0.shelf.id == section.rawValue }) { HomeShelfView(shelf: s.shelf, items: s.items).padding(.top, 26) }
+                }
             }
-            if !radio.favorites.isEmpty { stations.padding(.top, 26) }
-            if home.visibleQuick().isEmpty && home.visibleShelves().isEmpty {
+            if sections.isEmpty {
+                Text("Every section of Home is switched off. Turn some on in Customise.").font(Typo.callout).foregroundStyle(Brand.inkSecondary).padding(.top, 32)
+            } else if quick.isEmpty && shelves.isEmpty {
                 Text("Nothing in this mix matches “\(home.filter.title)” yet. Try another chip, or press Refresh mix.").font(Typo.callout).foregroundStyle(Brand.inkSecondary).padding(.top, 32)
             }
         } else {
@@ -173,7 +183,7 @@ struct HomeShelfView: View {
                 Spacer()
                 Button("Show all") { m.tab = .albums }.buttonStyle(.plain).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary)
             }
-            ShelfRow(minCell: 150 * Look.current.density.cover + 20) {
+            ShelfRow(minCell: 150 * Look.current.density.cover * CGFloat(m.layout.homeCover) + 20) {
                 ForEach(items) { a in AlbumCard(album: a) { m.tab = .albums; m.library.selectedID = a.id } }
             }
             .clipped()
@@ -272,6 +282,7 @@ enum SettingsIndex {
         .init(title: "Signal path and format tags", section: .nowPlaying, words: "lossless hi-res quality"),
         .init(title: "Hide the controls when the pointer rests", section: .nowPlaying, words: "idle fade top bar"),
         .init(title: "Seek bar", section: .nowPlaying, words: "waveform line scrubber progress"),
+        .init(title: "Customise the window: sidebar, Home, player bar, corners", section: .appearance, words: "layout arrange sidebar columns volume slider hide move"),
         .init(title: "Mini player: form", section: .miniPlayer, words: "bar strip card popover"),
         .init(title: "Mini player: background and opacity", section: .miniPlayer, words: "solid gradient blur transparent"),
         .init(title: "Mini player: keep on top, every desktop, remember place", section: .miniPlayer, words: "float pin spaces"),
@@ -429,6 +440,9 @@ struct AppearanceSettings: View {
     var body: some View {
         VStack(spacing: 16) {
             preview
+            Card(title: "Window", subtitle: "Move and hide the sidebar, the sections of Home and the buttons of the player bar, and keep whole layouts") {
+                Button("Customise the window") { if !m.customising { m.toggleCustomise() } }.buttonStyle(.rule)
+            }
             Card(title: "Theme", subtitle: "Twelve colours and true black AMOLED, each with a dark and a light side. The whole interface follows them") { ThemePicker() }
             Card(title: "Window edge", subtitle: "A very faint shade that falls in from the rim of the window, on every page. Off by default") {
                 SegmentedChoice(selection: $m.look.windowEdge, items: WindowEdgeStrength.allCases, label: { $0.title }, singleLine: true)

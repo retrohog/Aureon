@@ -12,15 +12,16 @@ enum Metrics {
     static let hairline: CGFloat = 0.5
 
     /// The corners of the shell: the main panel, a card, a control, a tag.
-    static let panelRadius: CGFloat = 16
-    static let cardRadius: CGFloat = 14
-    static let controlRadius: CGFloat = 10
-    static let tagRadius: CGFloat = 6
+    static var panelRadius: CGFloat { 16 * corner }
+    static var cardRadius: CGFloat { 14 * corner }
+    static var controlRadius: CGFloat { 10 * corner }
+    static var tagRadius: CGFloat { 6 * corner }
+    private static var corner: CGFloat { WindowLayout.current.corners.factor }
 
     /// Any corner radius that is asked for, kept within what the shell uses (1…20 points; tiny radii on bars and ticks stay as they are).
     static func radius(_ r: CGFloat) -> CGFloat {
         if r < 2.5 { return r }
-        return max(Metrics.tagRadius, min(r, 20))
+        return max(Metrics.tagRadius, min(r, 20) * corner)
     }
 
     /// The nearest step of the 4-point grid (4, 8, 12, 16, …); used for values that came from the old, free-hand layout.

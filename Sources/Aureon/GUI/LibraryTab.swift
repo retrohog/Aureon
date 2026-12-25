@@ -160,6 +160,7 @@ struct LibraryPage: View {
                     Picker("Quality", selection: Binding(get: { opts.quality }, set: { v in update { $0.quality = v } })) { ForEach(QualityFilter.allCases) { Text($0.label).tag($0) } }.pickerStyle(.inline)
                 }
             }
+            if tab == .songs { ColumnsButton() }
             if tab == .albums || tab == .artists {
                 HStack(spacing: 2) {
                     if tab == .albums { viewToggle("books.vertical", "Shelf", on: shelved) { update { $0.shelf = true } } }
@@ -758,6 +759,10 @@ struct SongList: View {
     var playlistID: String? = nil
     /// The letter groups are expensive for a big library: computed once per list, not on every redraw (the player state redraws this view often).
     @StateObject private var groups = Box<(key: Int, value: [(letter: String, items: [TrackDTO])])?>(nil)
+    @StateObject private var width = Box<CGFloat>(1000)
+
+    /// The chosen columns are for the Songs page (the list with a header); albums, playlists and results keep their own.
+    private var columns: [SongColumn] { sortHeader ? SongColumn.fitting(m.layout.shownColumns, width: width.v) : (numbered || !showArtist ? [] : SongColumn.standard) }
 
     private func grouped() -> [(letter: String, items: [TrackDTO])] {
         var h = Hasher(); h.combine(tracks.count); h.combine(tracks.first?.id); h.combine(tracks.last?.id); h.combine(tracks.dropFirst(tracks.count / 2).first?.id)
@@ -769,27 +774,28 @@ struct SongList: View {
     }
 
     var body: some View {
-        let nowPath = m.isActive ? m.current?.path : nil
+        let nowPath = m.isActive ? m.current?.path : nil, cols = columns
         VStack(spacing: 0) {
-            if sortHeader { header }
+            if sortHeader { header(cols) }
             LazyVStack(spacing: 0) {
                 if letters {
                     ForEach(grouped(), id: \.letter) { g in
                         LetterHeader(letter: g.letter)
-                        ForEach(Array(g.items.enumerated()), id: \.element.id) { i, t in row(t, shown: i, at: nil, playingPath: nowPath) }
+                        ForEach(Array(g.items.enumerated()), id: \.element.id) { i, t in row(t, shown: i, at: nil, playingPath: nowPath, cols) }
                     }
                 } else {
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in row(t, shown: i, at: i, playingPath: nowPath) }
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in row(t, shown: i, at: i, playingPath: nowPath, cols) }
                 }
                 if tracks.isEmpty { Text("No songs").foregroundStyle(Brand.inkSecondary).padding(.top, 40) }
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { w in if sortHeader { width.v = w } }
     }
 
-    private func row(_ t: TrackDTO, shown i: Int, at known: Int?, playingPath: String?) -> some View {
+    private func row(_ t: TrackDTO, shown i: Int, at known: Int?, playingPath: String?, _ columns: [SongColumn]) -> some View {
         // the position in the whole list is only needed when something is clicked
         func index() -> Int { known ?? tracks.firstIndex { $0.id == t.id } ?? i }
-        return SongRow(track: t, index: i + 1, showArtist: showArtist, numbered: numbered, playing: playingPath == t.path) { m.play(tracks: tracks, at: index()) }
+        return SongRow(track: t, index: i + 1, showArtist: showArtist, numbered: numbered, playing: playingPath == t.path, columns: columns) { m.play(tracks: tracks, at: index()) }
             .contextMenu {
                 Button("Play") { m.play(tracks: tracks, at: index()) }
                 TrackMenu(tracks: [t], playlistID: playlistID)
@@ -797,7 +803,7 @@ struct SongList: View {
     }
 
     /// Column titles that sort the table when clicked.
-    private var header: some View {
+    private func header(_ columns: [SongColumn]) -> some View {
         let o = m.options(for: .songs)
         func col(_ title: String, _ key: SortKey, width: CGFloat? = nil, trailing: Bool = false) -> some View {
             Button {
@@ -814,11 +820,10 @@ struct SongList: View {
         return HStack(spacing: 12) {
             Color.clear.frame(width: 26, height: 1)
             col("Title", .title)
-            col("Artist", .artist)
-            col("Album", .album)
-            Color.clear.frame(width: 24, height: 1)
-            col("Quality", .quality, width: 150, trailing: true)
-            col("Time", .duration, width: 46, trailing: true)
+            ForEach(columns) { c in
+                if let key = c.sort { col(c == .added ? "Added" : (c == .size ? "Size" : c.title), key, width: c.width, trailing: c.trailing) }
+                else { Color.clear.frame(width: c.width, height: 1) }
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Rule(strength: 0.6) }
@@ -832,6 +837,8 @@ struct SongRow: View {
     let showArtist: Bool
     let numbered: Bool
     let playing: Bool
+    /// Empty for a numbered list (an album), which has its own.
+    var columns: [SongColumn] = []
     let onPlay: () -> Void
     @EnvironmentObject var m: PlayerModel
     @StateObject private var hover = Box(false)
@@ -846,19 +853,14 @@ struct SongRow: View {
             }
             .frame(width: 26)
             Text(track.title).font(Typo.sans(14, playing ? .medium : .regular)).foregroundStyle(playing ? Brand.accentText : Brand.ink).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            if showArtist && !numbered {
-                Text(track.artistLine).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                Text(track.releaseTitle ?? "").font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            } else if showArtist {
-                Text(track.artistLine).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if !columns.isEmpty {
+                ForEach(columns) { cell($0) }
+            } else {
+                if showArtist { cell(.artist) }
+                cell(.like)
+                cell(.quality)
+                cell(.time)
             }
-            HeartButton(path: track.path, size: 12, alwaysVisible: false).opacity(hover.v || playing ? 1 : 0.0001).overlay { }.frame(width: 24)
-            HStack(spacing: 8) {
-                // Hi-Res and Lossless carry the small plate; other formats keep their plain line
-                if QualityMark.make(track: track) != nil { TinyQualityMark(track: track) }
-                else { Text(trackQuality(track)).font(Typo.sans(12)).foregroundStyle(Brand.inkTertiary).lineLimit(1) }
-            }.frame(width: 150, alignment: .trailing)
-            Text(fmtDuration(track.duration)).font(Typo.sans(13, .medium)).monospacedDigit().foregroundStyle(Brand.inkSecondary).frame(width: 46, alignment: .trailing)
         }
         .padding(.horizontal, 12).frame(height: Look.current.density.rowHeight)
         .background {
@@ -876,6 +878,33 @@ struct SongRow: View {
         }
         .animation(Motion.glide, value: playing)
     }
+
+    private func quiet(_ s: String, _ c: SongColumn) -> some View {
+        Text(s).font(Typo.sans(13)).monospacedDigit().foregroundStyle(Brand.inkSecondary).lineLimit(1).frame(maxWidth: c.width == nil ? .infinity : c.width, alignment: c.trailing ? .trailing : .leading)
+    }
+
+    @ViewBuilder private func cell(_ c: SongColumn) -> some View {
+        switch c {
+        case .cover: SearchArt(kind: .song, id: track.releaseID ?? "", name: track.releaseTitle ?? track.title, size: 32)
+        case .artist: quiet(track.artistLine, c)
+        case .album: quiet(track.releaseTitle ?? "", c)
+        case .year: quiet(track.year.map(String.init) ?? "", c)
+        case .genre: quiet(track.genres.first ?? "", c)
+        case .plays: quiet(track.playCount.flatMap { $0 > 0 ? String($0) : nil } ?? "", c)
+        case .added: quiet(track.addedAt.map { Self.day.string(from: Date(timeIntervalSince1970: $0)) } ?? "", c)
+        case .size: quiet(track.fileSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "", c)
+        case .like: HeartButton(path: track.path, size: 12, alwaysVisible: false).opacity(hover.v || playing ? 1 : 0.0001).overlay { }.frame(width: c.width)
+        case .quality:
+            HStack(spacing: 8) {
+                // Hi-Res and Lossless carry the small plate; other formats keep their plain line
+                if QualityMark.make(track: track) != nil { TinyQualityMark(track: track) }
+                else { Text(trackQuality(track)).font(Typo.sans(12)).foregroundStyle(Brand.inkTertiary).lineLimit(1) }
+            }.frame(width: c.width, alignment: .trailing)
+        case .time: Text(fmtDuration(track.duration)).font(Typo.sans(13, .medium)).monospacedDigit().foregroundStyle(Brand.inkSecondary).frame(width: c.width, alignment: .trailing)
+        }
+    }
+
+    private static let day: DateFormatter = { let f = DateFormatter(); f.dateStyle = .short; f.timeStyle = .none; return f }()
 }
 
 // MARK: - Search

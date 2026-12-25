@@ -116,27 +116,32 @@ struct PulseTopBar: View {
     private var resting: Bool { !idle.awake && m.tab == .player && !m.djMode }
     /// In a narrow window the Add folder button is its icon only.
     private var compact: Bool { width < 1000 }
+    /// Now Playing has no sidebar and nothing to arrange.
+    private var fullWindow: Bool { m.tab == .player }
 
     var body: some View {
         ZStack {
             HStack(spacing: 0) {
                 Color.clear.frame(width: 92, height: 1)          // room for the window buttons (placed by `WindowChrome`, ending at 78) and clear space after them
                 PlanetMark(size: 28).help("Aureon")
-                NavButtons().padding(.leading, 12)
+                if !fullWindow { SidebarButton().padding(.leading, 8) }
+                NavButtons().padding(.leading, fullWindow ? 12 : 4)
                 Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
                 HomeButton()
                 TopSearchField()
-                AddFolderButton(compact: compact)
+                if m.layout.topAddFolder { AddFolderButton(compact: compact) }
             }
             .frame(maxWidth: 600)
             // the search sits between the buttons at the left and the controls at the right, whatever their width (they never overlap it)
             .padding(.leading, 250).padding(.trailing, max(250, rightWidth + 28))
             HStack(spacing: 8) {
-                DownloadsControl()
-                OutputChip().frame(maxWidth: 230)
-                MiniToggleButton()
+                if m.layout.topDownloads { DownloadsControl() }
+                // a narrow window takes the room of the Customise button from the chip, not from the search
+                OutputChip().frame(maxWidth: compact && !fullWindow ? 182 : 230)
+                if m.layout.topMini { MiniToggleButton() }
+                if !fullWindow { CustomiseButton() }
                 SettingsButton()
             }
             .fixedSize()

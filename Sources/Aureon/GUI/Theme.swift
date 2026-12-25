@@ -498,6 +498,7 @@ struct LookSliderRow: View {
     var hint: String = ""
     @Binding var value: Double
     let defaultValue: Double
+    var range: ClosedRange<Double> = 0...1
     var deferred = false
     var format: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }
     @StateObject private var draft = Box<Double?>(nil)
@@ -522,7 +523,7 @@ struct LookSliderRow: View {
                         value = new; draft.v = nil
                     }
                 } else { value = new }
-            }), in: 0...1)
+            }), in: range)
             if !hint.isEmpty { Text(hint).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true) }
         }
     }

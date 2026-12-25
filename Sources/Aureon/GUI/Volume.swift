@@ -154,3 +154,19 @@ struct VolumeControl: View {
               : "This device has no software volume. Use your DAC or amplifier: samples are never scaled here.")
     }
 }
+
+/// The volume without its slider in the bar: the button opens it, so the level can always be set.
+struct VolumeButton: View {
+    @EnvironmentObject var m: PlayerModel
+    @StateObject private var open = Box(false)
+
+    var body: some View {
+        let muted = m.muteMemory.isMuted(m.volume)
+        Button { open.v.toggle() } label: { Image(systemName: !m.hasVolume ? "lock" : (muted ? "speaker.slash" : "speaker.wave.2")) }
+            .buttonStyle(PlayerIconStyle(on: open.v, ink: muted ? Brand.caution : nil))
+            .help("Volume").accessibilityLabel("Volume").accessibilityValue(m.hasVolume ? "\(Int((m.volume * 100).rounded())) percent" : "set on the device").layoutProbe("mute")
+            .windowPopover(isPresented: $open.v, edge: .top) {
+                VolumeControl(width: 180).environmentObject(m).padding(12).background(Brand.canvas).foregroundStyle(Brand.ink)
+            }
+    }
+}

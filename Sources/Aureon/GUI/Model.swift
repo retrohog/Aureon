@@ -198,11 +198,27 @@ final class PlayerModel: ObservableObject {
     @Published var sidebar = SidebarLayout.load() { didSet { if sidebar != oldValue { sidebar.save() } } }
     /// What is on the side rail, in the person's order.
     @Published var rail = RailLayout.initial() { didSet { if rail != oldValue, RailLayout.persists { rail.save() } } }
+    /// How the window is arranged (the Customise panel).
+    @Published var layout = WindowLayout.initial() {
+        didSet {
+            guard layout != oldValue else { return }
+            WindowLayout.current = layout
+            if RailLayout.persists { layout.save() }
+            if layout.corners != oldValue.corners { lookRevision &+= 1 }
+            noteCustomise()
+        }
+    }
+    /// Arrangements saved under a name.
+    @Published var savedLayouts: [SavedLayout] = RailLayout.persists ? SavedLayout.load() : [] { didSet { if savedLayouts != oldValue, RailLayout.persists { SavedLayout.save(savedLayouts) } } }
+    @Published var customising = false
+    @Published var customiseTab = CustomiseTab.window
+    @Published var customiseHistory = CustomiseHistory()
+    var undoingCustomise = false
     /// The colour theme. Changing it rebuilds the whole interface (the root view is keyed on the theme's id).
     @Published private(set) var theme: Theme = Theme.current
     /// The colour family (Graphite, Midnight, Forest, Plum or Cocoa). Each has a dark and a light half; `appearance` decides which is shown (Auto follows
     /// macOS) and `look.pureBlack` puts the dark half on true black.
-    @Published var themeFamily = Theme.aureon.family { didSet { if themeFamily != oldValue { resolveTheme() } } }
+    @Published var themeFamily = Theme.aureon.family { didSet { if themeFamily != oldValue { resolveTheme(); noteCustomise() } } }
     /// The id of the theme being shown.
     var themeID: String { theme.id }
     /// Chooses a colour family; the mode (Dark, Light, Auto) stays as it is.
@@ -233,6 +249,7 @@ final class PlayerModel: ObservableObject {
             resolveTheme(persist: false)
             if look.rebuildsInterface(from: oldValue) { lookRevision &+= 1 }
             if look.mini != oldValue.mini { mini.settingsChanged() }
+            noteCustomise()
         }
     }
     /// The floating mini player and the menu bar item (created when first asked for).
@@ -260,7 +277,7 @@ final class PlayerModel: ObservableObject {
         if let e = ProcessInfo.processInfo.environment["AUREON_GLASS"] { return e != "0" }
         return UserDefaults.standard.object(forKey: "aureon.glassAccents") as? Bool ?? false
     }() { didSet { if glassAccents != oldValue, ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil { defaults.set(glassAccents, forKey: "aureon.glassAccents") } } }
-    @Published var appearance = AppearanceMode.dark { didSet { if appearance != oldValue { resolveTheme() } } }
+    @Published var appearance = AppearanceMode.dark { didSet { if appearance != oldValue { resolveTheme(); noteCustomise() } } }
 
     /// How pages change: a quick fade, or at once.
     @Published var pageTransitions: TabMotion.Mode = TabMotion.Mode.saved(UserDefaults.standard.string(forKey: "aureon.pageTransitions")) { didSet { if pageTransitions != oldValue, ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil { defaults.set(pageTransitions.rawValue, forKey: "aureon.pageTransitions") } } }

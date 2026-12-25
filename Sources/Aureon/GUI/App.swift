@@ -20,6 +20,10 @@ struct AureonApp: App {
             CommandGroup(after: .windowArrangement) {
                 Button("Mini Player") { model.mini.toggle() }.keyboardShortcut("m", modifiers: [.command, .option])
             }
+            CommandGroup(after: .sidebar) {
+                Button(model.layout.sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { model.toggleSidebar() }.keyboardShortcut("s", modifiers: [.command, .control])
+                Button("Customise Window…") { model.toggleCustomise() }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Add Music…") {
                     let p = NSOpenPanel()

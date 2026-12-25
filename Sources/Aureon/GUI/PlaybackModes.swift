@@ -91,8 +91,9 @@ struct RepeatButton: View {
 struct QueueButton: View {
     @EnvironmentObject var m: PlayerModel
     var body: some View {
-        Button { withAnimation(.smooth(duration: 0.28)) { m.showQueue.toggle() } } label: { Image(systemName: "list.bullet") }
-            .buttonStyle(PlayerIconStyle(on: m.showQueue)).help(m.showQueue ? "Hide the queue" : "Show the queue").accessibilityLabel("Queue")
+        let on = m.showQueue && !m.customising
+        Button { m.toggleQueue() } label: { Image(systemName: "list.bullet") }
+            .buttonStyle(PlayerIconStyle(on: on)).help(on ? "Hide the queue" : "Show the queue").accessibilityLabel("Queue")
             .layoutProbe("queue")
     }
 }

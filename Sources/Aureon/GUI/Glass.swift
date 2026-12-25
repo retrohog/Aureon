@@ -29,7 +29,7 @@ enum GlassPolicy {
     /// The corner of a glass surface: gentler than the 2 to 4 point corners of the rest of the chrome. Flat surfaces keep the chrome corner.
     static let radius: CGFloat = 14
     static let popoverRadius: CGFloat = 12
-    static let flatRadius: CGFloat = Metrics.controlRadius
+    static var flatRadius: CGFloat { Metrics.controlRadius }
 
     /// The share of the theme's background laid over the glass, so text keeps its contrast over whatever the glass lets through.
     static let scrim = 0.50

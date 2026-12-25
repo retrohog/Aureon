@@ -9,6 +9,7 @@ struct ContentView: View {
     @StateObject private var stage: StageModel
     @StateObject private var idle = IdleTracker()
     @StateObject private var chrome = ChromeState()
+    @StateObject private var windowWidth = Box<CGFloat>(1280)
     @Namespace private var stageSpace
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -119,7 +120,9 @@ struct ContentView: View {
     /// The window: the top bar across it, the rail down the left, the main panel (rounded) and, beside it, the queue; the player bar underneath.
     /// Now Playing is the whole window: its page fills it, the bar rests and the rail and player bar are away.
     private var shell: some View {
-        ZStack(alignment: .top) {
+        let panel: CGFloat = m.customising || m.showQueue ? QueuePanel.width + 8 : 0
+        let side = m.layout.fittedSidebar(window: windowWidth.v, panel: panel)
+        return ZStack(alignment: .top) {
             if m.tab == .player {
                 ZStack(alignment: .top) {
                     StageBackdrop(mode: m.backdrop, theme: m.theme, palette: m.hero.palette, image: m.hero.image, token: m.hero.token, stage: true, intensity: m.backdropIntensity)
@@ -130,23 +133,27 @@ struct ContentView: View {
                 VStack(spacing: 0) {
                     PulseTopBar()
                     HStack(spacing: 0) {
-                        PulseRail()
+                        if side != .hidden, !m.layout.sidebarRight { PulseRail(wide: side == .wide) }
                         mainPanel.layoutProbe("main.panel")
                         // the space opens and closes with the panel, so the page never jumps under a panel that is still fading
                         ZStack(alignment: .leading) {
-                            if m.showQueue { QueuePanel().padding(.leading, 8).transition(.opacity) }
+                            if m.customising { CustomisePanel().padding(.leading, 8).transition(.opacity) }
+                            else if m.showQueue { QueuePanel().padding(.leading, 8).transition(.opacity) }
                         }
                         // full height even when empty, or the closing panel would collapse to nothing at once
                         .frame(maxHeight: .infinity, alignment: .leading)
-                        .frame(width: m.showQueue ? QueuePanel.width + 8 : 0, alignment: .leading).clipped()
+                        .frame(width: panel, alignment: .leading).clipped()
+                        if side != .hidden, m.layout.sidebarRight { PulseRail(wide: side == .wide) }
                     }
-                    .padding(.trailing, 8)
+                    .padding(.leading, side == .hidden || m.layout.sidebarRight ? 8 : 0)
+                    .padding(.trailing, side == .hidden || !m.layout.sidebarRight ? 8 : 0)
                     // opacity only: the cover and waveform fly between the bar and Now Playing, and a sliding bar would drag them along
                     PlayerBar().transition(.opacity)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { windowWidth.v = $0 }
         .background(Brand.window)
     }
 

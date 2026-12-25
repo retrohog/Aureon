@@ -39,6 +39,23 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 <br/>
 
+## Customise the window
+
+The new button beside Settings opens a panel next to your page, and every change shows at once.
+
+- **Sidebar.** Wide with names, counts and your pins, small with icons, or hidden, on the left or the right. The button at the top left shows and hides it.
+- **Home.** Drag the sections into your order and switch off the ones you don't want. Choose the cover size.
+- **Player bar.** Choose the buttons, the length of the volume slider, and whether the time on the right is the length or the time left.
+- **Songs.** Pick and order the columns: cover, year, genre, plays, date added, file size and more.
+- **Look.** Mode, colour, accent, sharp, soft or round corners, spacing and text size in one place.
+- **Layouts.** Start from Standard, Browse, Queue open or Just music, or save your own. Undo takes back each change.
+
+Aureon opens looking as it did until you change something.
+
+In a narrow window the volume button now opens the slider when there is no room for it in the bar.
+
+<br/>
+
 ## A new icon
 
 A black record on cream paper, with the planet as its label.

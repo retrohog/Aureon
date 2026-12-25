@@ -3,6 +3,7 @@ import SwiftUI
 /// The player at the bottom of every page: the seek line along its top, then on one centre line what is playing on the left, the transport in the exact
 /// middle of the window, and lyrics, queue, output, sleep timer and volume on the right. It sits on the window's colour, with no frame.
 struct PlayerBar: View {
+    @EnvironmentObject var m: PlayerModel
     static let height: CGFloat = Metrics.playerBarHeight
     static let bottomInset: CGFloat = 0
     /// The space the bar takes at the bottom of the window, for panels that have to stop above it.
@@ -10,7 +11,7 @@ struct PlayerBar: View {
 
     static let margin: CGFloat = 24
     static let sideGap: CGFloat = 12, keyGap: CGFloat = 8, itemGap: CGFloat = 4, timeGap: CGFloat = 12, timeWidth: CGFloat = 56
-    static let coverSide: CGFloat = 48, titleMinimum: CGFloat = 96, tagWidth: CGFloat = 72, volumeWidth: CGFloat = 88
+    static let coverSide: CGFloat = 48, titleMinimum: CGFloat = 96, tagWidth: CGFloat = 72
 
     /// What the window's width has room for. Buttons never shrink: whole things leave, in the order of these fields.
     struct Plan: Equatable { var tag = true, volume = true, sleep = true, add = true, times = true }
@@ -22,20 +23,21 @@ struct PlayerBar: View {
     }
     /// The room each side has, so the middle stays in the middle.
     static func sideWidth(window w: CGFloat, times: Bool) -> CGFloat { (w - 2 * margin - centreWidth(times: times)) / 2 - sideGap }
-    static func leftWidth(_ p: Plan) -> CGFloat {
+    static func leftWidth(_ p: Plan, _ o: BarOptions = BarOptions()) -> CGFloat {
         let z = TransportMetrics.bar
-        return coverSide + 12 + titleMinimum + 12 + z.hit + (p.add ? keyGap + z.hit : 0)
+        let keys: CGFloat = (o.like ? 1 : 0) + (p.add && o.add ? 1 : 0)
+        return coverSide + 12 + titleMinimum + (keys > 0 ? 12 + keys * z.hit + (keys - 1) * keyGap : 0)
     }
-    static func rightWidth(_ p: Plan) -> CGFloat {
+    static func rightWidth(_ p: Plan, _ o: BarOptions = BarOptions()) -> CGFloat {
         let z = TransportMetrics.bar
-        let buttons: CGFloat = p.sleep ? 5 : 4                       // lyrics, queue, output, (sleep), mute
-        return buttons * z.hit + (buttons - 1) * itemGap + (p.volume ? itemGap + volumeWidth : 0) + (p.tag ? tagWidth + 12 : 0)
+        let buttons = CGFloat([o.lyrics, o.queue, o.output, p.sleep && o.sleep, true].filter { $0 }.count)          // the volume button is always there
+        return buttons * z.hit + (buttons - 1) * itemGap + (p.volume && o.slider ? itemGap + CGFloat(o.sliderWidth) : 0) + (p.tag && o.quality ? tagWidth + 12 : 0)
     }
-    static func plan(width w: CGFloat) -> Plan {
+    static func plan(width w: CGFloat, _ o: BarOptions = BarOptions()) -> Plan {
         var p = Plan()
         let order: [WritableKeyPath<Plan, Bool>] = [\.tag, \.volume, \.sleep, \.add, \.times]
         for next in order {
-            if max(leftWidth(p), rightWidth(p)) <= sideWidth(window: w, times: p.times) { break }
+            if max(leftWidth(p, o), rightWidth(p, o)) <= sideWidth(window: w, times: p.times) { break }
             p[keyPath: next] = false
         }
         return p
@@ -49,13 +51,13 @@ struct PlayerBar: View {
     }
 
     private func row(width: CGFloat) -> some View {
-        let p = Self.plan(width: width)
+        let o = m.layout.bar, p = Self.plan(width: width, o)
         let side = max(0, Self.sideWidth(window: width, times: p.times))
         return ZStack {
             HStack(spacing: 0) {
-                NowPlayingSummary(showsAdd: p.add).frame(width: side, alignment: .leading)
+                NowPlayingSummary(showsHeart: o.like, showsAdd: p.add && o.add).frame(width: side, alignment: .leading)
                 Spacer(minLength: 0)
-                BarRightColumn(plan: p).frame(width: side, alignment: .trailing)
+                BarRightColumn(plan: p, options: o).frame(width: side, alignment: .trailing)
             }
             .padding(.horizontal, Self.margin)
             BarCentre(times: p.times)
@@ -85,23 +87,27 @@ struct BarCentre: View {
 /// The right of the bar. The last glyph or the slider's end sits on the margin.
 struct BarRightColumn: View {
     let plan: PlayerBar.Plan
+    var options = BarOptions()
 
     var body: some View {
-        let z = TransportMetrics.bar
+        let z = TransportMetrics.bar, slider = plan.volume && options.slider
         HStack(spacing: PlayerBar.itemGap) {
-            if plan.tag { QualityPill().padding(.trailing, 12 - PlayerBar.itemGap) }
-            LyricsButton()
-            QueueButton()
-            QuickPanelButton(anchor: .bar)
-            if plan.sleep { SleepTimerButton() }
-            VolumeControl(width: PlayerBar.volumeWidth, readout: false, slider: plan.volume)
+            if plan.tag && options.quality { QualityPill().padding(.trailing, 12 - PlayerBar.itemGap) }
+            if options.lyrics { LyricsButton() }
+            if options.queue { QueueButton() }
+            if options.output { QuickPanelButton(anchor: .bar) }
+            if plan.sleep && options.sleep { SleepTimerButton() }
+            if slider { VolumeControl(width: CGFloat(options.sliderWidth), readout: false) } else { VolumeButton() }
         }
-        .padding(.trailing, plan.volume ? 0 : -(z.hit - z.icon) / 2)
+        .padding(.trailing, slider ? 0 : -(z.hit - z.icon) / 2)
+        // the button owns ⌘L, which keeps working when the button is put away
+        .background { if !options.lyrics { LyricsButton().opacity(0).allowsHitTesting(false).accessibilityHidden(true) } }
     }
 }
 
 /// The cover and the names: the cover opens Now Playing; the title with the artist under it, then the heart and the playlist button.
 struct NowPlayingSummary: View {
+    var showsHeart = true
     var showsAdd = true
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
@@ -118,9 +124,9 @@ struct NowPlayingSummary: View {
             .buttonStyle(.plain).disabled(item == nil).help("Open Now Playing")
             .accessibilityLabel("Open Now Playing").layoutProbe("cover")
             names
-            if let item, !item.isStream {
+            if let item, !item.isStream, showsHeart || showsAdd {
                 HStack(spacing: PlayerBar.keyGap) {
-                    NPHeart(path: item.path, sizes: TransportMetrics.bar)
+                    if showsHeart { NPHeart(path: item.path, sizes: TransportMetrics.bar) }
                     if showsAdd { AddToPlaylistButton(path: item.path) }
                 }
             }
@@ -152,7 +158,7 @@ struct BarTime: View {
         let dur = max(progress.duration, 0.001), pos = m.scrub ?? progress.position
         Group {
             if live { Text(remaining ? "" : "ON AIR").foregroundStyle(HWPanel.readoutDim) }
-            else { Text(remaining ? clock(dur) : clock(pos)).foregroundStyle(remaining ? HWPanel.readoutDim : HWPanel.readout) }
+            else { Text(remaining ? (m.layout.bar.timeLeft ? "-" + clock(max(0, dur - pos)) : clock(dur)) : clock(pos)).foregroundStyle(remaining ? HWPanel.readoutDim : HWPanel.readout) }
         }
         .font(Typo.sans(12.5, .medium)).monospacedDigit().fixedSize().frame(minWidth: 36, alignment: remaining != outer ? .leading : .trailing)
         .accessibilityHidden(true)

@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 
 struct PulseRail: View {
     @EnvironmentObject var m: PlayerModel
-    var body: some View { RailColumn(lib: m.library, collections: m.collections) }
+    var wide = false
+    var body: some View { RailColumn(wide: wide, lib: m.library, collections: m.collections) }
 }
 
 /// What the pinned albums and artists are looked up again for.
@@ -18,6 +19,7 @@ private struct RailLookup: Equatable {
 
 private struct RailColumn: View {
     @EnvironmentObject var m: PlayerModel
+    let wide: Bool
     @ObservedObject var lib: LibraryModel
     @ObservedObject var collections: CollectionsModel
     @ObservedObject private var smart = SmartPlaylistStore.shared
@@ -38,14 +40,14 @@ private struct RailColumn: View {
             scroller
             editButton
         }
-        .padding(.top, 4).frame(width: Metrics.railWidth)
+        .padding(.top, 4).frame(width: wide ? WindowLayout.wideWidth : Metrics.railWidth)
         .accessibilityElement(children: .contain)
         .task(id: lookup) { await lookUp() }
     }
 
     private var scroller: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            items
+            Group { if wide { groups } else { items } }
                 .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("rail.scroll")) }) { content = $0 }
         }
@@ -63,8 +65,45 @@ private struct RailColumn: View {
         }
     }
 
+    /// The pages of the library, always at the top of the wide sidebar.
+    private static let libraryPages: [RailEntry] = [.page(.albums), .page(.artists), .page(.songs)]
+
+    private var groups: some View {
+        let list = visible, fixed = Self.libraryPages
+        let pins = list.filter(\.isItem)
+        let more = list.filter { e in !e.isItem && e.id != RailEntry.destination(.library).id && e.id != RailEntry.destination(.home).id && !fixed.contains { $0.id == e.id } }
+        let selected = RailLayout.selected(in: [.destination(.home)] + fixed + pins + more, on: m.railScreen)?.id
+        return VStack(alignment: .leading, spacing: 2) {
+            plain(.destination(.home), on: selected)
+            RailItem(entry: RailEntry(kind: .page, ref: Tab.player.rawValue), title: "Now Playing", on: false, album: nil, wide: true) { withAnimation(Motion.page) { m.go(.tab(.player)) } }
+            heading("Library")
+            ForEach(fixed) { plain($0, on: selected) }
+            if !pins.isEmpty { heading("Your pins"); ForEach(pins) { row($0, in: pins, on: $0.id == selected) } }
+            if !more.isEmpty { heading("More"); ForEach(more) { row($0, in: more, on: $0.id == selected) } }
+        }
+        .padding(.horizontal, 8).padding(.bottom, 8)
+    }
+
+    private func heading(_ s: String) -> some View {
+        Text(s).font(Typo.sans(12, .medium)).foregroundStyle(Brand.inkTertiary).padding(.leading, 10).padding(.top, 14).padding(.bottom, 4)
+    }
+
+    private func plain(_ e: RailEntry, on selected: String?) -> some View {
+        RailItem(entry: e, title: title(e), on: e.id == selected, album: nil, wide: true, count: count(e)) { withAnimation(Motion.page) { m.open(rail: e) } }
+    }
+
+    private func count(_ e: RailEntry) -> Int? {
+        guard m.layout.counts, e.kind == .page else { return nil }
+        switch Tab(rawValue: e.ref) {
+        case .albums?: return lib.stats.releases
+        case .artists?: return lib.stats.artists
+        case .songs?: return lib.stats.tracks
+        default: return nil
+        }
+    }
+
     private func row(_ e: RailEntry, in list: [RailEntry], on: Bool) -> some View {
-        RailItem(entry: e, title: title(e), on: on, album: albums[e.ref]) {
+        RailItem(entry: e, title: title(e), on: on, album: albums[e.ref], wide: wide) {
             withAnimation(Motion.page) { m.open(rail: e) }
         }
         .contextMenu { menu(e, in: list) }
@@ -158,6 +197,8 @@ private struct RailItem: View {
     let title: String
     let on: Bool
     let album: ReleaseDTO?
+    var wide = false
+    var count: Int? = nil
     let action: () -> Void
     @StateObject private var hover = Box(false)
 
@@ -167,7 +208,7 @@ private struct RailItem: View {
         Button(action: action) {
             label
                 .foregroundStyle(on || hover.v ? Brand.ink : Brand.inkSecondary)
-                .frame(width: 60, height: 48)          // the seven default ones still fit the smallest window
+                .frame(width: wide ? nil : 60, height: wide ? 38 : 48)          // the seven default ones still fit the smallest window
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Brand.panel2 : Brand.ink.opacity(hover.v ? 0.06 : 0)))
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -184,10 +225,20 @@ private struct RailItem: View {
         return playing ? entry.kindName + ", playing" : entry.kindName
     }
 
-    private var label: some View {
-        VStack(spacing: entry.isItem ? 2 : 3) {
-            picture
-            Text(title).font(Typo.sans(11, on ? .medium : .regular)).lineLimit(1).truncationMode(.tail)
+    @ViewBuilder private var label: some View {
+        if wide {
+            HStack(spacing: 10) {
+                picture.scaleEffect(entry.isItem ? 0.87 : 0.85).frame(width: 28)
+                Text(title).font(Typo.sans(14, on ? .medium : .regular)).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                if let count, count > 0 { Text(count.formatted()).font(Typo.sans(12)).monospacedDigit().foregroundStyle(Brand.inkTertiary) }
+            }
+            .padding(.horizontal, 8)
+        } else {
+            VStack(spacing: entry.isItem ? 2 : 3) {
+                picture
+                Text(title).font(Typo.sans(11, on ? .medium : .regular)).lineLimit(1).truncationMode(.tail)
+            }
         }
     }
 
