@@ -1237,7 +1237,8 @@ final class PlayerModel: ObservableObject {
         deepDive.load(path: item.path, recordingID: mbid, key: item.id.uuidString, acoustID: social.settings.acoustIDKey, fpcalc: social.settings.fpcalcPath, force: force)
     }
 
-    private func updateAnalysisActivity() { player.analysis.setActive(tab == .player && visualizerEnabled) }
+    /// The analyser runs on Now Playing, and wherever the front panel shows its meters.
+    func updateAnalysisActivity() { player.analysis.setActive((tab == .player || theme.hasFrontPanel) && visualizerEnabled) }
 
     // MARK: remote control
 

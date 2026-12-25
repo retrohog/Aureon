@@ -183,8 +183,12 @@ struct HomeShelfView: View {
                 Spacer()
                 Button("Show all") { m.tab = .albums }.buttonStyle(.plain).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary)
             }
-            ShelfRow(minCell: 150 * Look.current.density.cover * CGFloat(m.layout.homeCover) + 20) {
+            let row = ShelfRow(minCell: 150 * Look.current.density.cover * CGFloat(m.layout.homeCover) + 20)
+            row {
                 ForEach(items) { a in AlbumCard(album: a) { m.tab = .albums; m.library.selectedID = a.id } }
+            }
+            .background(alignment: .top) {
+                if m.theme.hasFrontPanel { GeometryReader { g in WoodBoard().frame(height: 6).offset(y: row.cell(g.size.width)) } }
             }
             .clipped()
         }
@@ -200,6 +204,7 @@ struct ShelfRow: Layout {
         let w = width.isFinite ? width : 800                  // an unbounded proposal (measuring) gets a usual width
         return max(2, Int((w + gap) / (minCell + gap)))
     }
+    func cell(_ width: CGFloat) -> CGFloat { let n = CGFloat(columns(width)); return (width - gap * (n - 1)) / n }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 800, n = columns(width), w = (width - gap * CGFloat(n - 1)) / CGFloat(n)
@@ -265,7 +270,7 @@ enum SettingsIndex {
     static let items: [SettingsIndexItem] = [
         .init(title: "Mode: Dark, Light or Auto", section: .appearance, words: "theme day night appearance system"),
         .init(title: "Pure black", section: .appearance, words: "amoled oled black"),
-        .init(title: "Colour", section: .appearance, words: "theme family amoled graphite midnight ocean forest mint plum violet rose ember cocoa dune slate"),
+        .init(title: "Colour", section: .appearance, words: "theme family amoled graphite midnight ocean forest mint plum violet rose ember cocoa dune slate receiver hi-fi amber"),
         .init(title: "Brightness", section: .appearance, words: "lighter darker surfaces"),
         .init(title: "Accent colour", section: .appearance, words: "highlight"),
         .init(title: "Density", section: .appearance, words: "compact comfortable spacing"),
@@ -443,7 +448,7 @@ struct AppearanceSettings: View {
             Card(title: "Window", subtitle: "Move and hide the sidebar, the sections of Home and the buttons of the player bar, and keep whole layouts") {
                 Button("Customise the window") { if !m.customising { m.toggleCustomise() } }.buttonStyle(.rule)
             }
-            Card(title: "Theme", subtitle: "Twelve colours and true black AMOLED, each with a dark and a light side. The whole interface follows them") { ThemePicker() }
+            Card(title: "Theme", subtitle: "Thirteen colours and true black AMOLED, each with a dark and a light side. The whole interface follows them") { ThemePicker() }
             Card(title: "Window edge", subtitle: "A very faint shade that falls in from the rim of the window, on every page. Off by default") {
                 SegmentedChoice(selection: $m.look.windowEdge, items: WindowEdgeStrength.allCases, label: { $0.title }, singleLine: true)
             }

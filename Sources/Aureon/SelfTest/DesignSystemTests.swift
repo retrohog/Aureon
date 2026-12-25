@@ -16,9 +16,9 @@ struct DesignSystemTests {
     // MARK: themes
 
     func everyThemeMeetsContrast() {
-        expect(Theme.families.map(\.name) == ["AMOLED", "Graphite", "Midnight", "Ocean", "Forest", "Mint", "Plum", "Violet", "Rose", "Ember", "Cocoa", "Dune", "Slate"], "thirteen families, AMOLED first")
-        expect(Theme.all.count == 25 && Set(Theme.all.map(\.id)).count == 25, "thirteen dark halves and twelve light ones, twenty-five unique ids")
-        expect(Theme.dark.count == 13 && Theme.light.count == 12 && Theme.families.allSatisfy { !$0.dark.isLight && $0.light.isLight && $0.dark.family == $0.id && ($0.hasLight ? $0.light.family == $0.id : $0.light.family == "graphite") }, "every family has a dark half; every one but AMOLED has a light half of its own")
+        expect(Theme.families.map(\.name) == ["AMOLED", "Graphite", "Receiver", "Midnight", "Ocean", "Forest", "Mint", "Plum", "Violet", "Rose", "Ember", "Cocoa", "Dune", "Slate"], "fourteen families, AMOLED first")
+        expect(Theme.all.count == 27 && Set(Theme.all.map(\.id)).count == 27, "fourteen dark halves and thirteen light ones, twenty-seven unique ids")
+        expect(Theme.dark.count == 14 && Theme.light.count == 13 && Theme.families.allSatisfy { !$0.dark.isLight && $0.light.isLight && $0.dark.family == $0.id && ($0.hasLight ? $0.light.family == $0.id : $0.light.family == "graphite") }, "every family has a dark half; every one but AMOLED has a light half of its own")
         expect(Theme.families.filter { !$0.hasLight }.map(\.id) == ["amoled"], "only AMOLED is dark only")
         // every half is checked on its own and across the whole brightness slider, every dark half also on pure black, the accent across a spread of picked colours
         let black = Theme.dark.map(\.onPureBlack)

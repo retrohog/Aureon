@@ -296,9 +296,17 @@ private struct CustomisePlayer: View {
     @EnvironmentObject var m: PlayerModel
     var body: some View {
         CustomiseGroup(title: "Volume") {
-            SegmentedChoice(selection: $m.layout.bar.slider, items: [true, false], label: { $0 ? "Slider" : "Button only" }, singleLine: true)
-            if m.layout.bar.slider {
+            if m.theme.hasFrontPanel {
+                Text("The Receiver theme has its own knob: drag around it to turn it.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                SegmentedChoice(selection: $m.layout.bar.volume, items: VolumeStyle.allCases, label: { $0.title }, singleLine: true)
+            }
+            if m.theme.hasFrontPanel {
+                EmptyView()
+            } else if m.layout.bar.volume == .slider {
                 LookSliderRow(title: "Slider length", value: $m.layout.bar.sliderWidth, defaultValue: BarOptions().sliderWidth, range: BarOptions.sliderRange, format: { "\(Int($0.rounded()))" })
+            } else if m.layout.bar.volume == .knob {
+                Text("Drag around the knob to turn it.").font(Typo.caption).foregroundStyle(Brand.inkSecondary)
             } else {
                 Text("The button opens the slider.").font(Typo.caption).foregroundStyle(Brand.inkSecondary)
             }

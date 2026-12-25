@@ -136,35 +136,53 @@ struct TransportButtons: View {
     var sizes = TransportMetrics.bar
     var spacing: CGFloat = 8
 
-    private var playing: Bool { m.isActive && m.status.state == .playing }
-
     var body: some View {
         HStack(spacing: spacing) {
             ShuffleButton(sizes: sizes, tint: Brand.inkSecondary)
-            previous
-            play
-            next
+            TransportKey(kind: .previous, sizes: sizes)
+            TransportKey(kind: .play, sizes: sizes)
+            TransportKey(kind: .next, sizes: sizes)
             RepeatButton(sizes: sizes, tint: Brand.inkSecondary)
         }
         .disabled(m.items.isEmpty)
     }
+}
 
-    private var previous: some View {
-        Button { m.player.send(.previous) } label: { TransportGlyph(kind: .previous, size: sizes.skip) }
-            .buttonStyle(HairlineKeyStyle(hit: sizes.skipHit)).keyboardShortcut(.leftArrow, modifiers: .command).help("Previous").accessibilityLabel("Previous")
-            .layoutProbe("previous")
+/// Previous, play or next with its shortcut. On the front panel the key under it is the button's shape, so the glyph is a plain one.
+struct TransportKey: View {
+    enum Kind { case previous, play, next }
+    @EnvironmentObject var m: PlayerModel
+    let kind: Kind
+    var sizes = TransportMetrics.bar
+    var panel = false
+
+    var body: some View {
+        let playing = m.isActive && m.status.state == .playing
+        let size = kind == .play ? sizes.play : sizes.skip
+        let key = Button { press() } label: { TransportGlyph(kind: glyph(playing), size: panel ? size * 0.75 : size) }
+        Group {
+            if panel { key.buttonStyle(PlayerIconStyle(sizes: sizes, on: kind == .play && playing)).keyboardShortcut(shortcut) }
+            else { key.buttonStyle(HairlineKeyStyle(hit: kind == .play ? sizes.playHit : sizes.skipHit, filled: kind == .play)).keyboardShortcut(shortcut) }
+        }
+        .help(kind == .play ? "Play / pause" : name(playing)).accessibilityLabel(name(playing)).layoutProbe(probe)
     }
 
-    private var play: some View {
-        Button { m.togglePlay() } label: { TransportGlyph(kind: playing ? .pause : .play, size: sizes.play) }
-            .buttonStyle(HairlineKeyStyle(hit: sizes.playHit, filled: true)).keyboardShortcut(.space, modifiers: []).help("Play / pause")
-            .accessibilityLabel(playing ? "Pause" : "Play").layoutProbe("play")
+    private func press() {
+        switch kind { case .previous: m.player.send(.previous); case .play: m.togglePlay(); case .next: m.player.send(.next) }
     }
-
-    private var next: some View {
-        Button { m.player.send(.next) } label: { TransportGlyph(kind: .next, size: sizes.skip) }
-            .buttonStyle(HairlineKeyStyle(hit: sizes.skipHit)).keyboardShortcut(.rightArrow, modifiers: .command).help("Next").accessibilityLabel("Next")
-            .layoutProbe("next")
+    private func glyph(_ playing: Bool) -> TransportGlyphShape.Kind {
+        switch kind { case .previous: .previous; case .play: playing ? .pause : .play; case .next: .next }
+    }
+    private func name(_ playing: Bool) -> String {
+        switch kind { case .previous: "Previous"; case .play: playing ? "Pause" : "Play"; case .next: "Next" }
+    }
+    private var probe: String { switch kind { case .previous: "previous"; case .play: "play"; case .next: "next" } }
+    private var shortcut: KeyboardShortcut {
+        switch kind {
+        case .previous: KeyboardShortcut(.leftArrow, modifiers: .command)
+        case .play: KeyboardShortcut(.space, modifiers: [])
+        case .next: KeyboardShortcut(.rightArrow, modifiers: .command)
+        }
     }
 }
 

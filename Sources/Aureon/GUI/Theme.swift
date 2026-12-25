@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A colour theme: the surfaces, the ink drawn on them and the accent. Pulse has thirteen colour families (see `ThemeTable`), each with a dark half and a light
+/// A colour theme: the surfaces, the ink drawn on them and the accent. Pulse has fourteen colour families (see `ThemeTable`), each with a dark half and a light
 /// half (AMOLED has only a dark one), and a pure black version of every dark half. Three surfaces carry the layout: the window behind everything (`sidebarRGB`,
 /// also the colour of the top bar and the rail), the main panel (`canvasRGB`, the page itself and the player bar) and the raised surface (`panel2RGB`: cards,
 /// chips, the selected rail item); a fourth step (`surface3RGB`) and the divider colour (`lineRGB`) complete the set. Everything the interface paints with

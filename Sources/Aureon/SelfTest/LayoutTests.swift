@@ -61,13 +61,51 @@ struct LayoutTests {
     }
 
     @MainActor func theBarMakesRoomForWhatWasChosen() {
-        var o = BarOptions(); o.sliderWidth = 180
-        for w in stride(from: 2000.0, through: 860.0, by: -10) {
+        var long = BarOptions(), knob = BarOptions()
+        long.sliderWidth = 180; knob.volume = .knob
+        for o in [long, knob] { for w in stride(from: 2000.0, through: 860.0, by: -10) {
             let p = PlayerBar.plan(width: CGFloat(w), o), side = PlayerBar.sideWidth(window: CGFloat(w), times: p.times)
-            expect(max(PlayerBar.leftWidth(p, o), PlayerBar.rightWidth(p, o)) <= side, "\(w): a long slider still fits: \(p)")
-        }
-        o.lyrics = false; o.queue = false; o.output = false; o.sleep = false; o.quality = false; o.slider = false
+            expect(max(PlayerBar.leftWidth(p, o), PlayerBar.rightWidth(p, o)) <= side, "\(w): the \(o.volume.rawValue) still fits: \(p)")
+        } }
+        var o = BarOptions()
+        o.lyrics = false; o.queue = false; o.output = false; o.sleep = false; o.quality = false; o.volume = .button
         expect(PlayerBar.rightWidth(PlayerBar.Plan(), o) == TransportMetrics.bar.hit, "the volume button is always there")
+    }
+
+    func theKnobTurnsWithThePointer() {
+        expect(KnobMath.angle(for: 0) == -135 && KnobMath.angle(for: 0.5) == 0 && KnobMath.angle(for: 1) == 135, "three quarters of a turn, half is upright")
+        let top = KnobMath.angle(at: CGPoint(x: 50, y: 5), size: 100), right = KnobMath.angle(at: CGPoint(x: 95, y: 50), size: 100)
+        expect(abs((top ?? 99) - 0) < 0.001 && abs((right ?? 99) - 90) < 0.001, "angles run clockwise from the top")
+        expect(KnobMath.angle(at: CGPoint(x: 52, y: 51), size: 100) == nil, "the very centre turns nothing")
+        expect(abs(KnobMath.turned(0.5, from: 0, to: 27) - 0.6) < 1e-9 && abs(KnobMath.turned(0.5, from: 90, to: 63) - 0.4) < 1e-9, "a tenth of the range per 27 degrees, from wherever it is held")
+        expect(abs(KnobMath.turned(0.5, from: 170, to: -170) - (0.5 + 20 / 270)) < 1e-9, "over the bottom it goes on in the same direction")
+        expect(KnobMath.turned(0.99, from: 0, to: 90) == 1 && KnobMath.turned(0.01, from: 0, to: -90) == 0, "it stops at both ends")
+        expect((0..<KnobMath.marks).filter { KnobMath.isLit(mark: $0, value: 0) }.isEmpty && (0..<KnobMath.marks).allSatisfy { KnobMath.isLit(mark: $0, value: 1) }, "no marks at zero, all at full")
+    }
+
+    func theDialWritesTimesThatDoNotCollide() {
+        for duration in [2.0, 31, 187, 213, 600, 3700, 9000, 40_000] {
+            for width in stride(from: 240.0, through: 860.0, by: 20) {
+                let marks = DialScale.marks(duration: duration, width: CGFloat(width)), step = DialScale.step(duration: duration, width: CGFloat(width))
+                expect(marks.first == 0 && marks.allSatisfy { $0 <= duration }, "\(duration) s: from the start to the end")
+                if marks.count > 2 { expect(step / duration * width >= 53.9, "\(duration) s at \(width): room for each time, every \(step) s") }
+            }
+        }
+        expect(DialScale.marks(duration: 0, width: 400).isEmpty && DialScale.step(duration: 213, width: 600) == 30, "nothing for silence, half minutes for a song")
+    }
+
+    func thePanelFitsTheWindow() {
+        var bare = BarOptions(); bare.lyrics = false; bare.queue = false; bare.add = false; bare.output = false; bare.sleep = false
+        for o in [BarOptions(), bare] {
+            for w in stride(from: 860.0, through: 2600.0, by: 20) {
+                let p = ReceiverPlan.make(width: CGFloat(w), o)
+                let used = 2 * (ReceiverPlan.wood + ReceiverPlan.margin) + ReceiverPlan.keysWidth(3) + ReceiverPlan.keysWidth(PanelKey.columns(PanelKey.right(o))) + ReceiverPlan.knobWidth
+                    + 3 * ReceiverPlan.gap + p.dial + (p.meters ? ReceiverPlan.meterWidth + ReceiverPlan.gap : 0)
+                expect(used <= CGFloat(w) + 0.01 && p.dial >= ReceiverPlan.dialMinimum, "\(w): \(p) uses \(used)")
+            }
+        }
+        expect(!ReceiverPlan.make(width: 860).meters && ReceiverPlan.make(width: 1280).meters, "the meters step aside in a small window")
+        expect(PanelKey.right(bare) == [.mute], "mute is always there")
     }
 
     func undoGoesBackOneChangeAtATime() {
@@ -84,6 +122,42 @@ struct LayoutTests {
         h.note(moment(150), at: t.addingTimeInterval(5))
         expect(h.past.count == 2, "a drag is one change: \(h.past.count)")
         expect(h.undo() == moment(109) && h.undo() == moment(88) && h.undo() == nil, "back to where it started")
+    }
+
+    /// In a real window: the front panel of the Receiver theme, light and dark, with every control inside it and none over another.
+    @MainActor func theFrontPanelHoldsItsControls() {
+        guard !NSScreen.screens.isEmpty else { return }
+        setenv("AUREON_NULLSINK", "1", 1)
+        let m = PlayerModel(), stage = StageModel(), before = (family: m.themeFamily, mode: m.appearance)
+        layoutKeepAlive.append(m); layoutKeepAlive.append(stage)
+        let wav = tempDir("panel").appendingPathComponent("A Rather Long Title For A Song On The Dial.wav")
+        _ = writeWAV(wav, rate: 8000, bits: 16, frames: 16_000) { _, _ in 0 }
+        m.add(urls: [wav])
+        m.pageTransitions = .none; m.tab = .home
+        LayoutProbe.enabled = true
+        defer { LayoutProbe.enabled = false; m.clear(); m.themeFamily = before.family; m.appearance = before.mode }
+        m.themeFamily = "receiver"
+        for mode in [AppearanceMode.dark, .light] { for width in [860.0, 1100.0, 1440.0] {
+            m.appearance = mode
+            let size = CGSize(width: width, height: 720), probe = LayoutProbe.begin()
+            let host = NSHostingView(rootView: AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, probe).frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            win.contentView = host; win.setFrameOrigin(NSPoint(x: -9000, y: -9000)); win.orderFrontRegardless()
+            defer { win.orderOut(nil); win.contentView = nil }
+            let end = Date().addingTimeInterval(0.6)
+            while Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)); host.layoutSubtreeIfNeeded(); host.displayIfNeeded() }
+            let f = LayoutProbe.frames, what = "\(Int(width)) wide, \(mode.rawValue)"
+            let panel = CGRect(x: ReceiverPlan.wood, y: size.height - ReceiverPlan.height, width: size.width - 2 * ReceiverPlan.wood, height: ReceiverPlan.height).insetBy(dx: -1, dy: -1)
+            var controls = ["previous", "play", "next", "shuffle", "repeat", "heart", "panel.dial", "lyricsButton", "queue", "addToPlaylist", "output.button", "sleep", "mute", "volume"]
+            if width > 1000 { controls.append("panel.meters") }
+            for name in controls {
+                guard let r = f[name] else { expect(false, "\(what): \(name) is on the panel: \(f.keys.sorted())"); continue }
+                expect(panel.contains(r), "\(what): \(name) is inside the panel: \(r)")
+                for other in controls where other > name { if let o = f[other] { expect(!r.insetBy(dx: 1, dy: 1).intersects(o.insetBy(dx: 1, dy: 1)), "\(what): \(name) and \(other) are apart: \(r) \(o)") } }
+            }
+            if let s = f["scrubber"], let d = f["panel.dial"] { expect(d.insetBy(dx: -1, dy: -1).contains(s), "\(what): the seek line is on the glass: \(s) \(d)") }
+        } }
     }
 
     /// In a real window: every sidebar on both sides, with and without the panel, keeps the page, the bar and the panel inside the window and apart.
@@ -125,6 +199,7 @@ struct LayoutTests {
 func layoutTests() -> [(String, TestFn)] {
     let t = LayoutTests()
     return [("layout.saving", t.savingAndLoading), ("layout.decoding", t.tolerantDecoding), ("layout.home", t.theHomeSectionsFollowTheChoice), ("layout.fitting", t.columnsAndSidebarFitTheRoom),
-            ("layout.bar", { MainActor.assumeIsolated { t.theBarMakesRoomForWhatWasChosen() } }), ("layout.undo", t.undoGoesBackOneChangeAtATime),
+            ("layout.bar", { MainActor.assumeIsolated { t.theBarMakesRoomForWhatWasChosen() } }), ("layout.knob", t.theKnobTurnsWithThePointer), ("layout.dial", t.theDialWritesTimesThatDoNotCollide), ("layout.panel", t.thePanelFitsTheWindow),
+            ("layout.receiver", { MainActor.assumeIsolated { t.theFrontPanelHoldsItsControls() } }), ("layout.undo", t.undoGoesBackOneChangeAtATime),
             ("layout.window", { MainActor.assumeIsolated { t.theWindowHoldsEveryArrangement() } })]
 }

@@ -142,8 +142,8 @@ struct WaveformLineArt: View, Equatable {
 /// position updates, hovering shows the time under the pointer, dragging scrubs, and scrolling over it seeks (a trackpad gesture that starts on
 /// it, or the mouse wheel with ⌥). Any other scrolling is passed on to the page, through `ScrollRouter`.
 struct WaveformScrubber: View {
-    /// `edge` is the bar's: a flat line along its top, whatever Seek bar says.
-    enum Style { case bar, stage, line, slim, edge }
+    /// `edge` is the bar's, a flat line along its top, and `dial` the front panel's, whatever Seek bar says.
+    enum Style { case bar, stage, line, slim, edge, dial }
 
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var progress: ProgressModel
@@ -163,15 +163,17 @@ struct WaveformScrubber: View {
     /// waveform replaces the thin track with the compact waveform where there is one to replace (the places that already draw a waveform keep theirs).
     private var shown: Style {
         switch (m.look.seekChoice, style) {
-        case (_, .edge): return .edge
+        case (_, .edge), (_, .dial): return style
         case (.line, _): return .slim
         case (.waveform, .slim): return .bar
         default: return style
         }
     }
     private var trackHeight: CGFloat {
-        switch shown { case .edge: 14; case .bar, .slim: 16; case .line: 40; case .stage: 46 }
+        switch shown { case .edge: 14; case .bar, .slim: 16; case .line: 40; case .stage: 46; case .dial: 44 }
     }
+    /// These draw their own position and nothing over it.
+    private var plain: Bool { shown == .slim || shown == .edge || shown == .dial }
     /// How far above the middle of the track the time under the pointer sits.
     private var tipLift: CGFloat { shown == .line || shown == .stage ? 20 : 16 }
     private var pitch: CGFloat { shown == .bar || shown == .slim ? 3 : 4 }
@@ -193,6 +195,13 @@ struct WaveformScrubber: View {
             ZStack(alignment: .leading) {
                 if shown == .edge {
                     EdgeTrack(width: w, fraction: f, active: enabled && (hoverX.v != nil || dragging.v), enabled: enabled, live: live)
+                } else if shown == .dial {
+                    DialTicks(duration: enabled ? dur : 0, light: Theme.current.isLight).equatable().padding(.horizontal, -DialScale.inset)
+                    if enabled {
+                        let on = hoverX.v != nil || dragging.v
+                        Capsule().fill(tint).frame(width: on ? 4 : 3, height: h - 4).shadow(color: tint.opacity(Theme.current.isLight ? 0 : 0.7), radius: 5)
+                            .offset(x: w * f - (on ? 2 : 1.5)).allowsHitTesting(false).layoutProbe("dial.needle")
+                    }
                 } else if shown == .slim {
                     // the player bar's slider: a 5-point rounded track filled with the progress, and a 13-point thumb while the pointer is near
                     Capsule().fill(Brand.ink.opacity(0.18)).frame(height: 5)
@@ -211,11 +220,11 @@ struct WaveformScrubber: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: max(0, w * f)) }
                         .opacity(enabled || live ? 1 : 0.35)
                 }
-                if pulse.v.count > 0, shown != .slim, shown != .edge { SeekPulseMark(x: pulse.v.x, height: h + (shown == .line ? 8 : 4)).id(pulse.v.count) }
-                if let x = hoverX.v, enabled, !dragging.v, shown != .slim, shown != .edge {
+                if pulse.v.count > 0, !plain { SeekPulseMark(x: pulse.v.x, height: h + (shown == .line ? 8 : 4)).id(pulse.v.count) }
+                if let x = hoverX.v, enabled, !dragging.v, !plain {
                     Rectangle().fill(Brand.ink.opacity(0.4)).frame(width: Metrics.hairline, height: h).offset(x: min(max(0, x), w) - 0.25).allowsHitTesting(false)
                 }
-                if enabled, shown != .slim, shown != .edge {
+                if enabled, !plain {
                     if shown == .line {
                         Circle().fill(Brand.accent).frame(width: 6, height: 6).offset(x: w * f - 3).allowsHitTesting(false)
                     } else {

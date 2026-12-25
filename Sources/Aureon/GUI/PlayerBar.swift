@@ -4,14 +4,14 @@ import SwiftUI
 /// middle of the window, and lyrics, queue, output, sleep timer and volume on the right. It sits on the window's colour, with no frame.
 struct PlayerBar: View {
     @EnvironmentObject var m: PlayerModel
-    static let height: CGFloat = Metrics.playerBarHeight
+    static var height: CGFloat { Theme.current.hasFrontPanel ? ReceiverPlan.height : Metrics.playerBarHeight }
     static let bottomInset: CGFloat = 0
     /// The space the bar takes at the bottom of the window, for panels that have to stop above it.
     static var reserved: CGFloat { height + bottomInset }
 
     static let margin: CGFloat = 24
     static let sideGap: CGFloat = 12, keyGap: CGFloat = 8, itemGap: CGFloat = 4, timeGap: CGFloat = 12, timeWidth: CGFloat = 56
-    static let coverSide: CGFloat = 48, titleMinimum: CGFloat = 96, tagWidth: CGFloat = 72
+    static let coverSide: CGFloat = 48, titleMinimum: CGFloat = 96, tagWidth: CGFloat = 72, knobSize: CGFloat = 52
 
     /// What the window's width has room for. Buttons never shrink: whole things leave, in the order of these fields.
     struct Plan: Equatable { var tag = true, volume = true, sleep = true, add = true, times = true }
@@ -28,10 +28,12 @@ struct PlayerBar: View {
         let keys: CGFloat = (o.like ? 1 : 0) + (p.add && o.add ? 1 : 0)
         return coverSide + 12 + titleMinimum + (keys > 0 ? 12 + keys * z.hit + (keys - 1) * keyGap : 0)
     }
+    /// The width of the slider or the knob beside the mute button.
+    static func volumeWidth(_ o: BarOptions) -> CGFloat { o.volume == .knob ? knobSize : CGFloat(o.sliderWidth) }
     static func rightWidth(_ p: Plan, _ o: BarOptions = BarOptions()) -> CGFloat {
         let z = TransportMetrics.bar
         let buttons = CGFloat([o.lyrics, o.queue, o.output, p.sleep && o.sleep, true].filter { $0 }.count)          // the volume button is always there
-        return buttons * z.hit + (buttons - 1) * itemGap + (p.volume && o.slider ? itemGap + CGFloat(o.sliderWidth) : 0) + (p.tag && o.quality ? tagWidth + 12 : 0)
+        return buttons * z.hit + (buttons - 1) * itemGap + (p.volume && o.volume != .button ? itemGap + volumeWidth(o) : 0) + (p.tag && o.quality ? tagWidth + 12 : 0)
     }
     static func plan(width w: CGFloat, _ o: BarOptions = BarOptions()) -> Plan {
         var p = Plan()
@@ -44,6 +46,10 @@ struct PlayerBar: View {
     }
 
     var body: some View {
+        if m.theme.hasFrontPanel { ReceiverBar() } else { bar }
+    }
+
+    private var bar: some View {
         GeometryReader { g in row(width: g.size.width).frame(width: g.size.width, height: g.size.height) }
             .frame(height: Self.height)
             .background(Brand.window)
@@ -90,16 +96,16 @@ struct BarRightColumn: View {
     var options = BarOptions()
 
     var body: some View {
-        let z = TransportMetrics.bar, slider = plan.volume && options.slider
+        let z = TransportMetrics.bar, inline = plan.volume && options.volume != .button
         HStack(spacing: PlayerBar.itemGap) {
             if plan.tag && options.quality { QualityPill().padding(.trailing, 12 - PlayerBar.itemGap) }
             if options.lyrics { LyricsButton() }
             if options.queue { QueueButton() }
             if options.output { QuickPanelButton(anchor: .bar) }
             if plan.sleep && options.sleep { SleepTimerButton() }
-            if slider { VolumeControl(width: CGFloat(options.sliderWidth), readout: false) } else { VolumeButton() }
+            if inline { VolumeControl(width: PlayerBar.volumeWidth(options), readout: false, knob: options.volume == .knob) } else { VolumeButton() }
         }
-        .padding(.trailing, slider ? 0 : -(z.hit - z.icon) / 2)
+        .padding(.trailing, inline ? 0 : -(z.hit - z.icon) / 2)
         // the button owns ⌘L, which keeps working when the button is put away
         .background { if !options.lyrics { LyricsButton().opacity(0).allowsHitTesting(false).accessibilityHidden(true) } }
     }
@@ -109,6 +115,7 @@ struct BarRightColumn: View {
 struct NowPlayingSummary: View {
     var showsHeart = true
     var showsAdd = true
+    var coverSide = PlayerBar.coverSide
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -119,7 +126,7 @@ struct NowPlayingSummary: View {
             Button { stage.open(m, reduceMotion: reduceMotion) } label: {
                 CoverView(image: m.hero.image ?? item?.thumb, palette: m.hero.palette, corner: 8, symbol: item?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
                     .stageMatched(.cover)
-                    .frame(width: PlayerBar.coverSide, height: PlayerBar.coverSide)
+                    .frame(width: coverSide, height: coverSide)
             }
             .buttonStyle(.plain).disabled(item == nil).help("Open Now Playing")
             .accessibilityLabel("Open Now Playing").layoutProbe("cover")

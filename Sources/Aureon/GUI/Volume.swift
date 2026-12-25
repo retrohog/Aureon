@@ -132,6 +132,8 @@ struct VolumeControl: View {
     var sizes = TransportMetrics.bar
     /// Off when there is no room: mute stays.
     var slider = true
+    /// A knob as large as `width` in place of the slider.
+    var knob = false
 
     var body: some View {
         let v = Double(m.volume), muted = m.muteMemory.isMuted(m.volume)
@@ -142,8 +144,11 @@ struct VolumeControl: View {
             .buttonStyle(PlayerIconStyle(sizes: sizes, ink: muted ? Brand.caution : nil)).disabled(!m.hasVolume)
             .help(muted ? "Unmute" : "Mute").accessibilityLabel(muted ? "Unmute" : "Mute").layoutProbe("mute")
             if slider {
-                VolumeSlider(value: Binding(get: { Double(m.volume) }, set: { m.setVolume(Float($0)) }), enabled: m.hasVolume, limit: Double(m.volumeLimit))
-                    .frame(width: width).layoutProbe("volume")
+                let level = Binding(get: { Double(m.volume) }, set: { m.setVolume(Float($0)) })
+                Group {
+                    if knob { VolumeKnob(value: level, enabled: m.hasVolume, limit: Double(m.volumeLimit), size: width ?? 52) }
+                    else { VolumeSlider(value: level, enabled: m.hasVolume, limit: Double(m.volumeLimit)).frame(width: width) }
+                }.layoutProbe("volume")
             }
             if readout {
                 Text(m.hasVolume ? "\(Int((v * 100).rounded()))%" : "—").font(Typo.mono(11, .regular)).foregroundStyle(v > 0.85 ? Brand.caution : Brand.inkSecondary)
