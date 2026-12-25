@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 struct LibraryTests {
     let dir = tempDir("lib")
@@ -125,6 +126,47 @@ struct LibraryTests {
         expect(again.track(path: "/m/a.flac")?.workTitle == "Symphony No. 5 in C minor, Op. 67")
         again.upsert([pop("Q", artists: ["Z"], album: "B", path: "/m/c.flac")])
         expect(again.revision == rev + 1, "revisions keep counting after a restart")
+    }
+
+    /// A library from before 0.7 gets its indexes without losing anything, and the older version can still open it afterwards.
+    func olderLibrariesGetIndexes() {
+        let url = dir.appendingPathComponent("indexes-\(UUID().uuidString.prefix(6)).sqlite")
+        func indexes() -> Set<String> {
+            var db: OpaquePointer?, q: OpaquePointer?, out = Set<String>()
+            guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return out }
+            sqlite3_prepare_v2(db, "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE '%by_%'", -1, &q, nil)
+            while sqlite3_step(q) == SQLITE_ROW { if let c = sqlite3_column_text(q, 0) { out.insert(String(cString: c)) } }
+            sqlite3_finalize(q); sqlite3_close(db)
+            return out
+        }
+        do {
+            let old = try! LibraryStore(url: url, indexed: false)
+            old.upsert([symphony(1, conductor: "K", ensemble: "O", album: "A", year: 1, path: "/m/a.flac"), pop("P", artists: ["Z"], album: "B", path: "/m/b.flac")])
+            old.setLiked(paths: ["/m/b.flac"], liked: true)
+        }
+        expect(indexes().isEmpty, "the older version made none")
+        do {
+            let lib = try? LibraryStore(url: url)
+            expect(lib?.stats().tracks == 2 && lib?.track(path: "/m/b.flac")?.liked == true, "songs and likes are still there: \(String(describing: lib?.stats()))")
+            expect(lib?.allTracks().map(\.path) == ["/m/a.flac", "/m/b.flac"] && lib?.track(path: "/m/a.flac")?.workTitle == "Symphony No. 5 in C minor, Op. 67")
+        }
+        expect(indexes().count == 10, "every lookup has its index: \(indexes().sorted())")
+        let back = try? LibraryStore(url: url, indexed: false)
+        expect(back?.stats().tracks == 2 && back?.track(path: "/m/b.flac")?.liked == true, "the older version still opens it")
+    }
+
+    /// On a volume that ignores case the old name of a renamed file still opens it: it must not stay in the library as a second song.
+    func renamingOnlyTheCaseKeepsOneSong() {
+        let root = realPath(tempDir("case-\(UUID().uuidString.prefix(6))"))
+        let old = root.appendingPathComponent("song.wav"), new = root.appendingPathComponent("Song.wav")
+        _ = sineWAV(old, rate: 44_100, freq: 440, amp: 0.3, seconds: 1)
+        let lib = store()
+        _ = lib.importFolder(root)
+        expect(lib.allTracks().map(\.path) == [old.path])
+        expect(rename(old.path, new.path) == 0)
+        var batch = LibraryChangeBatch(root: root.path); batch.paths = [old.path, new.path]
+        _ = LibraryDelta.apply(batch, to: lib)
+        expect(lib.allTracks().map(\.path) == [new.path], "one song under its new name: \(lib.allTracks().map(\.path))")
     }
 
     /// Real files on disk: tags are read from FLAC and ALAC, unchanged files are skipped, edits and deletions are noticed.

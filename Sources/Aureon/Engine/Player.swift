@@ -29,7 +29,8 @@ enum PlayerCommand {
     case seekBy(Double)              // seconds, relative
     case seekTo(Double)              // seconds, absolute within the current track
     case next, previous
-    case jump(UUID)
+    case jump(UUID)                  // keeps a pause
+    case play(UUID)                  // ends it
     case stop
 }
 
@@ -164,7 +165,7 @@ final class Player: @unchecked Sendable {
         let new = paths.map { QueueEntry(path: $0) }
         lock.lock()
         entries = new; queueVersion += 1
-        if new.indices.contains(index) { commands.append(.jump(new[index].id)) }
+        if new.indices.contains(index) { commands.append(.play(new[index].id)) }
         lock.unlock()
         return new
     }
@@ -759,6 +760,7 @@ final class Player: @unchecked Sendable {
                     else if let p = neighbour(of: b.entryID, -1) { return .continueAt(p.id, seconds: 0) }
                     else if !b.info.isLive { try seekHeard(to: 0) }
                 case .jump(let id): if entry(id) != nil { return .continueAt(id, seconds: 0) }
+                case .play(let id): if entry(id) != nil { userPaused = false; return .continueAt(id, seconds: 0) }
                 case .stop: stopFlag.store(true, ordering: .relaxed)
                 }
             }

@@ -358,7 +358,7 @@ final class PlayerModel: ObservableObject {
     func playAgain(path: String) {
         if let it = items.first(where: { $0.path == path }) { play(it.id); return }
         if PodcastPath.isPodcast(path) { if let t = PodcastShelf.shared.track(path) { addTracks([t], play: true) }; return }
-        guard !path.contains("://") else { return }
+        if path.contains("://") { if let t = library.store?.track(path: path) { addTracks([t], play: true) }; return }
         add(urls: [URL(fileURLWithPath: path)], play: true)
     }
     @Published var showDropToast = false
@@ -514,6 +514,11 @@ final class PlayerModel: ObservableObject {
         }
         fetchMissingArt = defaults.object(forKey: "aureon.fetchArt") as? Bool ?? true
         volumeLimit = defaults.object(forKey: "aureon.volumeLimit") as? Float ?? 1
+        if ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil && ProcessInfo.processInfo.environment["AUREON_TESTING"] == nil {
+            shuffle = ShuffleMode(rawValue: defaults.string(forKey: "aureon.shuffle") ?? "") ?? .off
+            repeatMode = RepeatMode(rawValue: defaults.integer(forKey: "aureon.repeat")) ?? .off
+            player.repeatMode = repeatMode
+        }
         LibraryModelBridge.shared.model = library
         if let d = defaults.data(forKey: "aureon.viewOptions"), let v = try? JSONDecoder().decode([String: ViewOptions].self, from: d) { viewOptions = v }
         refreshDevices()
@@ -897,7 +902,7 @@ final class PlayerModel: ObservableObject {
     func play(_ id: UUID, at seconds: Double = 0, paused: Bool = false) {
         pendingResume = nil; resumeOffer = nil
         requestMetadata(id, urgent: true)
-        if isActive && seconds == 0 { player.send(.jump(id)); return }
+        if isActive && seconds == 0 { player.send(paused ? .jump(id) : .play(id)); return }
         started = true
         resetStatus()
         syncRemoteOptions()
@@ -1126,7 +1131,7 @@ final class PlayerModel: ObservableObject {
     /// Queues songs right after the one that is playing.
     func playNext(_ tracks: [TrackDTO]) {
         guard !tracks.isEmpty else { return }
-        let at = (items.firstIndex { $0.id == status.trackID } ?? -1) + 1
+        let at = (items.firstIndex { $0.id == focusItem?.id } ?? -1) + 1          // a queue restored at launch has a song waiting, though nothing plays yet
         let entries = player.insert(tracks.map(\.path), at: at)
         let new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil).dressed() }
         items.insert(contentsOf: new, at: min(at, items.count)); lastQueueRev = player.queueRevision

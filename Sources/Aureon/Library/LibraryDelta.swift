@@ -56,9 +56,9 @@ enum LibraryDelta {
             if lstat(p, &st) != 0 {
                 if LibraryIngest.isAudio(p) { goneFiles.append(p) } else { goneFolders.append(p) }
             } else if st.st_mode & S_IFMT == S_IFDIR {
-                folders.append(p)
+                if p != root, isFormerName(p) { goneFolders.append(p) } else { folders.append(p) }
             } else if st.st_mode & S_IFMT == S_IFREG, LibraryIngest.isAudio(p) {
-                files.insert(p)
+                if isFormerName(p) { goneFiles.append(p) } else { files.insert(p) }
             }
         }
         // folders are walked once: drop those inside another one that is walked anyway, and files inside them
@@ -83,6 +83,14 @@ enum LibraryDelta {
         }
         if !batchRows.isEmpty { let r = store.upsert(batchRows); report.added += r.added; report.updated += r.updated }
         return report
+    }
+
+    /// Most Mac volumes ignore case, so after "song.flac" becomes "Song.flac" the old name still opens the file. Taken for a second song, it would be
+    /// offered as a duplicate, and removing that would delete the only copy.
+    private static func isFormerName(_ p: String) -> Bool {
+        guard let real = (try? URL(fileURLWithPath: p).resourceValues(forKeys: [.canonicalPathKey]))?.canonicalPath else { return false }
+        let now = (real as NSString).lastPathComponent, asked = (p as NSString).lastPathComponent
+        return now != asked && now.caseInsensitiveCompare(asked) == .orderedSame
     }
 
     private static func merge(_ a: inout ImportReport, _ b: ImportReport) {

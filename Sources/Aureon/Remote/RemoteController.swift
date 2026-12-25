@@ -91,7 +91,7 @@ final class RemoteController: @unchecked Sendable {
             if params.str("entryID") != nil {
                 let id = try uuid(params, "entryID")
                 guard player.queue.contains(where: { $0.id == id }) else { throw RemoteError.notFound("no such queue entry") }
-                if player.isRunning && seconds == 0 { player.send(.jump(id)) } else { player.start(startID: id, startSeconds: seconds, options: playerOptions) }
+                if player.isRunning && seconds == 0 { player.send(.play(id)) } else { player.start(startID: id, startSeconds: seconds, options: playerOptions) }
             } else if !player.isRunning {
                 guard let first = player.queue.first else { throw RemoteError.invalidParams("the queue is empty") }
                 player.start(startID: first.id, startSeconds: seconds, options: playerOptions)
@@ -130,7 +130,7 @@ final class RemoteController: @unchecked Sendable {
             let at = (params["at"] as? Int)
             let added = player.insert(paths, at: at)
             if params["play"] as? Bool == true, let first = added.first {
-                if player.isRunning { player.send(.jump(first.id)) } else { player.start(startID: first.id, options: playerOptions) }
+                if player.isRunning { player.send(.play(first.id)) } else { player.start(startID: first.id, options: playerOptions) }
             }
             return try encode(entryDTOs(added))
         case "queue.remove":

@@ -16,12 +16,13 @@ final class ProgressModel: ObservableObject {
 
 extension PlayerStatus {
     /// Equal in everything the interface shows except the playhead: those changes need no global redraw.
+    /// The buffer is rounded, not cut: it is 5 s long, and a full one going to 4.99 and back must not count as a change.
     func sameStructure(as o: PlayerStatus) -> Bool {
         state == o.state && trackID == o.trackID && trackIndex == o.trackIndex && info == o.info && sourceInfo == o.sourceInfo && pipeline == o.pipeline
             && pathLines == o.pathLines && bitPerfect == o.bitPerfect && transparentStream == o.transparentStream && replayGainDB == o.replayGainDB
             && underruns == o.underruns && loadProgress == o.loadProgress && ramBytes == o.ramBytes && dspActive == o.dspActive && dspSummary == o.dspSummary
             && engineThreadPromoted == o.engineThreadPromoted && rtStages == o.rtStages && rtLatencyFrames == o.rtLatencyFrames && live == o.live
-            && deviceName == o.deviceName && finished == o.finished && errors == o.errors && duration == o.duration && Int(bufferedSeconds * 2) == Int(o.bufferedSeconds * 2)
+            && deviceName == o.deviceName && finished == o.finished && errors == o.errors && duration == o.duration && (bufferedSeconds * 2).rounded() == (o.bufferedSeconds * 2).rounded()
     }
 }
 

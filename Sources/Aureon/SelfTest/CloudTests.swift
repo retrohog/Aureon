@@ -308,6 +308,17 @@ struct CloudTests {
         let m = try? b.withUnsafeMutableBytes { try r2.read(offset: 0, length: 1000, into: $0.baseAddress!) }
         expect(m == 1000 && Data(b[0..<1000]) == data.prefix(1000), "after a failure the next read tries again instead of remembering the error")
 
+        // the network drops while the reader is ahead of the music, and is back by the time the music gets there
+        let blip = SlowBytes(data); blip.failAlways = true
+        let r5 = ChunkedReader(fetcher: blip, config: cfg)
+        r5.warm(head: 1, tail: 0)
+        let until = Date().addingTimeInterval(3)
+        while (blip.calls < cfg.retries + 1 || blip.active > 0) && Date() < until { usleep(10_000) }
+        usleep(50_000)
+        blip.failAlways = false
+        let k = try? b.withUnsafeMutableBytes { try r5.read(offset: 0, length: 1000, into: $0.baseAddress!) }
+        expect(k == 1000 && Data(b[0..<1000]) == data.prefix(1000), "an old failure from reading ahead does not end the song")
+
         let stuck = SlowBytes(data); stuck.hang = true
         var c2 = cfg; c2.readTimeout = 0.3
         let r3 = ChunkedReader(fetcher: stuck, config: c2)

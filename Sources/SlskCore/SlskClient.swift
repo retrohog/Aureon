@@ -100,6 +100,8 @@ final class SlskFileWriter: @unchecked Sendable {
         }
     }
     private func flushBuffer() {
+        // after a failed write nothing more goes in: the file must stay whole up to where it ends, since a retry carries on from there
+        if failed { buffer.removeAll() }
         guard !buffer.isEmpty else { return }
         let ok = buffer.withUnsafeBytes { p -> Bool in
             var off = 0
@@ -248,7 +250,10 @@ public final class SlskClient: @unchecked Sendable {
 
     public func download(user: String, path: String, size: UInt64) {
         q.async {
-            if self.downloads.contains(where: { $0.info.user == user && $0.info.path == path && $0.info.state != .finished }) { return }
+            if let old = self.downloads.first(where: { $0.info.user == user && $0.info.path == path && $0.info.state != .finished }) {
+                if case .needsAttention = old.info.state { self.restart(old) }
+                return
+            }
             let dest = SlskPaths.destination(remote: path, in: self.config.downloadsDir)
             let part = self.config.incompleteDir.appendingPathComponent(SlskPaths.partName(user: user, remote: path))
             let have = (try? FileManager.default.attributesOfItem(atPath: part.path)[.size] as? UInt64) ?? 0
@@ -271,7 +276,8 @@ public final class SlskClient: @unchecked Sendable {
             self.dirty = true
         }
     }
-    public func retry(id: Int) { q.async { if let d = self.downloads.first(where: { $0.info.id == id }) { d.info.attempts = 0; d.info.state = .waiting; d.retryAt = nil; self.pump() } } }
+    public func retry(id: Int) { q.async { if let d = self.downloads.first(where: { $0.info.id == id }) { self.restart(d) } } }
+    private func restart(_ d: Download) { d.info.attempts = 0; d.info.state = .waiting; d.retryAt = nil; persist(d.info, dest: d.dest); pump() }
     /// Cancels every download that has not finished (waiting, queued, connecting, moving, retrying or failed): the links close, the unfinished files in the
     /// incomplete folder are deleted and the entries are removed. Finished downloads and uploads are left alone.
     public func cancelAllDownloads() {
@@ -303,7 +309,7 @@ public final class SlskClient: @unchecked Sendable {
     public func setSharing(_ on: Bool) { q.async { self.config.sharing = on; if !on { self.uploads.removeAll { !$0.info.state.isActive || $0.info.state == .waiting } }; self.dirty = true } }
 
     /// Playback protection: pause transfers for a while (a stall, a network cast, a live DJ deck).
-    public func pauseTransfers(for seconds: TimeInterval) { q.async { self.pausedUntil = Date().addingTimeInterval(seconds); self.applyPause() } }
+    public func pauseTransfers(for seconds: TimeInterval) { q.async { self.pausedUntil = max(self.pausedUntil, Date().addingTimeInterval(seconds)); self.applyPause() } }
     /// Hi-res playback from the network: uploads drop to one slot while true.
     public func setPlaybackGuard(_ on: Bool) { q.async { self.playbackGuard = on; if !on { self.scheduleUploads() } } }
     public func pauseAll(_ on: Bool) { q.async { self.pausedUntil = on ? .distantFuture : .distantPast; self.applyPause() } }
@@ -433,6 +439,8 @@ public final class SlskClient: @unchecked Sendable {
                 let c = config.sharing ? SlskShares.counts(shares) : (0, 0)
                 server?.send(SlskMessages.sharedFoldersFiles(folders: c.0, files: c.1)); server?.send(SlskMessages.haveNoParent(true))
                 log.add("→", "SetListenPort \(announcedPort), SetStatus online, SharedFoldersFiles, HaveNoParent")
+                // our places in other people's queues may have gone with the old connection, so those files are asked for again
+                for d in downloads { if case .queued = d.info.state { d.info.attempts = 0; d.info.state = .waiting } }
                 pump()
             } else { wantOnline = false; setState(.failed(r.reason)); log.add("←", "Login refused: \(r.reason)"); server?.close() }
         case SlskCode.getPeerAddress:

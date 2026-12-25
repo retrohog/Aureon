@@ -327,10 +327,10 @@ private struct SlskTransfersView: View {
             }
             Card(title: "Downloads", subtitle: s.snapshot.downloads.isEmpty ? "Nothing yet. Choose files on the Search page." : nil) {
                 if s.snapshot.protectionPause { Note(text: "Paused for a few seconds to keep playback smooth.", color: Brand.caution) }
-                ForEach(s.snapshot.downloads) { TransferLine(t: $0) }
+                LazyVStack(alignment: .leading, spacing: 14) { ForEach(s.snapshot.downloads) { TransferLine(t: $0) } }
             }
             Card(title: "Uploads", subtitle: s.sharing ? "To others, from the folders you share" : "Sharing is off, so nothing is sent") {
-                ForEach(s.snapshot.uploads) { TransferLine(t: $0) }
+                LazyVStack(alignment: .leading, spacing: 14) { ForEach(s.snapshot.uploads) { TransferLine(t: $0) } }
             }
         }
     }

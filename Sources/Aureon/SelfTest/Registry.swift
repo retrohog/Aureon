@@ -183,7 +183,7 @@ func extraTests() -> [(String, TestFn)] {
           ("metadata.missingTools", md.missingToolsAreExplained), ("metadata.bioFailure", md.artistBioFailureIsNotFatal), ("metadata.cover", md.chooseCoverRules)]
     let lb = LibraryTests()
     t += [("library.classical", lb.classicalOntology), ("library.multiValued", lb.multiValuedCredits), ("library.retag", lb.reTaggingReplacesCreditsAndPruning),
-          ("library.changeLog", lb.changeLogDrivesSync), ("library.search", lb.searchFoldsCaseAndDiacritics), ("library.persist", lb.persistsOnDisk),
+          ("library.changeLog", lb.changeLogDrivesSync), ("library.search", lb.searchFoldsCaseAndDiacritics), ("library.persist", lb.persistsOnDisk), ("library.indexes", lb.olderLibrariesGetIndexes), ("library.renameCase", lb.renamingOnlyTheCaseKeepsOneSong),
           ("library.import", lb.importFolderEndToEnd),
           ("library.removeFolder", lb.removeFolderRemovesItsSongs), ("library.forgetFolder", lb.forgetFolderStopsWatching)]
     let ri = RTIntegrationTests()

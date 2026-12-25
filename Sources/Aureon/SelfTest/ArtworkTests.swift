@@ -430,6 +430,8 @@ struct InterfaceTests {
         var a = PlayerStatus(); a.state = .playing; a.deviceName = "DAC"; a.position = 1; a.bufferedSeconds = 2.0
         var b = a; b.position = 1.1; b.bufferedSeconds = 2.2
         expect(a.sameStructure(as: b), "the playhead and a small buffer change are not structural")
+        var full = a; full.bufferedSeconds = 5.0; var nearly = a; nearly.bufferedSeconds = 4.98
+        expect(full.sameStructure(as: nearly), "a full buffer being topped up is not a change")
         b.bufferedSeconds = 3.1
         expect(!a.sameStructure(as: b), "a half-second change in the buffer is")
         var c = a; c.position = 5; c.state = .paused

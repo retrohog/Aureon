@@ -124,6 +124,9 @@ struct PlayerTests {
         expect(p.status.trackIndex == 1, "next moved to \(p.status.trackIndex)")
         p.send(.jump(q[0].id)); usleep(300_000)
         expect(p.status.trackIndex == 0, "jump moved to \(p.status.trackIndex)")
+        p.send(.setPaused(true)); usleep(200_000)
+        p.send(.play(q[2].id)); usleep(300_000)
+        expect(p.status.trackIndex == 2 && p.status.state == .playing, "choosing a song while paused plays it: \(p.status.trackIndex), \(p.status.state)")
         p.send(.stop)
         expect(p.waitUntilFinished(timeout: 5))
     }

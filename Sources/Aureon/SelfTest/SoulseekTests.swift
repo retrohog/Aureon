@@ -418,6 +418,31 @@ struct SoulseekTests {
         rig.server.addresses.value["alice"] = ("127.0.0.1", up.port)
         for i in 0..<8 { rig.client.download(user: "alice", path: "S\\A\\B\\\(i).flac", size: 1000) }
         expect(wait { rig.client.snapshotNow().downloads.filter { if case .queued = $0.state { return true } else { return false } }.count == 8 }, "all eight are queued with the other side, none stuck waiting: \(rig.client.snapshotNow().downloads.map(\.state))")
+
+        func asked() -> Int { rig.client.log.all().filter { $0.text.hasPrefix("QueueUpload") }.count }
+        let before = asked()
+        rig.server.dropAll()
+        expect(wait { rig.server.logins.value >= 2 && asked() >= before + 8 }, "after a new login every queued song is asked for again: \(asked()) of \(before + 8)")
+    }
+
+    /// A download that was cancelled can be started again from the search results, and Pause all outlasts the short pauses that protect playback.
+    func cancelledDownloadsCanBeAskedForAgain() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        let file = bytes(200_000)
+        let up = FakeUploader(name: "alice", data: file, clientPort: { rig.client.listeningPort }); defer { up.stop() }
+        rig.server.addresses.value["alice"] = ("127.0.0.1", up.port)
+        rig.client.pauseAll(true)
+        rig.client.pauseTransfers(for: 0.2)
+        rig.client.download(user: "alice", path: "S\\A\\B\\1.flac", size: UInt64(file.count))
+        Thread.sleep(forTimeInterval: 0.6)
+        expect(rig.client.snapshotNow().downloads.first?.state == .waiting, "still paused when the short pause is over")
+        rig.client.cancel(id: rig.client.snapshotNow().downloads.first?.id ?? 0)
+        expect(wait { rig.client.snapshotNow().downloads.first?.state == .needsAttention("Cancelled") })
+        rig.client.pauseAll(false)
+        rig.client.download(user: "alice", path: "S\\A\\B\\1.flac", size: UInt64(file.count))
+        expect(wait(10) { rig.client.snapshotNow().downloads.first?.state == .finished }, "downloads after all: \(rig.client.snapshotNow().downloads.map(\.state))")
+        expect(rig.client.snapshotNow().downloads.count == 1, "in its old place in the list")
     }
 
     /// Cancel all: unfinished downloads go (and their partial files), finished ones stay.
@@ -821,7 +846,7 @@ extension SoulseekTests {
 func soulseekTests() -> [(String, TestFn)] {
     let t = SoulseekTests()
     return [("slsk.longNames", t.longNamesAndLargeInputs), ("slsk.connectTwice", t.connectingTwiceOpensOneLink), ("slsk.deadOffers", t.offersThatLeadNowhere), ("slsk.wire", t.wireFormat), ("slsk.login", t.loginAndReconnect), ("slsk.noRealNetwork", t.realNetworkIsBlocked), ("slsk.search", t.searchResults),
-            ("slsk.relay", t.searchResultsViaRelayedConnect), ("slsk.crowd", t.manyPeersAnswerAtOnce), ("slsk.download", t.downloadResumeAbortAndSize), ("slsk.downloadLinks", t.downloadsFinishWhenTheLinkArrivesInOtherWays), ("slsk.unreachable", t.peerUnreachable), ("slsk.slots", t.queuedDownloadsDoNotBlockOthers), ("slsk.cancelAll", t.cancelAllRemovesUnfinishedAndKeepsFinished),
+            ("slsk.relay", t.searchResultsViaRelayedConnect), ("slsk.crowd", t.manyPeersAnswerAtOnce), ("slsk.download", t.downloadResumeAbortAndSize), ("slsk.downloadLinks", t.downloadsFinishWhenTheLinkArrivesInOtherWays), ("slsk.unreachable", t.peerUnreachable), ("slsk.slots", t.queuedDownloadsDoNotBlockOthers), ("slsk.again", t.cancelledDownloadsCanBeAskedForAgain), ("slsk.cancelAll", t.cancelAllRemovesUnfinishedAndKeepsFinished),
             ("slsk.upload", t.uploadsMirrorTheShareList), ("slsk.log", t.protocolLogIsReadable), ("slsk.store", t.storeKeepsQueueAndLists), ("slsk.protection", t.playbackProtectionPausesTransfers), ("slsk.rows", t.rowsGroupFilterAndStayFast), ("slsk.off", t.soulseekIsOffUntilTurnedOn),  ("slsk.expand", { MainActor.assumeIsolated { t.expandingResultsStaysResponsive() } }),
             ("slsk.fullTable", t.fullLinkTableMakesRoom), ("slsk.ghosts", t.unreachableUsersDoNotHoldUpOthers), ("slsk.deadRoutes", t.bothRoutesDeadFailsAtOnce), ("slsk.portMap", t.routerIsLeftAloneOnLoopback),
             ("slsk.slowSenders", t.slowSendersDoNotHoldUpOthers), ("slsk.faster", t.slowDownloadMovesToSomeoneFaster), ("slsk.speed", t.downloadsRunAtFullSpeed)]

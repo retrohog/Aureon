@@ -17,7 +17,8 @@ final class LibraryStore: @unchecked Sendable {
 
     // MARK: model
 
-    private static let model: NSManagedObjectModel = {
+    private static let model = makeModel(indexed: true)
+    private static func makeModel(indexed: Bool) -> NSManagedObjectModel {
         func ent(_ name: String, _ attrs: [(String, NSAttributeType, Bool)]) -> NSEntityDescription {
             let e = NSEntityDescription(); e.name = name; e.managedObjectClassName = "NSManagedObject"
             e.properties = attrs.map { n, t, optional in let a = NSAttributeDescription(); a.name = n; a.attributeType = t; a.isOptional = optional; return a }
@@ -62,15 +63,23 @@ final class LibraryStore: @unchecked Sendable {
         link(track, "genres", true, .nullifyDeleteRule, genre, "tracks", true, .nullifyDeleteRule)
         link(playlist, "entries", true, .cascadeDeleteRule, entry, "playlist", false, .nullifyDeleteRule)
         link(track, "playlistEntries", true, .cascadeDeleteRule, entry, "track", false, .nullifyDeleteRule)
+        if indexed {
+            for (e, names) in [(track, ["path", "uid"]), (release, ["key", "uid"]), (party, ["key", "uid", "mbArtistID"]), (work, ["key", "uid"]), (change, ["seq"])] {
+                e.indexes = names.map { n in
+                    NSFetchIndexDescription(name: "by_\(n)", elements: [NSFetchIndexElementDescription(property: e.propertiesByName[n]!, collationType: .binary)])
+                }
+                e.versionHashModifier = "indexed"          // indexes alone do not count as a new model, and existing libraries would never get them
+            }
+        }
         let m = NSManagedObjectModel(); m.entities = [track, release, party, credit, work, movement, genre, change, playlist, entry, outsideLike]
         return m
-    }()
+    }
 
     // MARK: lifecycle
 
-    /// `url == nil` keeps the library in memory (tests, previews).
-    init(url: URL? = nil) throws {
-        let coord = NSPersistentStoreCoordinator(managedObjectModel: Self.model)
+    /// `url == nil` keeps the library in memory (tests, previews). `indexed: false` opens it the way versions before 0.7 did.
+    init(url: URL? = nil, indexed: Bool = true) throws {
+        let coord = NSPersistentStoreCoordinator(managedObjectModel: indexed ? Self.model : Self.makeModel(indexed: false))
         if let url {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try coord.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
@@ -508,6 +517,8 @@ final class LibraryStore: @unchecked Sendable {
         ctx.performAndWait {
             let r = NSFetchRequest<NSManagedObject>(entityName: "Track"); r.fetchOffset = offset; r.fetchLimit = limit
             r.sortDescriptors = [NSSortDescriptor(key: "path", ascending: true)]
+            r.returnsObjectsAsFaults = false          // otherwise every song costs several more queries
+            r.relationshipKeyPathsForPrefetching = ["release", "work", "movement", "credits", "credits.party", "genres"]
             return ((try? ctx.fetch(r)) ?? []).map(trackDTO)
         }
     }

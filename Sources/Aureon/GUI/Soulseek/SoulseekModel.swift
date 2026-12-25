@@ -487,7 +487,7 @@ final class SoulseekModel: ObservableObject {
             return (try? FileHandle(forReadingFrom: url)).map { h in defer { try? h.close() }; return ((try? h.read(upToCount: 4))?.count ?? 0) == 4 } ?? false
         }
         let s = SlskStore(url: folder.appendingPathComponent("Soulseek.sqlite"))
-        store = s
+        store = s; blocked = Set(s.bans())
         let c = SlskClient(config: cfg, store: s)
         c.onSnapshot = { [weak self] snap in Task { @MainActor in self?.take(snap) } }
         c.onDownloaded = { [weak self] info, url in Task { @MainActor in self?.downloaded(info, url) } }
@@ -565,8 +565,10 @@ final class SoulseekModel: ObservableObject {
     func clearFinished() { client?.clearFinished() }
     func browse(_ user: String) { browseUser = user; page = .browse; client?.browse(user: user) }
     func message(_ user: String, _ text: String) { client?.sendPrivateMessage(to: user, text) }
-    func block(_ user: String, _ on: Bool) { store?.ban(user, on); objectWillChange.send() }
-    func isBlocked(_ user: String) -> Bool { store?.isBanned(user) ?? false }
+    /// Kept in memory: every row asks, several times a second.
+    @Published private var blocked: Set<String> = []
+    func block(_ user: String, _ on: Bool) { guard let store else { return }; store.ban(user, on); if on { blocked.insert(user) } else { blocked.remove(user) } }
+    func isBlocked(_ user: String) -> Bool { blocked.contains(user) }
     func addFriend(_ user: String) { store?.friend(user, true) }
     func wish(_ q: String) { store?.wish(q, true); objectWillChange.send() }
     var wishes: [String] { store?.wishes() ?? [] }
@@ -594,14 +596,18 @@ final class SoulseekModel: ObservableObject {
         }
     }
 
+    /// When the oldest file that is not in the library yet came in.
+    private var importWaiting: Date?
     private func downloaded(_ info: SlskTransferInfo, _ url: URL) {
         guard addToLibrary, let lib = libraryRef else { return }
-        // an album is imported once, when no other file of its folder is still on its way
+        if importWaiting == nil { importWaiting = Date() }
+        // an album goes in at once rather than song by song, but a place in someone's queue can take hours, so only moving files are waited for, and not for long
         importTimer?.invalidate()
         importTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in MainActor.assumeIsolated {
             guard let self else { return }
-            let pending = self.snapshot.downloads.contains { $0.state.isActive }
-            if pending { self.downloaded(info, url); return }
+            let moving = self.snapshot.downloads.contains { $0.state == .transferring || $0.state == .connecting }
+            if moving, Date().timeIntervalSince(self.importWaiting ?? Date()) < 120 { self.downloaded(info, url); return }
+            self.importWaiting = nil
             let folder = self.downloadsFolder.path
             if !lib.folders.contains(folder) { lib.addFolder(self.downloadsFolder) } else { lib.rescan(folder) }
         } }

@@ -32,12 +32,20 @@ extension LibraryModel {
         for g in groups where !skipped.contains(g.id) {
             let k = min(max(keep[g.id] ?? 0, 0), g.items.count - 1)
             switch g.kind {
-            case .song: for (i, it) in g.items.enumerated() where i != k { out.append((it.track.path, g, g.items[k])) }
-            case .album: for (i, copy) in g.albumCopies.enumerated() where i != k { for t in copy { out.append((t.path, g, g.items[k])) } }
+            case .song:
+                let kept = Set([Self.fileID(g.items[k].track.path)].compactMap { $0 })
+                for (i, it) in g.items.enumerated() where i != k && !Self.isOne(of: kept, it.track.path) { out.append((it.track.path, g, g.items[k])) }
+            case .album:
+                let kept = Set(g.albumCopies[k].compactMap { Self.fileID($0.path) })
+                for (i, copy) in g.albumCopies.enumerated() where i != k { for t in copy where !Self.isOne(of: kept, t.path) { out.append((t.path, g, g.items[k])) } }
             }
         }
         return out
     }
+
+    /// Two paths can lead to one file (names that differ only in case, links): removing one would take the copy that is kept with it.
+    private static func fileID(_ path: String) -> String? { var st = stat(); return lstat(path, &st) == 0 ? "\(st.st_dev):\(st.st_ino)" : nil }
+    private static func isOne(of kept: Set<String>, _ path: String) -> Bool { fileID(path).map(kept.contains) ?? false }
 
     /// Moves the files to the Trash and removes them from the library. Returns (removed, failed).
     @discardableResult

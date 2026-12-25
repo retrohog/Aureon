@@ -200,19 +200,22 @@ final class ChunkedReader: @unchecked Sendable {
         var copied = 0
         while copied < len {
             let pos = offset + Int64(copied), i = chunkIndex(pos)
-            var counted = false
+            var counted = false, asked = false
             var data: Data?
             while data == nil {
                 if closed { throw ReadError.closed }
                 switch slots[i] {
                 case .none:
                     if !counted { _stats.misses += 1; counted = true }
+                    asked = true
                     startFetch(i); pump()
                 case .some(.failed(let e)):
                     slots[i] = nil
-                    throw ReadError.failed(e)
+                    // a failure from reading ahead may be long past: the network gets another chance before the song is given up
+                    if asked { throw ReadError.failed(e) }
                 case .some(.loading):
                     if !counted { _stats.misses += 1; counted = true }
+                    asked = true
                     let left = deadline.timeIntervalSinceNow
                     if left <= 0 { throw ReadError.timeout }
                     let t0 = Date()

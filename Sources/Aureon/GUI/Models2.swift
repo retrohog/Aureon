@@ -27,6 +27,7 @@ final class LibraryModel: ObservableObject {
     @Published var folders: [String] { didSet { UserDefaults.standard.set(folders, forKey: "aureon.musicFolders") } }
     @Published var searchResults: SearchResults?
     private var searchTask: Task<Void, Never>?
+    private var reloadTask: Task<Void, Never>?
     private var back: [Detail] = []
     var canGoBack: Bool { !back.isEmpty }
     var onLibraryChanged: (() -> Void)?
@@ -93,7 +94,10 @@ final class LibraryModel: ObservableObject {
     func reload() {
         guard let store else { return }
         let cat = category, q = search
-        Task.detached {
+        reloadTask?.cancel()
+        reloadTask = Task.detached {
+            if !q.isEmpty { try? await Task.sleep(nanoseconds: 150_000_000) }          // a word typed quickly is looked up once
+            if Task.isCancelled { return }
             var out: [Row] = []
             switch cat {
             case .composers: out = store.parties(role: .composer, search: q).map { Row(id: $0.id, title: $0.name, subtitle: $0.kind == "group" ? "Ensemble" : "Composer", count: $0.count) }
@@ -106,10 +110,15 @@ final class LibraryModel: ObservableObject {
             }
             let result = out
             var songs: [TrackDTO] = []
-            if cat == .songs { var off = 0; while true { let page = store.allTracks(offset: off, limit: 2000); songs += page; if page.count < 2000 || songs.count >= 60_000 { break }; off += 2000 } }
+            if cat == .songs { var off = 0; while !Task.isCancelled { let page = store.allTracks(offset: off, limit: 2000); songs += page; if page.count < 2000 || songs.count >= 60_000 { break }; off += 2000 } }
             if cat == .songs, !q.isEmpty { songs = songs.filter { ($0.title + " " + $0.artistLine + " " + ($0.releaseTitle ?? "")).localizedCaseInsensitiveContains(q) } }
             let finalSongs = songs
-            await MainActor.run { self.rows = result; self.songs = finalSongs; self.stats = store.stats() }
+            if Task.isCancelled { return }
+            let counts = store.stats()
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                self.rows = result; self.songs = finalSongs; self.stats = counts
+            }
         }
     }
 
