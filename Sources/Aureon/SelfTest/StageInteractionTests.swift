@@ -100,6 +100,28 @@ struct StageInteractionTests {
         return out
     }
 
+    @MainActor func theQueueLinesUpAndLeaves() {
+        guard !NSScreen.screens.isEmpty else { return }
+        let r = makeRig()
+        defer { LayoutProbe.enabled = false; r.win.orderOut(nil); r.win.contentView = nil }
+        pump(1.0, r.host)
+        guard let closed = LayoutProbe.frames["main.panel"] else { expect(false, "the page is on screen"); return }
+        expect(!r.m.showQueue && LayoutProbe.frames["queue.panel"] == nil, "the queue stays away until it is asked for")
+        withAnimation(.smooth(duration: 0.28)) { r.m.showQueue = true }
+        pump(1.0, r.host)
+        let f = LayoutProbe.frames
+        if let page = f["main.panel"], let panel = f["queue.panel"] {
+            expect(abs(panel.minX - page.maxX - 8) < 1 && abs(panel.maxX - closed.maxX) < 1, "the panel sits beside the page: \(page) \(panel)")
+            expect(abs(panel.minY - page.minY) < 1 && abs(panel.height - page.height) < 1, "and is as tall as it")
+            for name in ["queue.tabs", "queue.heading", "queue.cover"] {
+                expect(f[name].map { abs($0.minX - panel.minX - 16) < 1 } ?? false, "\(name) starts at the panel's margin: \(f[name].map { $0.minX - panel.minX } ?? -1)")
+            }
+        } else { expect(false, "the queue opens") }
+        withAnimation(.smooth(duration: 0.28)) { r.m.showQueue = false }
+        pump(1.0, r.host)
+        expect(LayoutProbe.frames["main.panel"].map { abs($0.width - closed.width) < 1 } ?? false, "the page takes all its space back")
+    }
+
     /// Opening the Gallery from the bar and leaving it again through the rail must leave the whole window clickable: the outgoing page used to stay in
     /// the view tree, invisible, with its scroll view over the window, and swallow the clicks meant for what was under it.
     @MainActor func closeNowPlayingStaysInteractive() {
@@ -141,5 +163,6 @@ struct StageInteractionTests {
 
 func stageInteractionTests() -> [(String, TestFn)] {
     let t = StageInteractionTests()
-    return [("ui.closeNowPlayingStaysInteractive", { MainActor.assumeIsolated { t.closeNowPlayingStaysInteractive() } })]
+    return [("ui.closeNowPlayingStaysInteractive", { MainActor.assumeIsolated { t.closeNowPlayingStaysInteractive() } }),
+            ("ui.queuePanel", { MainActor.assumeIsolated { t.theQueueLinesUpAndLeaves() } })]
 }

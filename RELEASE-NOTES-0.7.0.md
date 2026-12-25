@@ -30,6 +30,15 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 <br/>
 
+## A tidier queue
+
+- **Everything lines up.** The tabs, covers, titles and buttons share the same margins, and the panel is as tall as the page beside it.
+- **It opens and closes with its button.** The page makes room for the queue and takes all of it back when you close it.
+- **Remove a song** with the button that shows when you point at it.
+- **One line at the top** instead of a title over the tabs, with your place in the queue below it.
+
+<br/>
+
 ## Install
 
 1. Download **Aureon-0.7.0.dmg** for Apple Silicon, or **Aureon-0.7.0-universal.dmg** for Intel Macs.

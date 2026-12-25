@@ -131,10 +131,14 @@ struct ContentView: View {
                     PulseTopBar()
                     HStack(spacing: 0) {
                         PulseRail()
-                        mainPanel
-                        if m.showQueue {
-                            QueuePanel().padding(.leading, 8).transition(.opacity.animation(TabMotion.animation))
+                        mainPanel.layoutProbe("main.panel")
+                        // the space opens and closes with the panel, so the page never jumps under a panel that is still fading
+                        ZStack(alignment: .leading) {
+                            if m.showQueue { QueuePanel().padding(.leading, 8).transition(.opacity) }
                         }
+                        // full height even when empty, or the closing panel would collapse to nothing at once
+                        .frame(maxHeight: .infinity, alignment: .leading)
+                        .frame(width: m.showQueue ? QueuePanel.width + 8 : 0, alignment: .leading).clipped()
                     }
                     .padding(.trailing, 8)
                     // opacity only: the cover and waveform fly between the bar and Now Playing, and a sliding bar would drag them along
@@ -219,12 +223,14 @@ final class DropURLs: @unchecked Sendable {
 
 /// The queue as a panel inside the window, sliding in from the right above the player bar.
 struct QueuePanel: View {
+    static let width: CGFloat = 340
     @EnvironmentObject var m: PlayerModel
     var body: some View {
-        QueueView(dropping: false, onClose: { m.showQueue = false })
-            .frame(width: 340).frame(maxHeight: .infinity)
+        QueueView(dropping: false, onClose: { withAnimation(.smooth(duration: 0.28)) { m.showQueue = false } })
+            .frame(width: Self.width).frame(maxHeight: .infinity)
             .background(Brand.canvas)
             .clipShape(RoundedRectangle(cornerRadius: Metrics.panelRadius, style: .continuous))
+            .layoutProbe("queue.panel")
     }
 }
 
@@ -281,10 +287,13 @@ struct QueueView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            QueueTabs()
+            HStack(spacing: 8) {
+                QueueTabs()
+                if let onClose { Button(action: onClose) { Image(systemName: "xmark") }.buttonStyle(IconButtonStyle()).help("Close").accessibilityLabel("Close the queue") }
+            }
+            .padding(.leading, 16).padding(.trailing, onClose == nil ? 16 : 8).padding(.top, 12).padding(.bottom, 8)
             switch m.queueTab {
-            case .queue: if m.items.isEmpty { empty } else { list }
+            case .queue: if m.items.isEmpty { empty } else { heading; list }
             case .history: QueueHistory()
             case .output: QueueOutput()
             }
@@ -300,24 +309,12 @@ struct QueueView: View {
         .animation(.smooth(duration: 0.22), value: dropping)
     }
 
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(m.queueTab.rawValue).font(Typo.serif(20, .semibold))
-            if m.queueTab == .queue, !m.items.isEmpty { Text("\(m.items.count)").font(Typo.mono(12, .medium)).foregroundStyle(Brand.inkSecondary).contentTransition(.numericText()) }
-            Spacer()
-            switch m.queueTab {
-            case .queue:
-                Button { openPanel() } label: { Image(systemName: "plus") }.help("Add music (⌘O)")
-                Button { withAnimation(.smooth) { m.clear() } } label: { Image(systemName: "trash") }.disabled(m.items.isEmpty).help("Clear queue")
-            case .history:
-                Button { withAnimation(.smooth) { m.clearPlayedLog() } } label: { Image(systemName: "trash") }.disabled(m.playedLog.entries.isEmpty).help("Clear the history")
-            case .output: EmptyView()
-            }
-            if let onClose { Button(action: onClose) { Image(systemName: "xmark") }.help("Close") }
+    private var heading: some View {
+        let place = m.isActive ? m.items.firstIndex { $0.id == m.status.trackID } : nil
+        return QueueHeading(text: place.map { "Song \($0 + 1) of \(m.items.count)" } ?? (m.items.count == 1 ? "1 song" : "\(m.items.count) songs")) {
+            Button { openPanel() } label: { Image(systemName: "plus") }.help("Add music (⌘O)").accessibilityLabel("Add music")
+            Button { withAnimation(.smooth) { m.clear() } } label: { Image(systemName: "trash") }.help("Clear queue").accessibilityLabel("Clear queue")
         }
-        .buttonStyle(IconButtonStyle())
-        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
-        .animation(.smooth, value: m.items.count)
     }
 
     private var empty: some View {
@@ -329,28 +326,26 @@ struct QueueView: View {
     }
 
     private var list: some View {
-        VStack(spacing: 0) {
-            List(selection: $sel.v) {
-                ForEach(m.items) { item in
-                    QueueRow(item: item, playing: m.isActive && item.id == m.status.trackID, paused: m.status.state == .paused, accent: m.hero.palette.accent.color)
-                        .tag(item.id)
-                        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .contextMenu {
-                            Button("Play") { m.play(item.id) }
-                            Button("Remove") { m.remove(ids: sel.v.contains(item.id) ? sel.v : [item.id]) }
-                        }
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity.combined(with: .move(edge: .leading))))
-                }
-                .onMove { from, to in withAnimation(.snappy(duration: 0.28)) { m.move(from: from, to: to) } }
-                .onDelete { m.remove(at: $0) }
+        List(selection: $sel.v) {
+            ForEach(m.items) { item in
+                QueueRow(item: item, playing: m.isActive && item.id == m.status.trackID, paused: m.status.state == .paused)
+                    .tag(item.id)
+                    // a plain list already keeps 8 points at either side
+                    .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .contextMenu {
+                        Button("Play") { m.play(item.id) }
+                        Button("Remove") { m.remove(ids: sel.v.contains(item.id) ? sel.v : [item.id]) }
+                    }
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity.combined(with: .move(edge: .leading))))
             }
-            .listStyle(.plain).scrollContentBackground(.hidden)
-            .animation(.snappy(duration: 0.3), value: m.items.map(\.id))
-            .onDeleteCommand { withAnimation(.snappy) { m.remove(ids: sel.v); sel.v = [] } }
-            Text("Drag to reorder  ·  ⌫ removes  ·  safe while playing").font(Typo.sans(10.5)).foregroundStyle(Brand.inkTertiary).padding(8)
+            .onMove { from, to in withAnimation(.snappy(duration: 0.28)) { m.move(from: from, to: to) } }
+            .onDelete { m.remove(at: $0) }
         }
+        .listStyle(.plain).scrollContentBackground(.hidden)
+        .animation(.snappy(duration: 0.3), value: m.items.map(\.id))
+        .onDeleteCommand { withAnimation(.snappy) { m.remove(ids: sel.v); sel.v = [] } }
     }
 
     private func openPanel() {
@@ -362,13 +357,11 @@ struct QueueView: View {
     }
 }
 
-/// A compact queue cell: mini cover with a play affordance on hover, title and artist, a live equaliser for the playing track.
 struct QueueRow: View {
     @EnvironmentObject var m: PlayerModel
     let item: QueueItem
     let playing: Bool
     let paused: Bool
-    let accent: Color
     @StateObject private var hover = Box(false)
 
     var body: some View {
@@ -377,18 +370,21 @@ struct QueueRow: View {
                 CoverView(image: item.thumb, palette: ArtPalette.fallback(seed: item.album.isEmpty ? item.title : item.album), corner: 6, symbol: item.isDSD ? "dot.radiowaves.left.and.right" : "music.note")
                 if playing || hover.v {
                     Color.black.opacity(0.5).clipShape(RoundedRectangle(cornerRadius: Metrics.radius(6), style: .continuous))
-                    if playing && !hover.v { EqualizerBars(active: !paused, color: accent).frame(width: 18, height: 16) }
+                    if playing && !hover.v { EqualizerBars(active: !paused, color: .white).frame(width: 18, height: 16) }
                     else { Image(systemName: playing && !paused ? "pause.fill" : "play.fill").font(Typo.sans(13, .bold)).foregroundStyle(.white) }
                 }
             }
-            .frame(width: 42, height: 42)
+            .frame(width: 40, height: 40).layoutProbe("queue.cover")
             .onTapGesture { if playing { m.togglePlay() } else { m.play(item.id) } }
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(Typo.sans(13, playing ? .semibold : .medium)).foregroundStyle(playing ? accent : .primary).lineLimit(1)
-                Text(subtitle).font(Typo.sans(11.5)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
+                Text(item.title).font(Typo.sans(13, playing ? .semibold : .medium)).foregroundStyle(playing ? Brand.accentText : Brand.ink).lineLimit(1)
+                Text(subtitle).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if let n = item.trackNumber, hover.v || playing { Text("\(n)").font(Typo.mono(10.5)).foregroundStyle(Brand.inkTertiary) }
+            if hover.v {
+                Button { withAnimation(.snappy) { m.remove(ids: [item.id]) } } label: { Image(systemName: "minus.circle").font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary) }
+                    .buttonStyle(.plain).help("Remove from the queue").accessibilityLabel("Remove \(item.title)")
+            }
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: Metrics.radius(9), style: .continuous).fill(Brand.ink.opacity(playing ? 0.09 : (hover.v ? 0.06 : 0))))
@@ -401,7 +397,7 @@ struct QueueRow: View {
 
     private var subtitle: String {
         let parts = [item.artist, item.album].filter { !$0.isEmpty }
-        return parts.isEmpty ? item.url.pathExtension.uppercased() : parts.joined(separator: " — ")
+        return parts.isEmpty ? item.url.pathExtension.uppercased() : parts.joined(separator: " · ")
     }
 }
 

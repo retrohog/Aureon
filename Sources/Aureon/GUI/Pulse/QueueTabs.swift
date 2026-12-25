@@ -45,7 +45,22 @@ struct QueueTabs: View {
     @EnvironmentObject var m: PlayerModel
     var body: some View {
         SegmentedChoice(selection: $m.queueTab, items: QueueTab.allCases, label: { $0.rawValue }, singleLine: true)
-            .padding(.horizontal, 16).padding(.bottom, 10)
+            .layoutProbe("queue.tabs")
+    }
+}
+
+/// Queue and History share this line, so their songs start at the same height.
+struct QueueHeading<Buttons: View>: View {
+    let text: String
+    @ViewBuilder var buttons: Buttons
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(text).font(Typo.sans(12, .medium)).foregroundStyle(Brand.inkSecondary).lineLimit(1).layoutProbe("queue.heading")
+            Spacer(minLength: 8)
+            buttons
+        }
+        .buttonStyle(IconButtonStyle())
+        .frame(height: 32).padding(.leading, 16).padding(.trailing, 8).padding(.bottom, 4)
     }
 }
 
@@ -61,12 +76,14 @@ struct QueueHistory: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
+                QueueHeading(text: "Since Aureon opened") {
+                    Button { withAnimation(.smooth) { m.clearPlayedLog() } } label: { Image(systemName: "trash") }.help("Clear the history").accessibilityLabel("Clear the history")
+                }
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(m.playedLog.entries) { e in row(e) }
                     }.padding(.horizontal, 8)
                 }
-                Text("Since Aureon opened  ·  click to play again").font(Typo.sans(10.5)).foregroundStyle(Brand.inkTertiary).padding(8)
             }
         }
     }
@@ -84,7 +101,7 @@ struct QueueHistory: View {
             .padding(.horizontal, 8).padding(.vertical, 7).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Play \(e.title) again")
+        .help("Play again").accessibilityLabel("Play \(e.title) again")
     }
 }
 
@@ -128,7 +145,7 @@ struct QueueOutput: View {
                 Button { m.quickPanel = nil; m.showSound(.output) } label: { Label("Output settings", systemImage: "slider.horizontal.3").font(Typo.sans(12.5)) }
                     .buttonStyle(.plain).foregroundStyle(Brand.accentText)
             }
-            .padding(.horizontal, 16).padding(.bottom, 16)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
         }
     }
 }
