@@ -122,21 +122,21 @@ enum Tab: String, CaseIterable, Identifiable {
 
 /// The sections of Settings, in the order of the menu, which is in five groups. Everything that is a setting is one of these; the Sound page keeps only the tools.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case appearance = "Appearance", nowPlaying = "Now Playing", miniPlayer = "Mini player", sidebar = "Pages"
+    case appearance = "Appearance", nowPlaying = "Now Playing", miniPlayer = "Mini player", fullScreen = "Full screen", sidebar = "Pages"
     case general = "General", startup = "Startup & memory", midi = "MIDI"
     case connect = "Connect", cloud = "Cloud"
     case system = "System"
     var id: String { rawValue }
     var icon: String {
         switch self {
-        case .appearance: "paintpalette"; case .nowPlaying: "play.rectangle"; case .miniPlayer: "pip"; case .sidebar: "sidebar.left"
+        case .appearance: "paintpalette"; case .nowPlaying: "play.rectangle"; case .miniPlayer: "pip"; case .fullScreen: "rectangle.inset.filled"; case .sidebar: "sidebar.left"
         case .general: "gearshape"; case .startup: "memorychip"; case .midi: "pianokeys"
         case .connect: "network"; case .cloud: "icloud"; case .system: "stethoscope"
         }
     }
     var group: SettingsGroup {
         switch self {
-        case .appearance, .nowPlaying, .miniPlayer, .sidebar: .look
+        case .appearance, .nowPlaying, .miniPlayer, .fullScreen, .sidebar: .look
         case .general, .startup, .midi: .playback
         case .connect, .cloud: .connected
         case .system: .advanced
@@ -461,6 +461,9 @@ final class PlayerModel: ObservableObject {
     @Published var scrub: Double?
     /// The notch glow follows the bass, so it needs the analyser even where nothing else shows it.
     var notchGlowListens = false { didSet { if notchGlowListens != oldValue { updateAnalysisActivity() } } }
+    /// The full-screen looks follow the music: while one covers the screen, and while their previews are shown.
+    var fullScreenOpen = false { didSet { if fullScreenOpen != oldValue { updateAnalysisActivity() } } }
+    var fullScreenPreview = false { didSet { if fullScreenPreview != oldValue { updateAnalysisActivity() } } }
     /// 0 voice off, 1 untouched, 2 voice only. Not saved: every launch starts at 1.
     @Published var vocalLevel: Float = 1 { didSet { player.vocals.level = vocalLevel } }
 
@@ -1470,8 +1473,8 @@ final class PlayerModel: ObservableObject {
         deepDive.load(path: item.path, recordingID: mbid, key: item.id.uuidString, acoustID: social.settings.acoustIDKey, fpcalc: social.settings.fpcalcPath, force: force)
     }
 
-    /// The analyser runs on Now Playing, wherever the front panel shows its meters, and for the notch glow.
-    func updateAnalysisActivity() { player.analysis.setActive((tab == .player || PlayerBar.shape(theme, layout.bar) == .frontPanel) && visualizerEnabled || notchGlowListens) }
+    /// The analyser runs on Now Playing, wherever the front panel shows its meters, for the notch glow and the full-screen looks.
+    func updateAnalysisActivity() { player.analysis.setActive((tab == .player || PlayerBar.shape(theme, layout.bar) == .frontPanel) && visualizerEnabled || notchGlowListens || fullScreenOpen || fullScreenPreview) }
 
     // MARK: remote control
 

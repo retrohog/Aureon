@@ -13,7 +13,7 @@ struct AureonApp: App {
                 .frame(minWidth: model.djMode ? model.djMinimum.width : 860, minHeight: model.djMode ? model.djMinimum.height : 540)     // the two decks and the mixer need the extra width; the window grows to it when DJ mode starts
                 .onOpenURL { url in CloseHides.shared.bringBack(); if url.isFileURL { model.add(urls: [url], play: true) } else { PlayerLink(url)?.run(model) } }
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])          // an opened file comes to this window, never to a second one
-                .onAppear { AppDelegate.model = model; SystemFeatures.start(model); model.mini.start(); NotchController.shared.start(model); model.restoreSession(); MiniCycleCheck.runIfAsked(model); SoulseekModel.shared.attach(player: model) }
+                .onAppear { AppDelegate.model = model; SystemFeatures.start(model); model.mini.start(); NotchController.shared.start(model); FullScreenController.shared.start(model); model.restoreSession(); MiniCycleCheck.runIfAsked(model); SoulseekModel.shared.attach(player: model) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 700)
@@ -24,6 +24,7 @@ struct AureonApp: App {
             CommandGroup(after: .sidebar) {
                 Button(model.layout.sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { model.toggleSidebar() }.keyboardShortcut("s", modifiers: [.command, .control])
                 Button("Customise Window…") { model.toggleCustomise() }
+                Button("Full Screen Look") { FullScreenController.shared.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .newItem) {
                 Button("Add Music…") {
@@ -78,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Unsaved DSP settings are lost on quit: ask first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
+            FullScreenController.shared.close(.system)          // it would cover the question below
             guard let m = AppDelegate.model, m.dspModel.dirty else { return .terminateNow }
             let a = NSAlert()
             a.messageText = "Save your DSP settings before quitting?"
@@ -99,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated {
             KaraokeBackup.shared.stop()
+            FullScreenController.shared.close(.system)
             if let m = AppDelegate.model { SystemFeatures.willQuit(m); m.saveSession() }
             WindowMemoryController.shared.saveNow()
         }

@@ -10,7 +10,7 @@ enum PaletteAction: Hashable {
     case theme(String), appearance(AppearanceMode), backdrop(BackdropMode)
     case search(String)
     case sound(SoundSection), intensity(BackdropIntensity), glass(Bool), pureBlack(Bool), quickPanel, toggleAppearance, levelSpeakers, runSetup
-    case addon(AddonPage), toggleNotch
+    case addon(AddonPage), toggleNotch, fullScreen
 }
 
 struct PaletteItem: Identifiable, Hashable {
@@ -70,6 +70,7 @@ enum PaletteCatalog {
                 PaletteItem(id: "act:recap", title: "Your year in music", group: "Library", icon: "calendar", action: .addon(.recap), keywords: "recap wrapped report listening"),
                 PaletteItem(id: "act:importPlaylist", title: "Import a playlist", group: "Library", icon: "square.and.arrow.down", action: .addon(.playlistImport), keywords: "spotify apple music csv m3u"),
                 PaletteItem(id: "act:notch", title: "Notch player on or off", group: "Settings", icon: "menubar.rectangle", action: .toggleNotch, keywords: "island pill top of screen")]
+        out.append(PaletteItem(id: "act:fullScreen", title: "Full screen look", group: "Playback", icon: "arrow.up.left.and.arrow.down.right", action: .fullScreen, keywords: "screensaver visualiser lights city words needles"))
         out.append(PaletteItem(id: "act:setup", title: "Run setup again", group: "Settings", icon: "wand.and.stars", action: .runSetup, keywords: "welcome first launch start"))
         out.append(PaletteItem(id: "act:playerBar", title: "Player bar: Standard, Simple or Hi-fi", group: "Appearance", icon: "dial.medium", action: .go(.settings(.appearance)), keywords: "hifi receiver style classic retro meters needle knob dial"))
         out.append(PaletteItem(id: "act:rail", title: "Edit side rail", group: "Appearance", icon: "sidebar.left", action: .go(.settings(.sidebar)), keywords: "pin unpin reorder add remove left rail customise customize"))
@@ -213,6 +214,7 @@ enum PaletteRunner {
         case .runSetup: SetupModel.shared.present()
         case .addon(let page): AddonNav.shared.open(page, m)
         case .toggleNotch: NotchController.shared.enabled.toggle()
+        case .fullScreen: FullScreenController.shared.open()
         case .toggleAppearance: m.toggleAppearance(from: nil)
         case .search(let q): m.searchText = q; withAnimation(Motion.page) { m.go(.tab(.search)) }
         }

@@ -234,5 +234,13 @@ func extraTests() -> [(String, TestFn)] {
           ("transition.mixerGuard", tr.mixerNeverClipsAndNeverSteps), ("transition.exact", tr.crossfadeIsExactOutsideTheOverlap), ("transition.status", tr.statusFollowsTheOverlap),
           ("transition.silence", tr.silenceIsTrimmed), ("transition.album", tr.albumsStayGapless), ("transition.formatChange", tr.formatChangeStaysGapless),
           ("transition.queueEdit", tr.removingTheNextTrackUndoesTheBufferedOverlap), ("transition.seek", tr.seekDuringTheOverlapStaysConsistent)]
+    let fs = FullScreenTests()
+    t += [("fullscreen.idle", fs.startsByItselfOnlyWhenNothingIsInTheWay), ("fullscreen.awake", fs.onlyOtherAppsKeepItAway),
+          ("fullscreen.rotate", fs.changingLooksVisitsEveryOne), ("fullscreen.bands", fs.theSpectrumBecomesFortyEightBands),
+          ("fullscreen.prefs", fs.whatIsRememberedHasDefaults), ("fullscreen.needle", fs.theNeedleFollowsTheDial),
+          ("fullscreen.words", fs.bigWordsFallBackToTheSongName), ("fullscreen.fit", fs.longLinesBreakIntoAtMostFourRows),
+          ("fullscreen.bar", fs.theBarStaysWhileItIsInUse),
+          ("fullscreen.wall", fs.theWallNeverRepeatsNearby), ("fullscreen.playing", fs.thePlayingAlbumIsNotATile),
+          ("fullscreen.ridges", fs.ridgesStandUpWithTheMusic), ("fullscreen.history", fs.theLandRemembersOnlyWhatShows)]
     return t
 }

@@ -299,6 +299,8 @@ enum SettingsIndex {
         .init(title: "Menu bar player", section: .miniPlayer, words: "status item popover logo title"),
         .init(title: "Notch player", section: .miniPlayer, words: "island pill top of screen"),
         .init(title: "Notch glow", section: .miniPlayer, words: "light edge halo song line colour"),
+        .init(title: "Full screen looks", section: .fullScreen, words: "screensaver visualiser lights city words needles"),
+        .init(title: "Full screen: start by itself", section: .fullScreen, words: "idle screen saver minutes"),
         .init(title: "Pages in the rail", section: .sidebar, words: "sidebar hide show reorder"),
         .init(title: "Layout: Normal or DJ console", section: .general, words: "decks mixer"),
         .init(title: "Run setup again", section: .general, words: "welcome first launch"),
@@ -422,6 +424,7 @@ struct SettingsPage: View {
                 case .appearance: AppearanceSettings()
                 case .nowPlaying: NowPlayingSettings()
                 case .miniPlayer: MiniPlayerSettings()
+                case .fullScreen: FullScreenSettings()
                 case .startup: StartupSettings()
                 case .sidebar: SidebarSettings()
                 case .connect: ConnectTab()

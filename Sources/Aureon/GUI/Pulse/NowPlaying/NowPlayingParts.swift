@@ -115,6 +115,7 @@ struct NPActions: View {
         HStack(spacing: 4) {
             NPHeart(path: path, sizes: sizes)
             if m.look.showPlaylistButton { NPPlaylistButton(path: path, sizes: sizes) }
+            FullScreenButton(sizes: sizes)
             NPMoreMenu(sizes: sizes)
         }
         .layoutProbe("actions")
