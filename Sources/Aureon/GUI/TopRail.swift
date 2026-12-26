@@ -144,6 +144,7 @@ struct PulseTopBar: View {
                 .buttonStyle(.plain).keyboardShortcut("d", modifiers: [.option, .command]).frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .frame(height: Metrics.topBarHeight)
+        .background(TopBarHandle())
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .opacity(resting ? 0 : 1)
         .allowsHitTesting(!resting)

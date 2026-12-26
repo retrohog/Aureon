@@ -118,6 +118,7 @@ struct LyricsTests {
     @MainActor func cursorPublishesLineChangesOnly() {
         let l = LRCParser.parse(sampleLRC)!
         let cur = LyricsCursor()
+        cur.lead = 0
         var changes = 0
         let sub = cur.$active.dropFirst().sink { _ in changes += 1 }
         for p in stride(from: 0.0, to: 9.9, by: 0.033) { cur.update(position: p, playing: true, lyrics: l, offset: 0, latency: 0) }

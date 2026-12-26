@@ -218,6 +218,7 @@ struct NowPlayingTests {
     @MainActor func cursorFollowsTheClockBetweenReadings() {
         let l = placeholder
         let cur = LyricsCursor()
+        cur.lead = 0
         // the player reports 4.95 s (paused, so the clock stands still): with an offset of +0.1 the second line is already due
         cur.update(position: 4.95, playing: false, lyrics: l, offset: 0, latency: 0)
         expect(cur.active == 0)
@@ -231,6 +232,14 @@ struct NowPlayingTests {
         usleep(160_000)
         cur.sample()
         expect(cur.active == 1, "sampled between readings, the line changes when it starts")
+        cur.lead = LyricsTiming.lead
+        cur.update(position: 4.8, playing: false, lyrics: l, offset: 0, latency: 0)
+        expect(cur.active == 1, "the line starts moving early enough to be in place when it is sung")
+    }
+
+    @MainActor func topBarDoubleClickFollowsTheSystem() {
+        expect(TopBarHandle.doubleClick(nil) == .fill && TopBarHandle.doubleClick("Maximize") == .fill && TopBarHandle.doubleClick("Fill") == .fill)
+        expect(TopBarHandle.doubleClick("Minimize") == .minimize && TopBarHandle.doubleClick("None") == .nothing)
     }
 
     func readoutsAreGroupedAndAligned() {
@@ -284,7 +293,7 @@ struct NowPlayingTests {
 func nowPlayingTests() -> [(String, TestFn)] {
     let t = NowPlayingTests()
     return [("ui.panels", { MainActor.assumeIsolated { t.panelsOpenOneAtATime() } }), ("lyrics.timing", t.lyricsTimingUsesTheOffsetAndTheLatency),
-            ("lyrics.cursorClock", { MainActor.assumeIsolated { t.cursorFollowsTheClockBetweenReadings() } }), ("ui.readouts", t.readoutsAreGroupedAndAligned),
+            ("lyrics.cursorClock", { MainActor.assumeIsolated { t.cursorFollowsTheClockBetweenReadings() } }), ("ui.topBarDoubleClick", { MainActor.assumeIsolated { t.topBarDoubleClickFollowsTheSystem() } }), ("ui.readouts", t.readoutsAreGroupedAndAligned),
             ("ui.signalVerdict", t.signalPathSaysWhatAltersTheSignal), ("ui.scrim", t.theHeaderScrimNeverShowsContentThrough)]
 }
 
@@ -362,6 +371,11 @@ struct QualityBadgeTests {
         expect(wide == NPDockPlan(column: 800, slider: 112), "\(wide)")
         let plain = NPDockPlan.make(available: 1300, s: 1, titled: false)
         expect(plain == NPDockPlan(column: 1056, slider: 88), "\(plain)")
+        for w in stride(from: 780.0, through: 2400.0, by: 20) {
+            let s = NPScale.of(CGSize(width: w + 80, height: 900))
+            let p = NPDockPlan.make(available: CGFloat(w), s: s, titled: false, edges: true)
+            expect(p.column == CGFloat(w) && p.edges && p.output && !p.sleep && !p.karaoke && (p.slider.map { $0 >= 56 && $0 <= 112 } ?? false), "\(w): Geek mode reaches the edges with every button: \(p)")
+        }
         for w in stride(from: 500.0, through: 1800.0, by: 20) {
             for titled in [true, false] {
                 let p = NPDockPlan.make(available: CGFloat(w), s: NPScale.of(CGSize(width: w, height: 900)), titled: titled)

@@ -12,6 +12,8 @@ import SwiftUI
 
 /// How the playhead becomes a lyric time. Pure, so the rules are testable.
 enum LyricsTiming {
+    /// A line eases in over a moment, so it starts this much early and is in place when its first word is sung.
+    static let lead = 0.25
     /// The listener's manual offset: positive shows the words earlier, negative later. Steps of a tenth of a second within ±2 s.
     static let offsetRange: ClosedRange<Double> = -2...2
     static func stepped(_ current: Double, by delta: Double) -> Double { min(offsetRange.upperBound, max(offsetRange.lowerBound, ((current + delta) * 10).rounded() / 10)) }
@@ -53,6 +55,7 @@ final class LyricsCursor: ObservableObject {
     @Published private(set) var active: Int?
     @Published private(set) var isPlaying = false
     let clock = PlayheadClock()
+    var lead = LyricsTiming.lead
     private var lyrics: Lyrics?
 
     /// A new playhead reading from the player.
@@ -67,7 +70,7 @@ final class LyricsCursor: ObservableObject {
     /// Works out the line from the clock. Cheap (a binary search), and it only publishes a change.
     func sample() {
         guard let lyrics else { return }
-        let a = lyrics.activeIndex(at: clock.now())
+        let a = lyrics.activeIndex(at: clock.now() + lead)
         if a != active { active = a }
     }
 

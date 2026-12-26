@@ -57,6 +57,32 @@ struct WindowChrome: NSViewRepresentable {
     }
 }
 
+/// The empty parts of the top bar act as a title bar: drag to move the window, double-click to fill the screen and again to go back.
+struct TopBarHandle: NSViewRepresentable {
+    enum DoubleClick { case fill, minimize, nothing }
+
+    /// System Settings, Desktop & Dock: what a double-click on a title bar does.
+    static func doubleClick(_ setting: String?) -> DoubleClick {
+        switch setting { case "Minimize": .minimize; case "None": .nothing; default: .fill }
+    }
+
+    func makeNSView(context: Context) -> NSView { HandleView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class HandleView: NSView {
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+            switch TopBarHandle.doubleClick(UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
+            case .fill: window?.zoom(nil)
+            case .minimize: window?.miniaturize(nil)
+            case .nothing: break
+            }
+        }
+    }
+}
+
 /// Makes the red button and Cmd-W put the window away instead of closing it, so that it comes back as it was and nothing starts twice.
 /// It stands in front of SwiftUI's own window delegate and passes everything else on to it.
 @MainActor
@@ -77,6 +103,8 @@ final class CloseHides: NSObject, NSWindowDelegate {
 
     nonisolated override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || original?.responds(to: selector) == true }
     nonisolated override func forwardingTarget(for selector: Selector!) -> Any? { original?.responds(to: selector) == true ? original : super.forwardingTarget(for: selector) }
+
+    func windowWillUseStandardFrame(_ window: NSWindow, defaultFrame newFrame: NSRect) -> NSRect { newFrame }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         putAway(sender)
