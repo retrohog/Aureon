@@ -10,10 +10,6 @@
 
 <br/><br/>
 
-<a href="https://peerpush.com/p/aureon"><img src="https://peerpush.com/p/aureon/badge.png" alt="Aureon on PeerPush" width="230" /></a>
-
-<br/><br/>
-
 <img src="assets/readme/page-1-path.svg" alt="Nothing touches your music. Every file plays at its own rate and depth, straight to your DAC: file, decode, Core Audio in exclusive mode." width="100%" align="top" /><img src="assets/readme/page-2-shelf.svg" alt="Albums, on a shelf" width="100%" align="top" /><img src="assets/readme/page-3-receiver.svg" alt="The Receiver theme" width="100%" align="top" /><img src="assets/readme/page-4-yours.svg" alt="Move it all. Sidebar, Home, player bar, song columns and colours. Save it as a layout." width="100%" align="top" /><img src="assets/readme/page-5-more.svg" alt="Nine Now Playing layouts, Soulseek built in, and a DJ console with two decks." width="100%" align="top" /><img src="assets/readme/page-6-notch.svg" alt="Notch player, karaoke, your year in music and playlist import" width="100%" align="top" /><img src="assets/readme/page-7-plug.svg" alt="Free and open source, for macOS 13 or later" width="100%" align="top" />
 
 </div>
