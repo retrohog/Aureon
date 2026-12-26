@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 
 // Per-output calibration of the multi-device sink: role balance, volume curves, the split between hardware volume and digital gain,
