@@ -9,6 +9,19 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     // AppKit otherwise pushes a window down below the menu bar
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    /// The player and its light share these.
+    static func clear() -> NotchPanel {
+        let p = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.isMovable = false
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        p.appearance = NSAppearance(named: .darkAqua)
+        return p
+    }
 }
 
 /// The panel never becomes key, so the first click has to count.
@@ -35,7 +48,10 @@ final class NotchController: ObservableObject {
 
     private static let quiet = ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] != nil || ProcessInfo.processInfo.environment["AUREON_TESTING"] != nil
 
-    @Published var enabled = !NotchController.quiet && UserDefaults.standard.bool(forKey: NotchController.key) {
+    /// On until the person switches it off.
+    nonisolated static func isOn(_ stored: Any?) -> Bool { stored as? Bool ?? true }
+
+    @Published var enabled = !NotchController.quiet && NotchController.isOn(UserDefaults.standard.object(forKey: NotchController.key)) {
         didSet {
             guard enabled != oldValue, !Self.quiet else { return }
             UserDefaults.standard.set(enabled, forKey: Self.key)
@@ -47,6 +63,7 @@ final class NotchController: ObservableObject {
     private(set) weak var model: PlayerModel?
     private var machine = NotchMachine()
     private var panel: NotchPanel?
+    private var glow: NotchGlow?
     private var timer: Timer?
     private var watching: Set<AnyCancellable> = []
     private var lyricsKey = ""
@@ -69,6 +86,12 @@ final class NotchController: ObservableObject {
         model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in MainActor.assumeIsolated { self?.sync() } }.store(in: &watching)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.screensChanged() } }.store(in: &watching)
+        NotchGlowSettings.shared.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.placeGlow(); self?.updateGlow() } }.store(in: &watching)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.updateGlow() } }.store(in: &watching)
+        model.progress.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.glow?.follow() } }.store(in: &watching)
         sync()
     }
 
@@ -111,6 +134,7 @@ final class NotchController: ObservableObject {
             let key = "\(m.focusItem?.path ?? "")|\(m.lyricsDuration > 0)"
             if key != lyricsKey { lyricsKey = key; LyricsDriver.start(m) }
         } else { lyricsKey = "" }
+        updateGlow()
         timer?.invalidate(); timer = nil
         if let at = machine.nextDeadline {
             let t = Timer(timeInterval: max(0, at - now) + 0.01, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.fired() } }
@@ -142,26 +166,38 @@ final class NotchController: ObservableObject {
             panel = p
             p.setFrame(frame, display: true)
             p.orderFrontRegardless()
+            placeGlow()
             return
         }
-        if !animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { p.setFrame(frame, display: true); return }
+        let light = NotchGeometry.glowFrame(around: frame)
+        if !animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            p.setFrame(frame, display: true)
+            glow?.panel.setFrame(light, display: true)
+            return
+        }
         NSAnimationContext.runAnimationGroup { c in
             c.duration = 0.3
             c.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.61, 0.36, 1)
             p.animator().setFrame(frame, display: true)
+            glow?.panel.animator().setFrame(light, display: true)
         }
     }
 
+    /// The light is there only while the player is and the glow is on.
+    private func placeGlow() {
+        guard let panel, let model, NotchGlowSettings.shared.on else { glow?.remove(); glow = nil; return }
+        guard glow == nil else { return }
+        let g = NotchGlow(model: model)
+        g.panel.setFrame(NotchGeometry.glowFrame(around: geometry.frame(state)), display: true)
+        g.panel.order(.below, relativeTo: panel.windowNumber)
+        glow = g
+    }
+
+    private func updateGlow() { glow?.update(open: state == .open) }
+
     private func makePanel() -> NotchPanel? {
         guard let model else { return nil }
-        let p = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
-        p.hidesOnDeactivate = false
-        p.isReleasedWhenClosed = false
-        p.isMovable = false
-        p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        p.appearance = NSAppearance(named: .darkAqua)
+        let p = NotchPanel.clear()
         let host = NotchHost(rootView: AnyView(NotchView(notch: self)
             .environmentObject(model).environmentObject(model.progress).environmentObject(model.collections).environmentObject(model.albumArt)))
         host.sizingOptions = []          // the window's size is set here, not by the contents
@@ -174,13 +210,15 @@ final class NotchController: ObservableObject {
     }
 
     private func removePanel() {
+        glow?.remove(); glow = nil
         panel?.orderOut(nil); panel?.contentView = nil; panel = nil
     }
 }
 
-/// The switch on the Mini player page of Settings.
+/// The switches on the Mini player page of Settings.
 struct NotchCard: View {
     @ObservedObject private var notch = NotchController.shared
+    @ObservedObject private var glow = NotchGlowSettings.shared
     var body: some View {
         Card(title: "Notch player", subtitle: "The song around the notch at the top of the screen. Without a notch it is a small pill in the menu bar") {
             HStack(alignment: .center, spacing: 16) {
@@ -191,6 +229,30 @@ struct NotchCard: View {
                 Spacer(minLength: 8)
                 Toggle("", isOn: $notch.enabled).accessibilityLabel("Notch player").fixedSize()
             }
+            if notch.enabled {
+                HStack(alignment: .center, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Glow").font(Typo.sans(14))
+                        Text("Light along the notch in the colours of the cover.").font(Typo.sans(12.5)).foregroundStyle(Brand.inkSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: $glow.on).accessibilityLabel("Glow").fixedSize()
+                }
+                if glow.on {
+                    choice("Style", SegmentedChoice(selection: $glow.style, items: NotchGlowStyle.allCases, label: { $0.title }))
+                    choice("Strength", SegmentedChoice(selection: $glow.strength, items: NotchGlowStrength.allCases, label: { $0.title }))
+                    choice("Colour", SegmentedChoice(selection: $glow.colour, items: NotchGlowColour.allCases, label: { $0.title }))
+                }
+            }
         }
+    }
+
+    private func choice<Control: View>(_ title: String, _ control: Control) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Typo.sans(13, .medium))
+            control.frame(maxWidth: 360)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }

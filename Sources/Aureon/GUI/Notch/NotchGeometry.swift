@@ -17,6 +17,8 @@ struct NotchGeometry: Equatable {
     static let openContent: CGFloat = 164
     /// The gap in the middle of the pill on a screen without a notch.
     static let pillMiddle: CGFloat = 80
+    /// How far the light's window reaches past the player's on the sides and below.
+    static let glowMargin: CGFloat = 16
 
     var screen = CGRect.zero
     var hasNotch = false
@@ -61,6 +63,24 @@ struct NotchGeometry: Equatable {
     /// Worked out from the height alone, so the corners change smoothly while the window grows.
     static func radii(height h: CGFloat) -> (inverse: CGFloat, bottom: CGFloat) {
         (min(12, max(6, h * 0.07)), min(22, max(10, h * 0.13)))
+    }
+
+    static func glowFrame(around f: CGRect) -> CGRect {
+        CGRect(x: f.minX - glowMargin, y: f.minY - glowMargin, width: f.width + 2 * glowMargin, height: f.height + glowMargin)
+    }
+
+    /// The lower edge of `outline`, from the top of the left side to the top of the right, `outset` further out.
+    static func lightContour(in size: CGSize, outset d: CGFloat = 0) -> [NotchPathStep] {
+        let w = size.width, h = size.height
+        var (i, b) = radii(height: h)
+        i = max(0, min(i, w / 2, h / 2)); b = max(0, min(b, (w - 2 * i) / 2, h - i))
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        return [.move(p(i - d, i)),
+                .line(p(i - d, h - b)),
+                .quad(p(i + b, h + d), control: p(i - d, h + d)),
+                .line(p(w - i - b, h + d)),
+                .quad(p(w - i + d, h - b), control: p(w - i + d, h + d)),
+                .line(p(w - i + d, i))]
     }
 
     static func outline(in size: CGSize) -> [NotchPathStep] {

@@ -413,6 +413,8 @@ final class PlayerModel: ObservableObject {
     let artFetcher = ArtworkFetcher()
     private var heroLoading = ""
     @Published var scrub: Double?
+    /// The notch glow follows the bass, so it needs the analyser even where nothing else shows it.
+    var notchGlowListens = false { didSet { if notchGlowListens != oldValue { updateAnalysisActivity() } } }
     /// 0 voice off, 1 untouched, 2 voice only. Not saved: every launch starts at 1.
     @Published var vocalLevel: Float = 1 { didSet { player.vocals.level = vocalLevel } }
 
@@ -1309,8 +1311,8 @@ final class PlayerModel: ObservableObject {
         deepDive.load(path: item.path, recordingID: mbid, key: item.id.uuidString, acoustID: social.settings.acoustIDKey, fpcalc: social.settings.fpcalcPath, force: force)
     }
 
-    /// The analyser runs on Now Playing, and wherever the front panel shows its meters.
-    func updateAnalysisActivity() { player.analysis.setActive((tab == .player || theme.hasFrontPanel) && visualizerEnabled) }
+    /// The analyser runs on Now Playing, wherever the front panel shows its meters, and for the notch glow.
+    func updateAnalysisActivity() { player.analysis.setActive((tab == .player || theme.hasFrontPanel) && visualizerEnabled || notchGlowListens) }
 
     // MARK: remote control
 

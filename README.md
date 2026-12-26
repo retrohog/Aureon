@@ -33,7 +33,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 - **Karaoke**, with the voice taken out or left on its own
 - **Your year in music**, drawn as a cable you can save as a picture
 - **Playlist import** from Spotify, Apple Music, CSV, M3U or a pasted list
-- **Notch player** around the MacBook's notch, off until you switch it on
+- **Notch player** around the MacBook's notch, with a soft glow; switch it off in Settings, Mini player
 - **Update card** when a newer version is out
 
 [Everything in 1.0](RELEASE-NOTES-1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).

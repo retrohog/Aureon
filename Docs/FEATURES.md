@@ -364,7 +364,7 @@ Soulseek is a network run by its users. What you download or share there is your
 - **Karaoke.** The words large over the cover's colours, filling as they are sung, with a cable you pull to take the voice out or leave only the voice, and a full-window view. Open it from the button beside lyrics on Now Playing, the lyrics menu or ⌘K.
 - **Your year in music.** The year as a cable that rises in the months you listened most, with a few covers and the stories that stand out, saved as a picture if you like. From the report page or ⌘K, and from Home in December and January once there is enough to tell.
 - **Playlist import.** Spotify, Apple Music, CSV and M3U files, or a pasted list, matched against your library, with the uncertain and missing songs listed to check or look for. From Import on the Playlists page, ⌘K, or by dropping the file on the window.
-- **Notch player.** The song around the notch at the top of the screen, opening to cover, lyric line, seek bar and controls under the pointer; a small pill on a screen without a notch. Off until switched on in Settings, under Mini player.
+- **Notch player.** The song around the notch at the top of the screen, opening to cover, lyric line, seek bar and controls under the pointer; a small pill on a screen without a notch. On by default; it can be switched off in Settings, under Mini player. A glow along its lower edge (Edge light, Song line or Halo) follows the bass in the colours of the cover, orange or white.
 - **Update card.** When a newer version has been published, a card at the top right offers Download, See what's new, Skip this version or Later. Aureon installs nothing itself.
 
 **Verification.** None of these five has yet been verified on a Mac.

@@ -41,7 +41,7 @@ Import a Spotify data export or CSV, Apple Music or iTunes XML, CSV, M3U or a pa
 
 ## A player in the notch
 
-The song sits around your MacBook's notch and opens to the cover, lyric line, seek bar and controls; screens without a notch get a small pill. It is off until you switch it on in Settings, Mini player.
+The song sits around your MacBook's notch and opens to the cover, lyric line, seek bar and controls; screens without a notch get a small pill. It is on from the start and can be switched off in Settings, Mini player. A soft light along its lower edge takes the colours of the cover, as Edge light, Song line or Halo.
 
 <br/>
 

@@ -297,6 +297,7 @@ enum SettingsIndex {
         .init(title: "Hide the Aureon window while the mini player is open", section: .miniPlayer, words: "swap"),
         .init(title: "Menu bar player", section: .miniPlayer, words: "status item popover logo title"),
         .init(title: "Notch player", section: .miniPlayer, words: "island pill top of screen"),
+        .init(title: "Notch glow", section: .miniPlayer, words: "light edge halo song line colour"),
         .init(title: "Pages in the rail", section: .sidebar, words: "sidebar hide show reorder"),
         .init(title: "Layout: Normal or DJ console", section: .general, words: "decks mixer"),
         .init(title: "Run setup again", section: .general, words: "welcome first launch"),

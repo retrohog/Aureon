@@ -35,6 +35,49 @@ struct NotchTests {
         }
     }
 
+    func theLightFollowsTheLowerEdge() {
+        for size in [CGSize(width: 285, height: 32), CGSize(width: 524, height: 196), CGSize(width: 20, height: 10)] {
+            let steps = NotchGeometry.lightContour(in: size)
+            var ends: [CGPoint] = [], points: [CGPoint] = []
+            for s in steps {
+                switch s {
+                case .move(let p), .line(let p): ends.append(p); points.append(p)
+                case .quad(let p, let c): ends.append(p); points += [p, c]
+                case .close: break
+                }
+            }
+            expect(points.allSatisfy { $0.x >= 0 && $0.x <= size.width && $0.y >= 0 && $0.y <= size.height }, "\(size): \(points)")
+            expect(ends.first!.x < size.width / 2 && ends.last!.x > size.width / 2 && !steps.contains(.close), "\(size): \(ends)")
+            expect(zip(ends, ends.reversed()).allSatisfy { abs($0.x + $1.x - size.width) < 0.001 && abs($0.y - $1.y) < 0.001 }, "\(size): \(ends)")
+        }
+    }
+
+    func theLightRisesFastAndFallsSlowly() {
+        let up = NotchGlowMath.ease(0, toward: 1, dt: 0.033), down = 1 - NotchGlowMath.ease(1, toward: 0, dt: 0.033)
+        expect(up > 4 * down && down > 0, "\(up) \(down)")
+        var level = 1.0
+        for _ in 0..<150 { level = NotchGlowMath.ease(level, toward: 0, dt: 1.0 / 30) }
+        expect(level < 0.001 && NotchGlowMath.ease(0.4, toward: 0.4, dt: 1) == 0.4, "\(level)")
+    }
+
+    func theLightShowsOnBlack() {
+        func palette(_ c: RGB) -> ArtPalette { ArtPalette(grid: Array(repeating: c, count: 9), accent: c) }
+        for p in [palette(RGB(0, 0, 0)), palette(RGB(0.5, 0.5, 0.5)), palette(RGB(0, 0, 1)), ArtPalette.neutral] {
+            let stops = NotchGlowMath.stops(.album, palette: p)
+            expect(stops.count == 3 && stops.allSatisfy { $0.luminance >= NotchGlowMath.minLuminance - 0.001 }, "\(stops)")
+        }
+        let black = NotchGlowMath.stops(.album, palette: palette(RGB(0, 0, 0)))
+        expect(black.allSatisfy { $0.r == $0.g && $0.g == $0.b }, "no hue is made up: \(black)")
+    }
+
+    func theSongLineAndTheStoredChoices() {
+        expect(NotchGlowMath.songFraction(position: 30, duration: 120) == 0.25 && NotchGlowMath.songFraction(position: 200, duration: 120) == 1)
+        expect(NotchGlowMath.songFraction(position: -5, duration: 120) == 0 && NotchGlowMath.songFraction(position: 10, duration: 0) == 1)
+        expect(NotchGlowMath.stored("halo", or: NotchGlowStyle.edge) == .halo && NotchGlowMath.stored("ripple", or: NotchGlowStyle.edge) == .edge)
+        expect(NotchGlowMath.stored(nil, or: NotchGlowStrength.medium) == .medium && NotchGlowMath.stored(3, or: NotchGlowColour.album) == .album)
+        expect(NotchController.isOn(nil) && NotchController.isOn(true) && !NotchController.isOn(false), "on unless switched off")
+    }
+
     func showsWhilePlayingAndShortlyAfter() {
         var n = NotchMachine()
         n.playback(song: "a", playing: false, at: 0)
@@ -80,5 +123,7 @@ struct NotchTests {
 func notchTests() -> [(String, TestFn)] {
     let t = NotchTests()
     return [("notch.frames", t.framesFollowTheNotch), ("notch.pill", t.screensWithoutANotchGetAPill), ("notch.outline", t.theOutlineStaysInItsBox),
-            ("notch.visibility", t.showsWhilePlayingAndShortlyAfter), ("notch.hover", t.opensOnHoverAndClosesAfterLeaving)]
+            ("notch.visibility", t.showsWhilePlayingAndShortlyAfter), ("notch.hover", t.opensOnHoverAndClosesAfterLeaving),
+            ("notch.contour", t.theLightFollowsTheLowerEdge), ("notch.smoothing", t.theLightRisesFastAndFallsSlowly), ("notch.colours", t.theLightShowsOnBlack),
+            ("notch.choices", t.theSongLineAndTheStoredChoices)]
 }
