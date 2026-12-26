@@ -3,9 +3,9 @@ import Foundation
 // The full-screen looks: which there are, what is remembered, and the rules that can be tested without a screen.
 
 enum FullScreenLook: String, CaseIterable, Identifiable {
-    case lights, wall, words, letters
+    case lights, wall, hall, pile, words, letters
     var id: String { rawValue }
-    var title: String { switch self { case .lights: "Lights"; case .wall: "Cover wall"; case .words: "Lyrics"; case .letters: "Letters" } }
+    var title: String { switch self { case .lights: "Lights"; case .wall: "Cover wall"; case .hall: "Cover hall"; case .pile: "Cover pile"; case .words: "Lyrics"; case .letters: "Letters" } }
 }
 
 enum FullScreenPrefs {
@@ -302,5 +302,59 @@ enum FullScreenLetters {
         var words = row.split(separator: " ").map(String.init)
         if leftward { words.reverse() }
         return words.enumerated().flatMap { $0.offset == 0 ? [$0.element] : [" ", $0.element] }
+    }
+}
+
+/// The geometry of Cover hall: depth 1 is the screen's edge, and larger is farther away.
+enum FullScreenHall {
+    /// Places along each wall, the distance between them and the depth of one cover.
+    static let deep = 12, step = 0.46, depth = 0.4
+
+    /// How strongly the light of a beat falls on depth `z`.
+    static func lit(_ z: Double, beats: [(age: Double, power: Double)]) -> Double {
+        var most = 0.0
+        for beat in beats {
+            let off: Double = (z - 1 - beat.age * 2.3) / 0.34
+            most = max(most, exp(-off * off) * beat.power)
+        }
+        return most
+    }
+
+    /// The nine entries of the projection that lays a flat square of `side` on a wall, row by row for a row vector.
+    /// `half` is the wall's distance from the centre at depth 1, and `unit` half the height there.
+    static func shape(z: Double, left: Bool, row: Int, half: Double, unit: Double, cx: Double, cy: Double, side: Double) -> [Double] {
+        // the depth at the picture's left edge and how it changes across it
+        let a: Double = max(0.05, left ? z : z + depth), b: Double = left ? depth : -depth
+        let top: Double = row == 0 ? -0.97 : 0.03, high = 0.94
+        let across: Double = b / side / a
+        let out: Double = left ? -half : half
+        return [cx * across, cy * across, across,
+                0, high * unit / side / a, 0,
+                cx + out / a, cy + top * unit / a, 1]
+    }
+}
+
+/// When Cover pile drops a cover, and where it lands.
+enum FullScreenPile {
+    /// Covers kept on the table, and the seconds after which a fallen one joins the settled picture.
+    static let kept = 30, settle = 0.7
+
+    /// Never more than three a second; fewer the quieter the music, and one now and then without any beat.
+    static func due(since gap: Double, beat: Bool, force: Double) -> Bool {
+        if gap >= 3.5 { return true }
+        let wait: Double = max(0.34, 1.6 - 1.4 * min(1, max(0, force) / 0.6))
+        return beat && gap >= wait
+    }
+
+    /// `x` is a share of the width from the centre; `y` and `size` are in a design 900 high. Fifteen places are taken in turn.
+    static func place(_ k: Int, level: Double) -> (x: Double, y: Double, size: Double, tilt: Double) {
+        func rnd(_ s: Int) -> Double {
+            let v: Double = sin(Double(k) * 127.1 + Double(s) * 311.7) * 43758.5453
+            return v - floor(v)
+        }
+        let at: Int = (k * 7) % 15
+        let x: Double = (150 + Double(at % 5) * 285 + (rnd(1) - 0.5) * 120 - 720) / 1440
+        let y: Double = 140 + Double(at / 5) * 310 + (rnd(2) - 0.5) * 110
+        return (x, y, 210 + 130 * level, (rnd(3) - 0.5) * 0.28)
     }
 }

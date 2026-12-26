@@ -5,14 +5,14 @@ import QuartzCore
 
 // Cover wall: the library's covers drifting past, lit and lifted by a wave on each beat, with the playing cover in front.
 
-private struct WallPicture: @unchecked Sendable {
+struct WallPicture: @unchecked Sendable {
     var album: String
     var image: CGImage
 }
 
 /// Covers of up to forty albums, read a few at a time and kept for ten minutes after the full screen closes.
 @MainActor
-private final class WallCovers: ObservableObject {
+final class WallCovers: ObservableObject {
     static let shared = WallCovers()
 
     @Published private(set) var covers: [WallPicture] = []
@@ -111,16 +111,13 @@ private func haloPicture(_ image: NSImage) -> CGImage? {
     return big.makeImage()
 }
 
-/// What is heard, the playing cover that is arriving, and the wall as it was before more covers came.
-private final class WallState {
-    let sound = FullScreenSound()
-    var token = ""
-    var cover: NSImage?, before: NSImage?
-    var halo: CGImage?, haloBefore: CGImage?
-    var changed = 0.0
-    var appeared: Double?
-    var covers: [WallPicture] = [], old: [WallPicture] = []
-    var swapped = 0.0
+/// The playing cover, standing in front in the light of its own edges. The cover looks share it.
+final class WallFront {
+    private(set) var cover: NSImage?
+    private var before: NSImage?
+    private var halo: CGImage?, haloBefore: CGImage?
+    private var token = ""
+    private var changed = 0.0
 
     func show(_ image: NSImage?, token new: String, now: Double) {
         guard new != token else { return }
@@ -132,6 +129,70 @@ private final class WallState {
         changed = now
     }
 
+    func draw(_ g: GraphicsContext, s: FullScreenSample, colors: FullScreenColors, sound: FullScreenSound, now: Double, centre: CGPoint, base: Double,
+              title: String, alone: Bool, playing: Bool) {
+        let cx = Double(centre.x), cy = Double(centre.y)
+        var beat: Double = 0
+        if !s.still, let last = sound.beats.last { beat = max(0, 1 - (now - last.at) * 4) * last.power }
+        let pulse: Double = s.still ? 0 : 56 * sound.swell + 8 * beat
+        let side: Double = base + pulse
+        guard cover != nil || before != nil else {
+            // no picture for this song: its name on a calm ground
+            if alone && !title.isEmpty {
+                g.draw(Text(title).font(Typo.face(64, .heavy)).foregroundColor(colors.c.color), at: centre)
+            }
+            return
+        }
+        let rect = CGRect(x: cx - side / 2, y: cy - side / 2, width: side, height: side)
+        // a new song's cover fades in over the old one
+        let arrived: Double = s.still ? 1 : smooth((now - changed) / 0.8)
+        let spread: Double = side * Double(FullScreenHalo.whole) / Double(FullScreenHalo.side)
+        let around = CGRect(x: cx - spread / 2, y: cy - spread / 2, width: spread, height: spread)
+        let breath: Double = s.still ? 0.62 : 0.55 + 0.2 * min(1, sound.swell)
+        var light = g
+        if arrived < 1, let old = haloBefore {
+            light.opacity = breath * (1 - arrived)
+            light.draw(Image(decorative: old, scale: 1), in: around)
+        }
+        if let halo {
+            light.opacity = breath * arrived
+            light.draw(Image(decorative: halo, scale: 1), in: around)
+        }
+        var picture = g
+        picture.clip(to: Path(roundedRect: rect, cornerRadius: 8))
+        if arrived < 1, let old = before { paint(picture, old, rect) }
+        if let new = cover {
+            var fresh = picture
+            fresh.opacity = playing ? arrived : 1
+            paint(fresh, new, rect)
+        }
+    }
+
+    /// Fills the square, cutting only what is outside it.
+    private func paint(_ g: GraphicsContext, _ image: NSImage, _ rect: CGRect) {
+        let w: CGFloat = max(1, image.size.width), h: CGFloat = max(1, image.size.height)
+        let k: CGFloat = max(rect.width / w, rect.height / h)
+        let fill = CGRect(x: rect.midX - w * k / 2, y: rect.midY - h * k / 2, width: w * k, height: h * k)
+        g.draw(Image(nsImage: image), in: fill)
+    }
+}
+
+/// With too few covers for a wall, the playing cover's colours fill the screen.
+func drawWallAlone(_ g: GraphicsContext, colors: FullScreenColors, width: Double, centreY: Double) {
+    let centre = CGPoint(x: width / 2, y: centreY)
+    let stops: [Gradient.Stop] = [.init(color: colors.a.mixed(with: colors.night, 0.45).color, location: 0), .init(color: colors.deep.color, location: 0.5),
+                                  .init(color: colors.night.color, location: 1)]
+    g.fill(Path(CGRect(x: 0, y: 0, width: width, height: 900)), with: .radialGradient(Gradient(stops: stops), center: centre, startRadius: 0, endRadius: max(700, width * 0.62)))
+}
+
+/// What is heard, and the wall as it was before more covers came.
+private final class WallState {
+    let sound = FullScreenSound()
+    let front = WallFront()
+    var appeared: Double?
+    var covers: [WallPicture] = [], old: [WallPicture] = []
+    var swapped = 0.0
+
     func take(_ found: [WallPicture], now: Double) {
         guard found.count != covers.count else { return }
         old = found.isEmpty ? [] : covers
@@ -141,7 +202,7 @@ private final class WallState {
 }
 
 /// A soft square shadow, drawn once.
-private let wallShade: CGImage? = {
+let wallShade: CGImage? = {
     guard let c = CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
     c.setShadow(offset: CGSize(width: 512, height: 0), blur: 26, color: CGColor(red: 0, green: 0, blue: 0, alpha: 1))
@@ -176,7 +237,7 @@ struct LookWall: View {
         let now: Double = CACurrentMediaTime()
         let st = state.v
         st.sound.step(s.bands, now: now)
-        st.show(m.hero.image, token: m.hero.token, now: now)
+        st.front.show(m.hero.image, token: m.hero.token, now: now)
         st.take(store.covers, now: now)
         if st.appeared == nil && !store.covers.isEmpty { st.appeared = now }
         if store.covers.isEmpty { st.appeared = nil }
@@ -202,14 +263,11 @@ struct LookWall: View {
                 if fuller < 1 && !oldWall.isEmpty { tiles(w, beats: beats, wall: oldWall, covers: old, width: width) }
                 if !oldWall.isEmpty { w.opacity *= fuller }
                 tiles(w, beats: beats, wall: wall, covers: covers, width: width)
-            } else if st.cover != nil {
-                // no wall: the cover's colours fill the screen
-                let centre = CGPoint(x: width / 2, y: wallHigh / 2)
-                let stops: [Gradient.Stop] = [.init(color: colors.a.mixed(with: colors.night, 0.45).color, location: 0), .init(color: colors.deep.color, location: 0.5),
-                                              .init(color: colors.night.color, location: 1)]
-                g.fill(Path(CGRect(x: 0, y: 0, width: width, height: 900)), with: .radialGradient(Gradient(stops: stops), center: centre, startRadius: 0, endRadius: max(700, width * 0.62)))
+            } else if st.front.cover != nil {
+                drawWallAlone(g, colors: colors, width: width, centreY: wallHigh / 2)
             }
-            front(g, st: st, now: now, width: width, title: title, alone: wall.isEmpty)
+            st.front.draw(g, s: s, colors: colors, sound: st.sound, now: now, centre: CGPoint(x: width / 2, y: wallHigh / 2), base: 372,
+                          title: title, alone: wall.isEmpty, playing: m.status.state == .playing)
         }
         .onAppear { store.load(m) }
         .onChangeCompat(of: store.covers.isEmpty) { _, empty in if empty { store.load(m) } }
@@ -265,53 +323,5 @@ struct LookWall: View {
             let dark: Double = 0.8 * pow(1 - t.v, 1.4)
             g.fill(shape, with: .color(wallGround.opacity(dark)))
         }
-    }
-
-    /// The playing cover stands in front, in the light of its own edges.
-    private func front(_ g: GraphicsContext, st: WallState, now: Double, width: Double, title: String, alone: Bool) {
-        let cx: Double = width / 2, cy: Double = wallHigh / 2
-        let sound = st.sound
-        var beat: Double = 0
-        if !s.still, let last = sound.beats.last { beat = max(0, 1 - (now - last.at) * 4) * last.power }
-        let pulse: Double = s.still ? 0 : 56 * sound.swell + 8 * beat
-        let side: Double = 372 + pulse
-        guard st.cover != nil || st.before != nil else {
-            // no picture for this song: its name on a calm ground
-            if alone && !title.isEmpty {
-                g.draw(Text(title).font(Typo.face(64, .heavy)).foregroundColor(colors.c.color), at: CGPoint(x: cx, y: cy))
-            }
-            return
-        }
-        let rect = CGRect(x: cx - side / 2, y: cy - side / 2, width: side, height: side)
-        // a new song's cover fades in over the old one
-        let arrived: Double = s.still ? 1 : smooth((now - st.changed) / 0.8)
-        let spread: Double = side * Double(FullScreenHalo.whole) / Double(FullScreenHalo.side)
-        let around = CGRect(x: cx - spread / 2, y: cy - spread / 2, width: spread, height: spread)
-        let breath: Double = s.still ? 0.62 : 0.55 + 0.2 * min(1, sound.swell)
-        var light = g
-        if arrived < 1, let old = st.haloBefore {
-            light.opacity = breath * (1 - arrived)
-            light.draw(Image(decorative: old, scale: 1), in: around)
-        }
-        if let halo = st.halo {
-            light.opacity = breath * arrived
-            light.draw(Image(decorative: halo, scale: 1), in: around)
-        }
-        var picture = g
-        picture.clip(to: Path(roundedRect: rect, cornerRadius: 8))
-        if arrived < 1, let old = st.before { paint(picture, old, rect) }
-        if let new = st.cover {
-            var fresh = picture
-            fresh.opacity = m.status.state == .playing ? arrived : 1
-            paint(fresh, new, rect)
-        }
-    }
-
-    /// Fills the square, cutting only what is outside it.
-    private func paint(_ g: GraphicsContext, _ image: NSImage, _ rect: CGRect) {
-        let w: CGFloat = max(1, image.size.width), h: CGFloat = max(1, image.size.height)
-        let k: CGFloat = max(rect.width / w, rect.height / h)
-        let fill = CGRect(x: rect.midX - w * k / 2, y: rect.midY - h * k / 2, width: w * k, height: h * k)
-        g.draw(Image(nsImage: image), in: fill)
     }
 }

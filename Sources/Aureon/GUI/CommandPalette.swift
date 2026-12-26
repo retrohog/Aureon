@@ -70,7 +70,7 @@ enum PaletteCatalog {
                 PaletteItem(id: "act:recap", title: "Your year in music", group: "Library", icon: "calendar", action: .addon(.recap), keywords: "recap wrapped report listening"),
                 PaletteItem(id: "act:importPlaylist", title: "Import a playlist", group: "Library", icon: "square.and.arrow.down", action: .addon(.playlistImport), keywords: "spotify apple music csv m3u"),
                 PaletteItem(id: "act:notch", title: "Notch player on or off", group: "Settings", icon: "menubar.rectangle", action: .toggleNotch, keywords: "island pill top of screen")]
-        out.append(PaletteItem(id: "act:fullScreen", title: "Full screen look", group: "Playback", icon: "play.display", action: .fullScreen, keywords: "screensaver visualiser lights cover wall lyrics letters"))
+        out.append(PaletteItem(id: "act:fullScreen", title: "Full screen look", group: "Playback", icon: "play.display", action: .fullScreen, keywords: "screensaver visualiser lights cover wall hall pile lyrics letters"))
         out.append(PaletteItem(id: "act:whatsnew", title: "What's New", group: "Settings", icon: "gift", action: .whatsNew, keywords: "update changes release"))
         out.append(PaletteItem(id: "act:setup", title: "Run setup again", group: "Settings", icon: "wand.and.stars", action: .runSetup, keywords: "welcome first launch start"))
         out.append(PaletteItem(id: "act:playerBar", title: "Player bar: Standard, Simple or Hi-fi", group: "Appearance", icon: "dial.medium", action: .go(.settings(.appearance)), keywords: "hifi receiver style classic retro meters needle knob dial"))

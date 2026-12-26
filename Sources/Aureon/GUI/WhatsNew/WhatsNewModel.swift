@@ -19,7 +19,7 @@ final class WhatsNewModel: ObservableObject {
             WhatsNewItem(symbol: "play.display", name: "Full screen", line: "Your music fills the display. The button is in the player bar."),
             WhatsNewItem(symbol: "text.badge.plus", name: "Playlist import", line: "Paste a Spotify or Apple Music link and get the missing songs too."),
             WhatsNewItem(symbol: "quote.bubble", name: "Lyrics", line: "Big on the full screen, in the size you choose."),
-            WhatsNewItem(symbol: "list.bullet", name: "Queue", line: "Still there after you quit."),
+            WhatsNewItem(symbol: "list.bullet", name: "Queue", line: "Songs you add stay when you play something else."),
         ],
     ]
 

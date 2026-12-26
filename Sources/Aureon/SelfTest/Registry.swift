@@ -241,10 +241,11 @@ func extraTests() -> [(String, TestFn)] {
           ("fullscreen.bands", fs.theSpectrumBecomesFortyEightBands),
           ("fullscreen.prefs", fs.whatIsRememberedHasDefaults),
           ("fullscreen.words", fs.lyricsFallBackToTheSongName), ("fullscreen.fit", fs.longLinesBreakIntoAtMostFourRows),
-          ("fullscreen.bar", fs.theBarStaysWhileItIsInUse),
+          ("fullscreen.bar", fs.theBarStaysWhileItIsInUse), ("fullscreen.width", fs.theBarWidensOnlyWhileItIsInUse),
           ("fullscreen.halo", fs.theLightTakesTheColoursOfTheEdges),
           ("fullscreen.wall", fs.theWallNeverRepeatsNearby), ("fullscreen.playing", fs.thePlayingAlbumIsNotATile),
           ("fullscreen.fades", fs.aNewLineReadsWhenItIsSung), ("fullscreen.sizes", fs.smallerLyricsBreakAgain),
-          ("fullscreen.letters", fs.lettersBreakAnyTitle), ("fullscreen.wave", fs.theWaveRollsOutFromTheCentre)]
+          ("fullscreen.letters", fs.lettersBreakAnyTitle), ("fullscreen.wave", fs.theWaveRollsOutFromTheCentre),
+          ("fullscreen.hall", fs.theHallLaysCoversOnItsWalls), ("fullscreen.pile", fs.thePileDropsWithTheMusic)]
     return t
 }

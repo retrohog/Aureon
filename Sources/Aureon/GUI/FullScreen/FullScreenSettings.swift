@@ -13,7 +13,7 @@ struct FullScreenSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
                 ForEach(FullScreenLook.allCases) { tile($0) }
             }
             if FullScreenPrefs.look(lookID) == .words {

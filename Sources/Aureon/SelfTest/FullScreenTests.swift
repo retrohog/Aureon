@@ -142,6 +142,44 @@ struct FullScreenTests {
         expect(FullScreenWall.wave(far: 250, beats: [(age: 2, power: 1)], force: 0) == FullScreenWall.wave(far: 250, beats: [], force: 0), "spent")
     }
 
+    func theHallLaysCoversOnItsWalls() {
+        // a corner of the flat picture, put through the projection
+        func put(_ m: [Double], _ x: Double, _ y: Double) -> (Double, Double) {
+            let w: Double = m[2] * x + m[5] * y + m[8]
+            return ((m[0] * x + m[3] * y + m[6]) / w, (m[1] * x + m[4] * y + m[7]) / w)
+        }
+        let m = FullScreenHall.shape(z: 1, left: true, row: 0, half: 760, unit: 450, cx: 720, cy: 450, side: 100)
+        let near = put(m, 0, 0), far = put(m, 100, 0)
+        expect(abs(near.0 + 40) < 1e-6 && abs(near.1 - 13.5) < 1e-6, "\(near)")
+        expect(abs(far.0 - (720 - 760 / 1.4)) < 1e-6 && far.1 > near.1, "\(far)")
+        let r = FullScreenHall.shape(z: 1, left: false, row: 1, half: 760, unit: 450, cx: 720, cy: 450, side: 100)
+        expect(abs(put(r, 100, 0).0 - 1480) < 1e-6 && put(r, 0, 0).0 < 1480, "the right wall comes nearer to the right")
+        expect(FullScreenHall.lit(1, beats: []) == 0 && FullScreenHall.lit(1, beats: [(age: 0, power: 1)]) == 1)
+        expect(FullScreenHall.lit(3.3, beats: [(age: 1, power: 1)]) > FullScreenHall.lit(1, beats: [(age: 1, power: 1)]), "the light runs back")
+    }
+
+    func thePileDropsWithTheMusic() {
+        expect(!FullScreenPile.due(since: 0.3, beat: true, force: 1) && FullScreenPile.due(since: 0.35, beat: true, force: 1), "three a second at most")
+        expect(!FullScreenPile.due(since: 1, beat: true, force: 0) && FullScreenPile.due(since: 1.6, beat: true, force: 0), "slower when quiet")
+        expect(!FullScreenPile.due(since: 3, beat: false, force: 1) && FullScreenPile.due(since: 3.5, beat: false, force: 0), "now and then without a beat")
+        var places = Set<String>()
+        for k in 1...15 {
+            let p = FullScreenPile.place(k, level: 0.5)
+            expect(abs(p.x) < 0.5 && p.y > 0 && p.y < 900 && abs(p.tilt) <= 0.14 && p.size == 275, "\(p)")
+            places.insert("\(Int((p.x + 0.5) * 5)) \(Int(p.y / 310))")
+        }
+        expect(places.count == 15, "all over the table: \(places.count)")
+    }
+
+    func theBarWidensOnlyWhileItIsInUse() {
+        expect(!FullScreenBar.expanded(hovering: false, keyboard: false, open: false, seeking: false, voiceOver: false))
+        for i in 0..<5 { expect(FullScreenBar.expanded(hovering: i == 0, keyboard: i == 1, open: i == 2, seeking: i == 3, voiceOver: i == 4), "reason \(i)") }
+        expect(FullScreenBar.width(expanded: true, room: 1440) == 420 && FullScreenBar.width(expanded: false, room: 1440) == FullScreenBar.resting && FullScreenBar.width(expanded: true, room: 300) == 284)
+        let there = FullScreenBar.lyrics(.wall, before: nil)
+        expect(there.look == .words && there.before == .wall)
+        expect(FullScreenBar.lyrics(there.look, before: there.before).look == .wall && FullScreenBar.lyrics(.words, before: nil).look == .lights)
+    }
+
     func theBarStaysWhileItIsInUse() {
         expect(FullScreenRules.barShows(now: 12, lastMove: 10, hovering: false, focused: false) && !FullScreenRules.barShows(now: 13.1, lastMove: 10, hovering: false, focused: false))
         expect(FullScreenRules.barShows(now: 99, lastMove: 10, hovering: true, focused: false) && FullScreenRules.barShows(now: 99, lastMove: 10, hovering: false, focused: true))

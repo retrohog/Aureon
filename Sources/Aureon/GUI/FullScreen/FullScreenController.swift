@@ -30,6 +30,9 @@ final class FullScreenController: ObservableObject {
     @Published private(set) var isOpen = false
     @Published private(set) var barVisible = false
     @Published var look = FullScreenLook.lights
+    /// The small capsule open above the bar.
+    @Published var panel: FullScreenPanel?
+    private var lookBefore: FullScreenLook?
     private(set) weak var model: PlayerModel?
 
     private var window: FullScreenWindow?
@@ -44,9 +47,10 @@ final class FullScreenController: ObservableObject {
     private var openedAt = 0.0, closedAt: Double?
     private var activity: NSObjectProtocol?
     private var idleTimer: Timer?, barTimer: Timer?, pauseTimer: Timer?, watchTimer: Timer?
-    private var barHovered = false, barFocused = false, lastMove = 0.0
+    @Published private(set) var barHovered = false
+    private var barFocused = false, lastMove = 0.0
     /// Tab was pressed while the bar is up. Until then a button may hold the focus unasked, and must not take the keys or keep the bar.
-    private var tabbed = false
+    @Published private(set) var tabbed = false
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     private var playing: Bool { model.map { $0.isActive && $0.status.state == .playing } ?? false }
@@ -93,6 +97,7 @@ final class FullScreenController: ObservableObject {
         previousWindow = NSApp.keyWindow
         openedPointer = pointer; openedAt = now
         look = FullScreenPrefs.look(UserDefaults.standard.object(forKey: FullScreenPrefs.lookKey))
+        lookBefore = nil
 
         let w = FullScreenWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
@@ -103,9 +108,9 @@ final class FullScreenController: ObservableObject {
         w.animationBehavior = .none
         w.acceptsMouseMovedEvents = true
         w.keys = { [weak self] e in self?.key(e) ?? false }
-        w.escape = { [weak self] in self?.close(.user) }
+        w.escape = { [weak self] in self?.escape() }
         let host = NSHostingView(rootView: AnyView(FullScreenView(controller: self)
-            .environmentObject(model).environmentObject(model.progress).environmentObject(model.albumArt)))
+            .environmentObject(model).environmentObject(model.progress).environmentObject(model.albumArt).environmentObject(model.collections)))
         host.sizingOptions = []
         w.contentView = host
         w.setFrame(screen.frame, display: true)
@@ -161,6 +166,7 @@ final class FullScreenController: ObservableObject {
         endActivity()
         NSCursor.setHiddenUntilMouseMoves(false)
         barVisible = false; barHovered = false; barFocused = false; tabbed = false
+        panel = nil
         isOpen = false
         closedAt = now
         model?.fullScreenOpen = false
@@ -194,7 +200,7 @@ final class FullScreenController: ObservableObject {
     private func key(_ e: NSEvent) -> Bool {
         guard let m = model, e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
         switch e.keyCode {
-        case 53: close(.user); return true
+        case 53: escape(); return true
         case 49: if !e.isARepeat { m.togglePlay() }
         case 123: m.player.send(.previous)
         case 124: m.player.send(.next)
@@ -216,6 +222,13 @@ final class FullScreenController: ObservableObject {
 
     // MARK: the bar
 
+    /// Esc closes a small capsule first, then the full screen.
+    private func escape() {
+        if panel != nil { panel = nil; wake() } else { close(.user) }
+    }
+
+    func toggleLyrics() { (look, lookBefore) = FullScreenBar.lyrics(look, before: lookBefore) }
+
     func wake() {
         lastMove = now
         if !barVisible { barVisible = true }
@@ -228,7 +241,7 @@ final class FullScreenController: ObservableObject {
     private func barDue() {
         barTimer = nil
         guard window != nil else { return }
-        if FullScreenRules.barShows(now: now, lastMove: lastMove, hovering: barHovered, focused: barFocused && tabbed) {
+        if FullScreenRules.barShows(now: now, lastMove: lastMove, hovering: barHovered, focused: (barFocused && tabbed) || panel != nil || model?.scrub != nil) {
             let left = max(0.5, lastMove + FullScreenRules.barTime - now)
             barTimer = timer(left) { $0.barDue() }
         } else {

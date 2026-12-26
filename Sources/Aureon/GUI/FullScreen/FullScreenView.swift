@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-// What the full-screen window shows: the look, the song's name in a corner and the slim bar. Every look draws from the same sample.
+// What the full-screen window shows: the look, the song's name in a corner and the small bar. Every look draws from the same sample.
 
 /// The colours the playing cover lends to a look: a dark ground, a mid tone and three colours.
 struct FullScreenColors: Equatable {
@@ -115,6 +115,8 @@ struct FullScreenStage: View {
         switch look {
         case .lights: LookLights(s: s, colors: colors)
         case .wall: LookWall(s: s, colors: colors)
+        case .hall: LookHall(s: s, colors: colors)
+        case .pile: LookPile(s: s, colors: colors)
         case .words: LookWords(s: s, colors: colors, preview: preview)
         case .letters: LookLetters(s: s, colors: colors)
         }
@@ -126,21 +128,21 @@ struct FullScreenView: View {
     @EnvironmentObject var m: PlayerModel
     @AppStorage(FullScreenPrefs.nameKey) private var showName = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var focus: String?
 
     var body: some View {
         GeometryReader { g in
             let k = min(g.size.width / 1440, g.size.height / 900)
-            let barWidth = min(620, g.size.width - 16)
             ZStack(alignment: .bottomLeading) {
                 Color.black
                 FullScreenStage(look: controller.look)
                     .id(controller.look)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel([controller.look.title, m.focusDisplay?.title ?? "", m.focusDisplay?.artist ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
-                if showName, !(controller.barVisible && (g.size.width - barWidth) / 2 < 340 * k) { name(k) }
-                bar.frame(width: barWidth)
-                    .onHover { controller.barHover($0) }
+                if controller.panel != nil {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { controller.panel = nil }.accessibilityHidden(true)
+                }
+                if showName, !(controller.barVisible && (g.size.width - FullScreenBar.widest) / 2 < 340 * k) { name(k) }
+                FullScreenControls(controller: controller, room: g.size.width)
                     .opacity(controller.barVisible ? 1 : 0)
                     .allowsHitTesting(controller.barVisible)
                     .animation(reduceMotion ? nil : Motion.touch, value: controller.barVisible)
@@ -150,7 +152,6 @@ struct FullScreenView: View {
         }
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
-        .onChangeCompat(of: focus) { _, f in controller.barFocus(f != nil) }
     }
 
     /// Bottom left; it moves a few points each minute so that nothing burns in.
@@ -178,61 +179,5 @@ struct FullScreenView: View {
         }
         .fixedSize()
         .padding(.leading, 36 * k).padding(.bottom, 32 * k)
-    }
-
-    private var bar: some View {
-        let playing = m.isActive && m.status.state == .playing
-        return VStack(spacing: 6) {
-            HStack(spacing: 4) {
-                key("previous", "Previous song") { m.player.send(.previous) } label: { TransportGlyph(kind: .previous, size: 16) }
-                key("play", playing ? "Pause" : "Play") { m.togglePlay() } label: { TransportGlyph(kind: playing ? .pause : .play, size: 16) }
-                key("next", "Next song") { m.player.send(.next) } label: { TransportGlyph(kind: .next, size: 16) }
-                FullScreenSeek().padding(.horizontal, 10)
-                Button { controller.close() } label: {
-                    Text("Close").font(Typo.sans(13, .medium)).padding(.horizontal, 14).frame(height: 36)
-                        .background(Capsule().fill(Color.white.opacity(0.14))).contentShape(Capsule())
-                }
-                .buttonStyle(.plain).focused($focus, equals: "close").accessibilityLabel("Close full screen")
-            }
-        }
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(red: 0.07, green: 0.067, blue: 0.09).opacity(0.94)))
-        .accessibilityElement(children: .contain).accessibilityLabel("Player")
-    }
-
-    private func key<L: View>(_ id: String, _ title: String, action: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
-        Button(action: action) { label().frame(width: 36, height: 36).contentShape(Circle()) }
-            .buttonStyle(.plain).focused($focus, equals: id).help(title).accessibilityLabel(title)
-    }
-}
-
-/// The progress line; dragging it seeks.
-private struct FullScreenSeek: View {
-    @EnvironmentObject var m: PlayerModel
-    @EnvironmentObject var progress: ProgressModel
-
-    var body: some View {
-        let dur = progress.duration, pos = m.scrub ?? progress.position
-        let enabled = dur > 0 && m.isActive
-        GeometryReader { g in
-            let at = enabled ? CGFloat(min(1, max(0, pos / dur))) : 0
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.25)).frame(height: 5)
-                Capsule().fill(Color(red: 0.91, green: 0.325, blue: 0.169)).frame(width: g.size.width * at, height: 5)
-                Circle().fill(Color.white).frame(width: 12, height: 12).offset(x: max(0, g.size.width * at - 6)).opacity(enabled ? 1 : 0)
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in if enabled { m.scrub = ScrubMath.time(x: Double(v.location.x), width: Double(g.size.width), duration: dur) } }
-                .onEnded { _ in if let t = m.scrub { m.player.send(.seekTo(t)); m.scrub = nil } })
-        }
-        .frame(height: 36)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Position in song")
-        .accessibilityValue(enabled ? "\(Int(pos / dur * 100)) percent" : "")
-        .accessibilityAdjustableAction { dir in
-            if enabled { m.player.send(.seekTo(ScrubMath.scrolled(from: progress.position, notches: dir == .increment ? 2 : -2, duration: dur))) }
-        }
     }
 }
