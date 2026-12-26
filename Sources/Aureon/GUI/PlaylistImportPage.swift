@@ -25,27 +25,62 @@ final class PlaylistImportModel: ObservableObject {
     private(set) var releases: [String: ReleaseDTO] = [:]
     private var library: Shelved?
     private var run = 0
+    private var fetching: Task<Void, Never>?
 
     var entry: Entry? { entries.indices.contains(current) ? entries[current] : nil }
 
     func load(_ urls: [URL], pasted: String? = nil, store: LibraryStore?) {
         guard let store else { error = "The library could not be opened."; return }
+        fetching?.cancel(); fetching = nil
         run += 1
-        let turn = run, kept = library
-        busy = "Reading the file…"; error = nil
+        let turn = run
+        error = nil
+        if urls.isEmpty, let pasted, let links = PlaylistLinks.links(in: pasted) { follow(links, store: store, turn: turn); return }
+        busy = "Reading the file…"
         Task {
             let read = await Task.detached(priority: .userInitiated) { PlaylistImportModel.read(urls, pasted: pasted, store: store) }.value
             guard turn == run else { return }
             error = read.problem
-            guard !read.sources.isEmpty else { busy = nil; return }
-            let count = read.sources.reduce(0) { $0 + $1.playlist.songs.count }
-            busy = "Matching \(count) song\(count == 1 ? "" : "s")…"
-            let done = await Task.detached(priority: .userInitiated) { PlaylistImportModel.match(read.sources, store: store, kept: kept) }.value
-            guard turn == run else { return }
-            tracks = done.tracks; releases = done.releases; library = done.library
-            current = 0; filter = .all; busy = nil
-            entries = done.entries
+            await show(read.sources, store: store, turn: turn)
         }
+    }
+
+    private func follow(_ links: [PlaylistLink], store: LibraryStore, turn: Int) {
+        let songs = links.filter(\.isTrack).count
+        busy = songs > 0 ? "Reading song 1 of \(min(songs, PlaylistLinks.maxSongLinks))…" : "Reading the playlist…"
+        fetching = Task {
+            let read = await PlaylistLinks.read(links, progress: { done, total in await self.progress(done, total, turn: turn) })
+            guard turn == run else { return }
+            fetching = nil
+            let message = read.messages.isEmpty ? nil : read.messages.joined(separator: " ")
+            await show(read.lists.map { Source(playlist: $0.playlist, from: $0.from, hits: [:]) }, store: store, turn: turn)
+            guard turn == run else { return }
+            error = message
+        }
+    }
+
+    private func progress(_ done: Int, _ total: Int, turn: Int) {
+        if turn == run { busy = "Reading song \(min(done + 1, total)) of \(total)…" }
+    }
+
+    private func show(_ sources: [Source], store: LibraryStore, turn: Int) async {
+        guard !sources.isEmpty else { busy = nil; return }
+        let kept = library
+        let count = sources.reduce(0) { $0 + $1.playlist.songs.count }
+        busy = "Matching \(count) song\(count == 1 ? "" : "s")…"
+        let done = await Task.detached(priority: .userInitiated) { PlaylistImportModel.match(sources, store: store, kept: kept) }.value
+        guard turn == run else { return }
+        tracks = done.tracks; releases = done.releases; library = done.library
+        current = 0; filter = .all; busy = nil
+        entries = done.entries
+    }
+
+    /// Stops a link being read; an import already on the page stays.
+    func leave() {
+        guard let fetching else { return }
+        fetching.cancel(); self.fetching = nil
+        run += 1
+        busy = nil
     }
 
     private nonisolated static func read(_ urls: [URL], pasted: String?, store: LibraryStore) -> (sources: [Source], problem: String?) {
@@ -139,7 +174,7 @@ struct PlaylistImportPage: View {
     @ObservedObject private var nav = AddonNav.shared
     @StateObject private var dropping = Box(false)
 
-    static let works = "Spotify data export or CSV, Apple Music and iTunes library XML, CSV, M3U, or a pasted list of “Artist - Title” lines."
+    static let works = "Spotify data export or CSV, Apple Music and iTunes library XML, CSV, M3U, a Spotify or Apple Music link, or a pasted list of “Artist - Title” lines."
 
     /// The service a file came from, when its content says so.
     nonisolated static func source(_ data: Data) -> String? {
@@ -171,6 +206,7 @@ struct PlaylistImportPage: View {
         } isTargeted: { dropping.v = $0 }
         .onAppear { takeFile() }
         .onChangeCompat(of: nav.importFile) { takeFile() }
+        .onDisappear { model.leave() }
     }
 
     @ViewBuilder private func content(width: CGFloat) -> some View {
@@ -235,11 +271,11 @@ struct PlaylistImportPage: View {
     }
 
     private var pasteButton: some View {
-        Button("Paste a list") { paste() }.help("Read the list of songs on the clipboard")
+        Button("Paste a link or list") { paste() }.help("Read the playlist link or the list of songs on the clipboard")
     }
 
     private var strip: some View {
-        let words = Text("Drop another file here. Spotify, Apple Music, CSV and M3U files work, or paste a list.")
+        let words = Text("Drop another file here. Spotify, Apple Music, CSV and M3U files work, or paste a link or list.")
             .font(Typo.sans(14)).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 14) {
@@ -370,7 +406,7 @@ struct PlaylistImportPage: View {
 
     private func paste() {
         guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
-            model.error = "Copy a list of songs first, then choose Paste a list."
+            model.error = "Copy a playlist link or a list of songs first, then choose Paste a link or list."
             return
         }
         model.load([], pasted: text, store: m.library.store)

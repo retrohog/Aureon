@@ -32,7 +32,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 - **Play next, queue, playlist and like** on every song
 - **Karaoke**, with the voice taken out or left on its own
 - **Your year in music**, drawn as a cable you can save as a picture
-- **Playlist import** from Spotify, Apple Music, CSV, M3U or a pasted list
+- **Playlist import** from a Spotify or Apple Music link (a Spotify playlist link gives its first 100 songs), a file (Spotify, Apple Music, CSV, M3U) or a pasted list
 - **Notch player** around the MacBook's notch, with a soft glow; switch it off in Settings, Mini player
 - **Update card** when a newer version is out
 
@@ -139,7 +139,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 <tr><td width="25%" valign="top"><b>Duplicates</b></td><td>Finds songs and albums you have twice, recommends the best copy, and moves the rest to the Trash only after you confirm.</td></tr>
 <tr><td width="25%" valign="top"><b>Deep Dive</b></td><td>Identify untagged files (AcoustID), then MusicBrainz credits, Wikipedia biographies and cover art.</td></tr>
 <tr><td width="25%" valign="top"><b>Booklets</b></td><td>PDFs next to an album open in a digital booklet reader.</td></tr>
-<tr><td width="25%" valign="top"><b>Playlists</b></td><td>Smart playlists filled by rules, import from Spotify, Apple Music, CSV, M3U or a pasted list, M3U export, and CUE sheets.</td></tr>
+<tr><td width="25%" valign="top"><b>Playlists</b></td><td>Smart playlists filled by rules, import from a Spotify or Apple Music link (the first 100 songs of a Spotify playlist; copy the songs in its desktop app for the rest), a Spotify, Apple Music, CSV or M3U file or a pasted list, M3U export, and CUE sheets.</td></tr>
 <tr><td width="25%" valign="top"><b>Is it really hi-res?</b></td><td>Estimates from a file's spectrum whether it was made from a CD or a lossy file.</td></tr>
 <tr><td width="25%" valign="top"><b>Best version</b></td><td>Compares the copies you own by dynamic range, loudness and real resolution.</td></tr>
 <tr><td width="25%" valign="top"><b>Listening report</b></td><td>Your year in hours, artists, albums and formats, counted on your Mac.</td></tr>
@@ -212,6 +212,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 
 - **Casting and multi-room need time in real rooms.** If a zone crashes for you, please open an issue.
 - **The app is ad-hoc signed and not notarised.** The first launch needs right-click → **Open**, and macOS can ask again for access to your music folders after an update.
+- **Playlist import from a link** reads the services' public pages and can stop working when they change them.
 
 #### Not verified on real hardware or accounts
 

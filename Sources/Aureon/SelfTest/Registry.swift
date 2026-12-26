@@ -30,6 +30,7 @@ func extraTests() -> [(String, TestFn)] {
     t += showcaseTests()
     t += playlistFileTests()
     t += playlistImportTests()
+    t += playlistLinkTests()
     t += insightTests()
     t += networkFeatureTests()
     t += serviceTests()
