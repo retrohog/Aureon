@@ -240,6 +240,7 @@ func extraTests() -> [(String, TestFn)] {
           ("fullscreen.prefs", fs.whatIsRememberedHasDefaults), ("fullscreen.needle", fs.theNeedleFollowsTheDial),
           ("fullscreen.words", fs.bigWordsFallBackToTheSongName), ("fullscreen.fit", fs.longLinesBreakIntoAtMostFourRows),
           ("fullscreen.bar", fs.theBarStaysWhileItIsInUse),
+          ("fullscreen.halo", fs.theLightTakesTheColoursOfTheEdges),
           ("fullscreen.wall", fs.theWallNeverRepeatsNearby), ("fullscreen.playing", fs.thePlayingAlbumIsNotATile),
           ("fullscreen.ridges", fs.ridgesStandUpWithTheMusic), ("fullscreen.history", fs.theLandRemembersOnlyWhatShows)]
     return t

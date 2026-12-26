@@ -70,7 +70,7 @@ enum PaletteCatalog {
                 PaletteItem(id: "act:recap", title: "Your year in music", group: "Library", icon: "calendar", action: .addon(.recap), keywords: "recap wrapped report listening"),
                 PaletteItem(id: "act:importPlaylist", title: "Import a playlist", group: "Library", icon: "square.and.arrow.down", action: .addon(.playlistImport), keywords: "spotify apple music csv m3u"),
                 PaletteItem(id: "act:notch", title: "Notch player on or off", group: "Settings", icon: "menubar.rectangle", action: .toggleNotch, keywords: "island pill top of screen")]
-        out.append(PaletteItem(id: "act:fullScreen", title: "Full screen look", group: "Playback", icon: "arrow.up.left.and.arrow.down.right", action: .fullScreen, keywords: "screensaver visualiser lights city words needles"))
+        out.append(PaletteItem(id: "act:fullScreen", title: "Full screen look", group: "Playback", icon: "play.display", action: .fullScreen, keywords: "screensaver visualiser lights city words needles"))
         out.append(PaletteItem(id: "act:setup", title: "Run setup again", group: "Settings", icon: "wand.and.stars", action: .runSetup, keywords: "welcome first launch start"))
         out.append(PaletteItem(id: "act:playerBar", title: "Player bar: Standard, Simple or Hi-fi", group: "Appearance", icon: "dial.medium", action: .go(.settings(.appearance)), keywords: "hifi receiver style classic retro meters needle knob dial"))
         out.append(PaletteItem(id: "act:rail", title: "Edit side rail", group: "Appearance", icon: "sidebar.left", action: .go(.settings(.sidebar)), keywords: "pin unpin reorder add remove left rail customise customize"))
@@ -78,7 +78,7 @@ enum PaletteCatalog {
         out += [PaletteItem(id: "black:on", title: "Pure black · On", group: "Appearance", icon: "circle.fill", action: .pureBlack(true), keywords: "amoled oled black dark"),
                 PaletteItem(id: "black:off", title: "Pure black · Off", group: "Appearance", icon: "circle", action: .pureBlack(false), keywords: "amoled oled black dark")]
         out += AppearanceMode.pickerOrder.map { PaletteItem(id: "appearance:" + $0.rawValue, title: "Appearance · " + $0.title, group: "Appearance", icon: $0.icon, action: .appearance($0), keywords: "dark light day night") }
-        out += BackdropMode.allCases.map { PaletteItem(id: "backdrop:" + $0.rawValue, title: "Backdrop · " + $0.title, group: "Appearance", icon: "circle.lefthalf.filled", action: .backdrop($0), keywords: "background gradient blur stars") }
+        out += BackdropMode.allCases.map { PaletteItem(id: "backdrop:" + $0.rawValue, title: "Backdrop · " + $0.title, group: "Appearance", icon: "circle.lefthalf.filled", action: .backdrop($0), keywords: "background gradient blur") }
         out += SoundSection.allCases.map { PaletteItem(id: "sound:" + $0.rawValue, title: "Sound · " + $0.title, group: "Atelier", icon: $0.icon, action: .sound($0), keywords: "sound audio settings " + $0.blurb) }
         out += BackdropIntensity.allCases.map { PaletteItem(id: "intensity:" + $0.rawValue, title: "Album backdrop · " + $0.title, group: "Appearance", icon: "circle.lefthalf.filled", action: .intensity($0), keywords: "intensity gradient blur colour") }
         out += [PaletteItem(id: "glass:on", title: "Glass accents · On", group: "Appearance", icon: "square.on.square", action: .glass(true), keywords: "liquid glass blur translucent"),

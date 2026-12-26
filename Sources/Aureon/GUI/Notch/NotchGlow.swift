@@ -146,12 +146,20 @@ final class NotchGlow {
 
     private func stopTimer() { timer?.invalidate(); timer = nil }
 
+    /// Low-band energy (0…1) from the analyser's bars (dB, low frequencies first): the loudest of the lowest bands, from −60 to −18 dB.
+    private static func lowEnergy(bars: [Float]) -> Float {
+        guard !bars.isEmpty else { return 0 }
+        let low = bars.prefix(max(1, bars.count / 8))
+        let db = low.max() ?? -120
+        return min(1, max(0, (db + 60) / 42))
+    }
+
     private func tick() {
         guard let model else { stopTimer(); return }
         // a locked or sleeping screen shows nothing
         guard panel.occlusionState.contains(.visible) else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        let target = playing ? 0.45 + 0.55 * Double(StarlightModel.energy(bars: model.player.analysis.frame().bars)) : 0
+        let target = playing ? 0.45 + 0.55 * Double(Self.lowEnergy(bars: model.player.analysis.frame().bars)) : 0
         drive = NotchGlowMath.ease(drive, toward: target, dt: now - last)
         last = now
         if !playing && drive <= 0.01 { drive = 0; stopTimer() }

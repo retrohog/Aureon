@@ -64,11 +64,11 @@ struct FullScreenSettings: View {
     }
 }
 
-/// The button beside the song on Now Playing.
+/// The button beside the song on Now Playing and in the player bar.
 struct FullScreenButton: View {
-    let sizes: PlayerSizes
+    var sizes = TransportMetrics.bar
     var body: some View {
-        Button { FullScreenController.shared.open() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+        Button { FullScreenController.shared.open() } label: { Image(systemName: "play.display") }
             .buttonStyle(PlayerIconStyle(sizes: sizes)).help("Full screen").accessibilityLabel("Full screen")
     }
 }

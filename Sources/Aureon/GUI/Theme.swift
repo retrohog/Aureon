@@ -239,11 +239,9 @@ enum BackdropMode: String, CaseIterable, Identifiable {
     case soft
     /// The current cover, blurred, laid under the page.
     case album
-    /// The soft wash with a sparse field of fine stars drifting very slowly over it (dark themes only).
-    case starlight
     var id: String { rawValue }
-    var title: String { switch self { case .off: "Flat"; case .soft: "Soft"; case .album: "Album"; case .starlight: "Starlight" } }
-    var hint: String { switch self { case .off: "Plain theme colour behind every page"; case .soft: "A quiet two-tone wash of the theme's colours"; case .album: "The cover that is playing, blurred, behind the page"; case .starlight: "A sparse field of fine stars, drifting very slowly" } }
+    var title: String { switch self { case .off: "Flat"; case .soft: "Soft"; case .album: "Album" } }
+    var hint: String { switch self { case .off: "Plain theme colour behind every page"; case .soft: "A quiet two-tone wash of the theme's colours"; case .album: "The cover that is playing, blurred, behind the page" } }
 }
 
 /// Two neighbouring hues derived from one colour (a cover's accent), fitted to the surfaces they are drawn on. Used for the Album backdrop's tint.

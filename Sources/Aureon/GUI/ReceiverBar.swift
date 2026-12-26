@@ -16,7 +16,7 @@ struct ReceiverPlan: Equatable {
     static let wood: CGFloat = 14, margin: CGFloat = 16, gap: CGFloat = 16
     static let key = CGSize(width: 42, height: 36), keyGap: CGFloat = 6
     static let meterWidth: CGFloat = 88, knob: CGFloat = 86, knobWidth: CGFloat = 92
-    static let dialMinimum: CGFloat = 340, dialMaximum: CGFloat = 860
+    static let dialMinimum: CGFloat = 336, dialMaximum: CGFloat = 860
 
     static func keysWidth(_ columns: Int) -> CGFloat { CGFloat(columns) * key.width + CGFloat(max(0, columns - 1)) * keyGap }
 
@@ -30,10 +30,10 @@ struct ReceiverPlan: Equatable {
 
 /// The keys at the right of the dial, in two rows. Mute is always one of them.
 enum PanelKey: String, Identifiable {
-    case lyrics, queue, add, output, sleep, mute
+    case lyrics, queue, add, output, sleep, fullScreen, mute
     var id: String { rawValue }
     static func right(_ o: BarOptions) -> [PanelKey] {
-        let keys: [(PanelKey, Bool)] = [(.lyrics, o.lyrics), (.queue, o.queue), (.add, o.add), (.output, o.output), (.sleep, o.sleep), (.mute, true)]
+        let keys: [(PanelKey, Bool)] = [(.lyrics, o.lyrics), (.queue, o.queue), (.add, o.add), (.output, o.output), (.sleep, o.sleep), (.fullScreen, o.fullScreen), (.mute, true)]
         return keys.compactMap { $0.1 ? $0.0 : nil }
     }
     static func columns(_ keys: [PanelKey]) -> Int { (keys.count + 1) / 2 }
@@ -104,6 +104,7 @@ struct ReceiverBar: View {
         case .add: AddToPlaylistButton(path: m.focusItem.flatMap { $0.isStream ? nil : $0.path }).keyCap()
         case .output: QuickPanelButton(anchor: .bar).keyCap()
         case .sleep: SleepTimerButton().keyCap()
+        case .fullScreen: FullScreenButton().layoutProbe("fullScreen").keyCap()
         case .mute: VolumeControl(readout: false, slider: false).keyCap()
         }
     }

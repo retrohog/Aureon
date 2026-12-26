@@ -83,7 +83,7 @@ enum PlayerBarStyle: String, Codable, CaseIterable {
 
 /// The player bar: what is on it, how the volume is shown and what the time at the right counts.
 struct BarOptions: Codable, Equatable {
-    var like = true, add = true, lyrics = true, queue = true, output = true, sleep = true, quality = true
+    var like = true, add = true, lyrics = true, queue = true, output = true, sleep = true, quality = true, fullScreen = true
     var volume = VolumeStyle.slider
     var sliderWidth = 88.0
     var timeLeft = false
@@ -95,7 +95,7 @@ struct BarOptions: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func flag(_ k: CodingKeys, _ d: Bool) -> Bool { (try? c.decode(Bool.self, forKey: k)) ?? d }
         like = flag(.like, true); add = flag(.add, true); lyrics = flag(.lyrics, true); queue = flag(.queue, true)
-        output = flag(.output, true); sleep = flag(.sleep, true); quality = flag(.quality, true)
+        output = flag(.output, true); sleep = flag(.sleep, true); quality = flag(.quality, true); fullScreen = flag(.fullScreen, true)
         volume = (try? c.decode(VolumeStyle.self, forKey: .volume)) ?? .slider; timeLeft = flag(.timeLeft, false)
         style = (try? c.decode(PlayerBarStyle.self, forKey: .style)) ?? .standard
         let w = (try? c.decode(Double.self, forKey: .sliderWidth)) ?? 88

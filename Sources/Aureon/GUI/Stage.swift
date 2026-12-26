@@ -38,24 +38,6 @@ enum BackdropRenderer {
         return ctx.makeImage()
     }
 
-    /// A sparse field of fine stars on a transparent ground: mostly single points, a few brighter, seeded so it is the same every time. Drawn once,
-    /// off the main thread; the view that shows it only moves the finished bitmap.
-    nonisolated static func stars(width: Int = 1920, height: Int = 1200, count: Int = 150, seed: UInt64 = 7, ink: RGB, accent: RGB) -> CGImage? {
-        guard let ctx = context(width, height) else { return nil }
-        var state = seed &* 6364136223846793005 &+ 1442695040888963407
-        func next() -> Double { state = state &* 6364136223846793005 &+ 1442695040888963407; return Double(state >> 11) / Double(1 << 53) }
-        for _ in 0..<count {
-            let x = next() * Double(width), y = next() * Double(height)
-            let bright = next()
-            let size = bright > 0.93 ? 3.0 : (bright > 0.7 ? 2.0 : 1.0)
-            let alpha = 0.14 + 0.42 * pow(next(), 1.5)
-            let c = next() > 0.82 ? accent : ink
-            ctx.setFillColor(CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: alpha))
-            ctx.fill(CGRect(x: x.rounded(), y: y.rounded(), width: size, height: size))
-        }
-        return ctx.makeImage()
-    }
-
     /// The cover's own colours as soft washes over `base`: up to three dominant hues taken from the (already blurred) cover, laid as broad overlapping
     /// pools of colour, one anchored behind where the cover hangs, one drifting to the opposite corner and one high on the other side. No shape of the
     /// cover survives, only its colours. Every pixel is then held to `maxShift` × the intensity's reach of luminance away from `base` (up on dark surfaces,
@@ -175,77 +157,6 @@ final class BackdropStore: ObservableObject {
     }
 }
 
-/// The star layer: a finished bitmap on a Core Animation layer that drifts a few points over several minutes, back and forth. The motion belongs to the
-/// render server, so it costs the main thread nothing; it stops while the window is hidden or covered, and under Reduce Motion (and in snapshots) it stays still.
-struct StarfieldView: NSViewRepresentable {
-    let image: CGImage
-
-    final class Host: NSView {
-        let layerStars = CALayer()
-        private var observers: [NSObjectProtocol] = []
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            wantsLayer = true
-            layer?.masksToBounds = true
-            layerStars.contentsGravity = .resizeAspectFill
-            layerStars.magnificationFilter = .linear
-            layer?.addSublayer(layerStars)
-        }
-        required init?(coder: NSCoder) { nil }
-        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func layout() {
-            super.layout()
-            // a little larger than the window, so the drift never shows an edge
-            CATransaction.begin(); CATransaction.setDisableActions(true)
-            layerStars.frame = bounds.insetBy(dx: -24, dy: -24)
-            CATransaction.commit()
-            drift()
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            observers.forEach(NotificationCenter.default.removeObserver); observers = []
-            guard let w = window else { return }
-            observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.syncRunning() } })
-            drift()
-        }
-
-        private var reduce: Bool { HWPanel.snapshot || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
-        func drift() {
-            guard layerStars.animation(forKey: "drift") == nil, !reduce, bounds.width > 0 else { return }
-            let a = CABasicAnimation(keyPath: "transform.translation.x")
-            a.fromValue = -14; a.toValue = 14; a.duration = 160; a.autoreverses = true; a.repeatCount = .infinity
-            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            let b = CABasicAnimation(keyPath: "transform.translation.y")
-            b.fromValue = 6; b.toValue = -6; b.duration = 110; b.autoreverses = true; b.repeatCount = .infinity
-            b.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            layerStars.add(a, forKey: "drift"); layerStars.add(b, forKey: "driftY")
-            syncRunning()
-        }
-
-        /// Paused while the window cannot be seen.
-        func syncRunning() {
-            let visible = window?.occlusionState.contains(.visible) ?? false
-            let layer = layerStars
-            if visible, layer.speed == 0 {
-                let paused = layer.timeOffset
-                layer.speed = 1; layer.timeOffset = 0; layer.beginTime = 0
-                layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - paused
-            } else if !visible, layer.speed != 0 {
-                layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
-                layer.speed = 0
-            }
-        }
-    }
-
-    func makeNSView(context: Context) -> Host { let h = Host(frame: .zero); h.layerStars.contents = image; return h }
-    func updateNSView(_ v: Host, context: Context) { v.layerStars.contents = image }
-}
-
 /// Downsampling and blurring of a cover for the Album backdrop. Blurring a 96-pixel picture once on a background task and scaling it up costs
 /// nothing per frame, where a live blur over the whole window would cost a full-screen filter pass on every redraw.
 enum BackdropImageStore {
@@ -290,10 +201,8 @@ struct StageBackdrop: View {
     private var base: RGB { theme.canvasRGB }
     private var effective: BackdropMode {
         if mode == .album && image == nil { return .soft }
-        if mode == .starlight { return .soft }          // the wash under the sky is the soft one
         return mode
     }
-    private var starry: Bool { mode == .starlight }
     private var key: String { "\(effective.rawValue)|\(theme.id)|\(stage ? "stage" : "page")|\(effective == .album ? token + "|" + intensity.rawValue : "")" }
     /// Soft pages hold their backdrop to half of the allowed shift, the stage to all of it. The Album backdrop takes its share through its intensity
     /// (a little less on pages, which are busier than the stage).
@@ -312,7 +221,6 @@ struct StageBackdrop: View {
                 }
                 .id(dk).transition(HWPanel.snapshot ? .identity : .opacity)
             }
-            if starry { StarlightBackdrop(theme: theme, palette: palette, stage: stage).allowsHitTesting(false).transition(.opacity) }
         }
         .animation(HWPanel.snapshot ? nil : Motion.backdrop, value: drawKey)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

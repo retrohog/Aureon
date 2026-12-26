@@ -50,10 +50,6 @@ struct LookRidges: View {
         g.fill(Path(CGRect(x: 0, y: 0, width: width, height: horizon + 80)), with: .color(colors.night.color.opacity(0.5 * (1 - bass))))
         let sun: RGB = colors.b.mixed(with: RGB(1, 0.82, 0.48), 0.3 * bass)
         g.glow(width * 0.62, horizon + 40, 520 + 280 * bass, 110 + 190 * bass, sun, 0.1 + 0.85 * bass)
-        for i in 0..<110 {
-            let x: Double = FullScreenRidges.rnd(i, 5) * width, y: Double = FullScreenRidges.rnd(i, 6) * 250
-            g.fill(Path(CGRect(x: x, y: y, width: 1.8, height: 1.8)), with: .color(.white.opacity(0.15 + 0.5 * FullScreenRidges.rnd(i, 7))))
-        }
     }
 
     private func hills(_ g: GraphicsContext, width: Double, sound: FullScreenSound, land: FullScreenRidges, now: Double) {

@@ -160,22 +160,85 @@ final class FullScreenSound {
 
 /// Which cover stands where on the wall.
 enum FullScreenWall {
-    static let most = 40, fewest = 6
+    /// `most` covers are read; a wall needs `fewest` besides the playing one, and is first shown with `early`.
+    static let most = 40, fewest = 2, early = 8
 
     /// Fewer covers make fewer, larger rows.
-    static func rows(_ count: Int) -> Int { max(1, min(4, count / 4)) }
+    static func rows(_ count: Int) -> Int { max(2, min(4, count / 4)) }
 
-    /// Never the same within three tiles, as long as there are four covers for every row.
+    /// Each row is shifted by its share of the covers, so a repeat stands as far off as it can.
     static func cover(col: Int, row: Int, count: Int) -> Int {
-        let i = (col + 4 * row) % count
+        let i = (col + max(1, count / rows(count)) * row) % count
         return i < 0 ? i + count : i
     }
 
-    /// Indices into `albums` for the wall. The last is held back to stand in for the playing album; empty when there are too few for a wall.
+    /// Indices into `albums` for the wall, never the playing album's; empty when fewer than `fewest` others are left.
     static func tiles(_ albums: [String], playing: String) -> [Int] {
+        let others = albums.indices.filter { albums[$0] != playing }
+        guard others.count >= fewest else { return [] }
+        // with covers to spare, the last stands in for the playing album, so no other tile moves at a change of song
+        guard albums.count > early else { return others }
         let count = albums.count - 1
-        guard count >= fewest else { return [] }
         return (0..<count).map { albums[$0] == playing ? count : $0 }
+    }
+}
+
+/// The soft light around the playing cover, in the colours of the cover's own edges. Worked out once for each song.
+enum FullScreenHalo {
+    /// The cover is read as `side` squared pixels; the light reaches `reach` of them beyond it on every side.
+    static let side = 24, reach = 7
+    static var whole: Int { side + 2 * reach }
+
+    /// `cover` is `side` x `side` RGBA; the result is `whole` x `whole` premultiplied RGBA.
+    static func pixels(_ cover: [UInt8]) -> [UInt8] {
+        guard cover.count == side * side * 4 else { return [] }
+        let last = side - 1
+        // the two outermost pixels, walked once round the edge
+        var ring: [(x: Int, y: Int, dx: Int, dy: Int)] = []
+        for i in 0..<last { ring.append((i, 0, 0, 1)) }
+        for i in 0..<last { ring.append((last, i, -1, 0)) }
+        for i in 0..<last { ring.append((last - i, last, 0, -1)) }
+        for i in 0..<last { ring.append((0, last - i, 1, 0)) }
+        let n = ring.count
+        let edge: [[Double]] = ring.map { p -> [Double] in
+            let a: Int = (p.y * side + p.x) * 4, b: Int = ((p.y + p.dy) * side + p.x + p.dx) * 4
+            return (0..<3).map { c -> Double in (Double(cover[a + c]) + Double(cover[b + c])) / 510 }
+        }
+        // smoothed along the edge, and very dark parts lifted with their hue kept
+        let soft: [[Double]] = (0..<n).map { i -> [Double] in
+            var sum: [Double] = [0, 0, 0]
+            for o in -3...3 {
+                let e = edge[(i + o + n) % n]
+                for c in 0..<3 { sum[c] += e[c] / 7 }
+            }
+            let top: Double = max(sum[0], sum[1], sum[2])
+            if top >= 0.26 { return sum }
+            if top < 0.03 { return [0.2, 0.2, 0.22] }
+            return sum.map { $0 * 0.26 / top }
+        }
+        var index = [Int](repeating: 0, count: side * side)
+        for (i, p) in ring.enumerated() { index[p.y * side + p.x] = i }
+        var out = [UInt8](repeating: 0, count: whole * whole * 4)
+        for y in 0..<whole {
+            for x in 0..<whole {
+                let u: Int = x - reach, v: Int = y - reach
+                var cu: Int = min(last, max(0, u)), cv: Int = min(last, max(0, v))
+                let far: Double = hypot(Double(u - cu), Double(v - cv))
+                let fade: Double = max(0, 1 - far / Double(reach))
+                let alpha: Double = fade * fade
+                // inside the square (hidden by the cover) the nearest edge is taken
+                let toEdge = [cu, last - cu, cv, last - cv]
+                let least = toEdge.min() ?? 0
+                if least > 0 {
+                    if toEdge[0] == least { cu = 0 } else if toEdge[1] == least { cu = last } else if toEdge[2] == least { cv = 0 } else { cv = last }
+                }
+                let colour = soft[index[cv * side + cu]]
+                let o: Int = (y * whole + x) * 4
+                for c in 0..<3 { out[o + c] = UInt8((min(1, colour[c]) * alpha * 255).rounded()) }
+                out[o + 3] = UInt8((alpha * 255).rounded())
+            }
+        }
+        return out
     }
 }
 

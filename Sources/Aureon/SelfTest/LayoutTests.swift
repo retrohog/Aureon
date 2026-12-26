@@ -51,6 +51,7 @@ struct LayoutTests {
         func bar(_ json: String) -> BarOptions? { try? JSONDecoder().decode(BarOptions.self, from: Data(json.utf8)) }
         expect(bar(#"{"sleep":false}"#)?.style == .standard && bar(#"{"style":"neon"}"#)?.style == .standard, "nothing saved or unknown is Standard")
         expect(bar(#"{"style":"hiFi"}"#)?.style == .hiFi, "a saved choice comes back")
+        expect(bar(#"{"sleep":false}"#)?.fullScreen == true && bar(#"{"fullScreen":false}"#)?.fullScreen == false, "full screen is on until put away")
         var l = WindowLayout(); l.bar.style = .hiFi
         expect(LayoutPreset.allCases.allSatisfy { $0.applied(to: l).bar.style == .hiFi }, "a preset leaves the choice of bar alone")
     }
@@ -105,7 +106,7 @@ struct LayoutTests {
             expect(max(PlayerBar.leftWidth(p, o), PlayerBar.rightWidth(p, o)) <= side, "\(w): the \(o.volume.rawValue) still fits: \(p)")
         } }
         var o = BarOptions()
-        o.lyrics = false; o.queue = false; o.output = false; o.sleep = false; o.quality = false; o.volume = .button
+        o.lyrics = false; o.queue = false; o.output = false; o.sleep = false; o.quality = false; o.fullScreen = false; o.volume = .button
         expect(PlayerBar.rightWidth(PlayerBar.Plan(), o) == TransportMetrics.bar.hit, "the volume button is always there")
     }
 
@@ -132,7 +133,7 @@ struct LayoutTests {
     }
 
     func thePanelFitsTheWindow() {
-        var bare = BarOptions(); bare.lyrics = false; bare.queue = false; bare.add = false; bare.output = false; bare.sleep = false
+        var bare = BarOptions(); bare.lyrics = false; bare.queue = false; bare.add = false; bare.output = false; bare.sleep = false; bare.fullScreen = false
         for o in [BarOptions(), bare] {
             for w in stride(from: 860.0, through: 2600.0, by: 20) {
                 let p = ReceiverPlan.make(width: CGFloat(w), o)
@@ -186,7 +187,7 @@ struct LayoutTests {
             while Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)); host.layoutSubtreeIfNeeded(); host.displayIfNeeded() }
             let f = LayoutProbe.frames, what = "\(Int(width)) wide, \(mode.rawValue)"
             let panel = CGRect(x: ReceiverPlan.wood, y: size.height - ReceiverPlan.height, width: size.width - 2 * ReceiverPlan.wood, height: ReceiverPlan.height).insetBy(dx: -1, dy: -1)
-            var controls = ["previous", "play", "next", "shuffle", "repeat", "heart", "panel.dial", "lyricsButton", "queue", "addToPlaylist", "output.button", "sleep", "mute", "volume"]
+            var controls = ["previous", "play", "next", "shuffle", "repeat", "heart", "panel.dial", "lyricsButton", "queue", "addToPlaylist", "output.button", "sleep", "fullScreen", "mute", "volume"]
             if width > 1000 { controls.append("panel.meters") }
             for name in controls {
                 guard let r = f[name] else { expect(false, "\(what): \(name) is on the panel: \(f.keys.sorted())"); continue }
@@ -229,7 +230,7 @@ struct LayoutTests {
             guard let bar = f["capsule"], let page = f["main.panel"] else { expect(false, "\(what): the bar and the page are there: \(f.keys.sorted())"); continue }
             expect(window.contains(bar) && abs(bar.height - CapsuleBar.height) < 1 && page.maxY <= bar.minY && page.width >= 400, "\(what): the page ends above the bar: \(page) \(bar)")
             let parts = CapsuleBar.plan(bar: bar.width).parts
-            var controls = ["cover", "previous", "play", "next", "shuffle", "repeat", "heart", "scrubber", "lyricsButton", "queue", "output.button", "mute"]
+            var controls = ["cover", "previous", "play", "next", "shuffle", "repeat", "heart", "scrubber", "lyricsButton", "queue", "output.button", "fullScreen", "mute"]
             if parts.volume { controls.append("volume") }
             if parts.sleep { controls.append("sleep") }
             if parts.add { controls.append("addToPlaylist") }

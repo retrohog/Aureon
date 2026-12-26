@@ -98,31 +98,12 @@ struct NavigationTests {
             expect(IdleTracker.delay >= 3 && IdleTracker.delay <= 5)
         }
     }
-
-    func starsAreSparseAndSteady() {
-        let ink = Theme.aureon.inkRGB, accent = Theme.aureon.accentRGB
-        guard let a = BackdropRenderer.stars(width: 640, height: 400, count: 60, ink: ink, accent: accent), let b = BackdropRenderer.stars(width: 640, height: 400, count: 60, ink: ink, accent: accent) else { expect(false, "stars render"); return }
-        func bytes(_ img: CGImage) -> [UInt8] {
-            var raw = [UInt8](repeating: 0, count: img.width * img.height * 4)
-            raw.withUnsafeMutableBytes { buf in
-                let ctx = CGContext(data: buf.baseAddress, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: img.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-                ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
-            }
-            return raw
-        }
-        let pa = bytes(a), pb = bytes(b)
-        expect(pa == pb, "the same sky every time")
-        let lit = stride(from: 3, to: pa.count, by: 4).filter { pa[$0] > 0 }.count
-        let total = a.width * a.height
-        expect(lit > 20 && Double(lit) / Double(total) < 0.003, "sparse: \(lit) of \(total) pixels")
-        expect(stride(from: 3, to: pa.count, by: 4).allSatisfy { pa[$0] <= 150 }, "no star is bright enough to matter to text")
-    }
 }
 
 func navigationTests() -> [(String, TestFn)] {
     let t = NavigationTests()
     return [("nav.reachable", t.everyPageIsReachableFromTheRail), ("nav.goes", t.theShellGoesWhereItIsAsked), ("nav.palette", t.paletteListsEveryDestination),
-            ("ui.idleRests", t.quietUntilTouched), ("ui.stars", t.starsAreSparseAndSteady)]
+            ("ui.idleRests", t.quietUntilTouched)]
 }
 
 /// The new controls: the OFF | ON switch, the shuffle list, the volume slider and mute.
@@ -412,7 +393,7 @@ struct QualityBadgeTests {
         let end = Date().addingTimeInterval(1.0)
         while Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)); host.layoutSubtreeIfNeeded() }
         let f = LayoutProbe.frames
-        let regular = ["heart", "addToPlaylist", "shuffle", "repeat", "lyricsButton", "queue", "output.button", "sleep", "mute"]
+        let regular = ["heart", "addToPlaylist", "shuffle", "repeat", "lyricsButton", "queue", "output.button", "sleep", "fullScreen", "mute"]
         let line = size.height - PlayerBar.height / 2
         for name in regular + ["previous", "play", "next", "cover", "volume"] {
             guard let r = f[name] else { expect(false, "\(name) is in the bar: \(f.keys.sorted())"); continue }

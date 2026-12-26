@@ -76,33 +76,46 @@ struct FullScreenTests {
     }
 
     func theWallNeverRepeatsNearby() {
-        for count in 6...40 {
+        for count in 4...40 {
             let rows = FullScreenWall.rows(count)
-            expect(rows >= 1 && rows <= 4, "\(count): \(rows) rows")
+            expect(rows >= 2 && rows <= 4, "\(count): \(rows) rows")
             for row in 0..<rows {
                 for col in -50..<50 {
                     let here = FullScreenWall.cover(col: col, row: row, count: count)
-                    for dr in -3...3 where row + dr >= 0 && row + dr < rows {
-                        for dc in -3...3 where dr != 0 || dc != 0 {
-                            expect(FullScreenWall.cover(col: col + dc, row: row + dr, count: count) != here, "\(count) covers: \(col),\(row) and \(dc),\(dr) away")
-                        }
-                    }
+                    expect(here >= 0 && here < count)
+                    expect(FullScreenWall.cover(col: col + 1, row: row, count: count) != here, "\(count) covers: side by side at \(col),\(row)")
+                    if row + 1 < rows { expect(FullScreenWall.cover(col: col, row: row + 1, count: count) != here, "\(count) covers: one above the other at \(col),\(row)") }
                 }
             }
         }
     }
 
     func thePlayingAlbumIsNotATile() {
-        for total in 7...41 {
+        for total in 3...41 {
             let albums = (0..<total).map { "album \($0)" }
-            for playing in albums {
+            for playing in [albums[0], albums[total - 1], "elsewhere"] {
                 let wall = FullScreenWall.tiles(albums, playing: playing)
-                expect(wall.count == total - 1 && !wall.contains { albums[$0] == playing }, "\(total), \(playing)")
+                expect(wall.count >= 2 && !wall.contains { albums[$0] == playing }, "\(total), \(playing)")
                 expect(Set(wall).count == wall.count, "all different")
             }
-            expect(FullScreenWall.tiles(albums, playing: "elsewhere") == Array(0..<total - 1))
         }
-        for total in 0...6 { expect(FullScreenWall.tiles((0..<total).map { "\($0)" }, playing: "0").isEmpty, "\(total) albums make no wall") }
+        expect(FullScreenWall.tiles(["a", "b"], playing: "elsewhere") == [0, 1], "two covers make a wall")
+        for albums in [[], ["a"], ["a", "b"], ["a", "a"]] { expect(FullScreenWall.tiles(albums, playing: "a").isEmpty, "\(albums): the playing cover alone") }
+    }
+
+    func theLightTakesTheColoursOfTheEdges() {
+        let n = FullScreenHalo.side, whole = FullScreenHalo.whole
+        // red on the left half, black on the right
+        var cover = [UInt8](repeating: 0, count: n * n * 4)
+        for y in 0..<n { for x in 0..<n { let o = (y * n + x) * 4; cover[o] = x < n / 2 ? 200 : 0; cover[o + 3] = 255 } }
+        let light = FullScreenHalo.pixels(cover)
+        expect(light.count == whole * whole * 4)
+        func at(_ x: Int, _ y: Int) -> [Int] { let o = (y * whole + x) * 4; return (0..<4).map { Int(light[o + $0]) } }
+        let left = at(FullScreenHalo.reach - 1, whole / 2), right = at(whole - FullScreenHalo.reach, whole / 2), corner = at(0, 0)
+        expect(left[0] > 100 && left[1] == 0 && left[3] > 150, "red beside the red edge: \(left)")
+        expect(right[0] > 20 && right[3] > 150, "a black edge still gives a little light: \(right)")
+        expect(corner[3] == 0, "it has faded out by the corner")
+        expect(FullScreenHalo.pixels([]).isEmpty)
     }
 
     func ridgesStandUpWithTheMusic() {

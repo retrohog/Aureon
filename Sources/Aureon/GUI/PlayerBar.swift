@@ -41,7 +41,7 @@ struct PlayerBar: View {
     static func volumeWidth(_ o: BarOptions) -> CGFloat { o.volume == .knob ? knobSize : CGFloat(o.sliderWidth) }
     static func rightWidth(_ p: Plan, _ o: BarOptions = BarOptions()) -> CGFloat {
         let z = TransportMetrics.bar
-        let buttons = CGFloat([o.lyrics, o.queue, o.output, p.sleep && o.sleep, true].filter { $0 }.count)          // the volume button is always there
+        let buttons = CGFloat([o.lyrics, o.queue, o.output, p.sleep && o.sleep, o.fullScreen, true].filter { $0 }.count)          // the volume button is always there
         return buttons * z.hit + (buttons - 1) * itemGap + (p.volume && o.volume != .button ? itemGap + volumeWidth(o) : 0) + (p.tag && o.quality ? tagWidth + 12 : 0)
     }
     static func plan(width w: CGFloat, _ o: BarOptions = BarOptions()) -> Plan {
@@ -116,6 +116,7 @@ struct BarRightColumn: View {
             if options.queue { QueueButton() }
             if options.output { QuickPanelButton(anchor: .bar) }
             if plan.sleep && options.sleep { SleepTimerButton() }
+            if options.fullScreen { FullScreenButton().layoutProbe("fullScreen") }
             if inline { VolumeControl(width: PlayerBar.volumeWidth(options), readout: false, knob: options.volume == .knob) } else { VolumeButton() }
         }
         .padding(.trailing, inline ? 0 : -(z.hit - z.icon) / 2)

@@ -90,9 +90,6 @@ private struct CityScene: View, Equatable {
             var sky = g
             sky.clip(to: Path(CGRect(x: 0, y: 0, width: W, height: shore)))
             sky.glow(W * 0.3, shore - 120, 780, 420, colors.b, 0.55)
-            for i in 0..<90 {
-                g.fill(Path(CGRect(x: rnd(i, 15) * W, y: rnd(i, 16) * 260, width: 1.8, height: 1.8)), with: .color(.white.opacity(0.12 + 0.4 * rnd(i, 17))))
-            }
             let water = colors.night.mixed(with: black, 0.2)
             g.fill(Path(CGRect(x: 0, y: shore, width: W, height: CityTown.height - shore)), with: .color(water.color))
             g.fill(Path(CGRect(x: 0, y: shore, width: W, height: 130)),

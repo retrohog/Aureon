@@ -129,7 +129,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var icon: String {
         switch self {
-        case .appearance: "paintpalette"; case .nowPlaying: "play.rectangle"; case .miniPlayer: "pip"; case .fullScreen: "rectangle.inset.filled"; case .sidebar: "sidebar.left"
+        case .appearance: "paintpalette"; case .nowPlaying: "play.rectangle"; case .miniPlayer: "pip"; case .fullScreen: "play.display"; case .sidebar: "sidebar.left"
         case .general: "gearshape"; case .startup: "memorychip"; case .midi: "pianokeys"
         case .connect: "network"; case .cloud: "icloud"; case .system: "stethoscope"
         }
@@ -259,7 +259,7 @@ final class PlayerModel: ObservableObject {
         else if !t.isLight, appearance == .light { appearance = .dark }
         choose(family: t.family)
     }
-    /// The look: density, type weight and size, light brightness, accent, edges, backdrop strength, Starlight, tags, the Now Playing layout.
+    /// The look: density, type weight and size, light brightness, accent, edges, backdrop strength, tags, the Now Playing layout.
     @Published var look: LookSettings = {
         // tests start from the defaults and never read or write the person's own settings
         var l = ProcessInfo.processInfo.environment["AUREON_TESTING"] != nil ? LookSettings().clamped() : LookSettings.load()
@@ -305,8 +305,9 @@ final class PlayerModel: ObservableObject {
     static func backdropKey(_ t: Theme) -> String { t.isLight ? t.family + ".light" : t.family }
     func savedBackdrop(for family: String) -> BackdropMode {
         if let e = ProcessInfo.processInfo.environment["AUREON_BACKDROP"], let m = BackdropMode(rawValue: e) { return m }
-        // the night themes open on the sky, the day themes on the quiet wash, and Paper on its plain colour: its page and window are one
-        return defaults.string(forKey: "aureon.backdrop." + family).flatMap(BackdropMode.init(rawValue:)) ?? (family.hasPrefix("cream") ? .off : family.hasSuffix(".light") || family == "receiver" ? .soft : .starlight)
+        // Paper opens on its plain colour (its page and window are one); a stored choice that no longer exists becomes the quiet wash
+        if let stored = defaults.string(forKey: "aureon.backdrop." + family) { return BackdropMode(rawValue: stored) ?? .soft }
+        return family.hasPrefix("cream") ? .off : .soft
     }
     /// How strong the Album backdrop is (Subtle / Rich / Vivid). One choice for every theme.
     @Published var backdropIntensity: BackdropIntensity = {

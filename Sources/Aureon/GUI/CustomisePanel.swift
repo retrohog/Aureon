@@ -329,6 +329,7 @@ private struct CustomisePlayer: View {
             CustomiseSwitch(title: "Add to playlist", on: $m.layout.bar.add)
             CustomiseSwitch(title: "Lyrics", on: $m.layout.bar.lyrics)
             CustomiseSwitch(title: "Queue", on: $m.layout.bar.queue)
+            CustomiseSwitch(title: "Full screen", on: $m.layout.bar.fullScreen)
             CustomiseSwitch(title: "Output", on: $m.layout.bar.output)
             CustomiseSwitch(title: "Sleep timer", on: $m.layout.bar.sleep)
             CustomiseSwitch(title: "Sound quality", on: $m.layout.bar.quality)

@@ -280,7 +280,7 @@ enum SettingsIndex {
         .init(title: "Density", section: .appearance, words: "compact comfortable spacing"),
         .init(title: "Font", section: .appearance, words: "family typeface figtree system weight light regular medium"),
         .init(title: "Text size", section: .appearance, words: "scale larger smaller"),
-        .init(title: "Backdrop", section: .appearance, words: "flat soft album starlight stars background"),
+        .init(title: "Backdrop", section: .appearance, words: "flat soft album background"),
         .init(title: "Page transitions", section: .appearance, words: "fade motion animation"),
         .init(title: "Scroll to change volume", section: .appearance, words: "wheel trackpad"),
         .init(title: "Launch animation", section: .appearance, words: "splash start"),
@@ -462,7 +462,6 @@ struct AppearanceSettings: View {
             Card(title: "Window edge", subtitle: "A soft shade around the window. Off by default") {
                 SegmentedChoice(selection: $m.look.windowEdge, items: WindowEdgeStrength.allCases, label: { $0.title }, singleLine: true)
             }
-            if m.backdrop == .starlight { StarlightGroup() }
             if m.backdrop != .off {
                 Card(title: "Backdrop strength", subtitle: "How far the cover's colours and the wash reach into the pages") {
                     LookSliderRow(title: "Strength", value: $m.look.backdrop, defaultValue: LookSettings.defaults.backdrop)

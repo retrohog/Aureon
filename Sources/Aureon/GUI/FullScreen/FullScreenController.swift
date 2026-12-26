@@ -88,12 +88,6 @@ final class FullScreenController: ObservableObject {
 
     func toggle() { if window == nil { open() } else { close(.user) } }
 
-    /// The look picked in the bar is remembered.
-    func pick(_ l: FullScreenLook) {
-        look = l
-        UserDefaults.standard.set(l.rawValue, forKey: FullScreenPrefs.lookKey)
-    }
-
     func open(auto byItself: Bool = false) {
         guard !Self.quiet, window == nil, let model else { return }
         let main = NSApp.mainWindow ?? NSApp.windows.first { $0.canBecomeMain && $0.isVisible }
@@ -211,11 +205,9 @@ final class FullScreenController: ObservableObject {
         case 49: if !e.isARepeat { m.togglePlay() }
         case 123: m.player.send(.previous)
         case 124: m.player.send(.next)
-        case 125: pick(FullScreenRules.next(after: look))
-        case 126: pick(FullScreenRules.next(after: look, by: -1))
-        default:
-            guard let n = e.characters.flatMap({ Int($0) }), (1...FullScreenLook.allCases.count).contains(n) else { return false }
-            pick(FullScreenLook.allCases[n - 1])
+        case 125: m.setVolume(m.volume - 0.05)
+        case 126: m.setVolume(m.volume + 0.05)
+        default: return false
         }
         wake()
         return true

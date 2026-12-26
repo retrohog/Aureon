@@ -82,8 +82,8 @@ half on pure black (`graphite.black`; AMOLED is already black and has no such id
 - **Contrast is checked for every family in every mode and at the ends of the brightness slider** (and with eight picked accent hues, and on pure black). The table
   itself must give: text 7:1 on the window and the surfaces, secondary text 4.5:1, tertiary text 3:1, the accent 3:1, the label on a solid accent 4.5:1; and the
   derived text colours must reach 7:1 / 4.5:1 on every surface after any adjustment.
-- **Backdrop** per half of a family (the dark half and pure black share one): Flat, Soft (a quiet two-tone wash), Album (the cover, blurred) or Starlight. Dark
-  halves open on Starlight, light halves on Soft. A cover-coloured veil on Full-bleed follows the theme's panel colour.
+- **Backdrop** per half of a family (the dark half and pure black share one): Flat, Soft (a quiet two-tone wash) or Album (the cover, blurred). Both halves
+  open on Soft, Paper on Flat. A cover-coloured veil on Full-bleed follows the theme's panel colour.
 - **A fresh install** opens in Graphite, Dark, with the designed accent.
 - **Settings page** (Settings → Appearance), top to bottom: Mode (Dark / Light / Auto), the Pure black switch, the colour tiles, Brightness, Accent, Density, Font and
   Text size, Backdrop, Page transitions, Scroll to change volume, Launch. Each colour tile is split down the middle (dark half on the left, light half on the right,

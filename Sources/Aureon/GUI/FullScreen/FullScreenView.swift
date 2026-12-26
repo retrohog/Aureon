@@ -204,19 +204,6 @@ struct FullScreenView: View {
                 }
                 .buttonStyle(.plain).focused($focus, equals: "close").accessibilityLabel("Close full screen")
             }
-            HStack(spacing: 2) {
-                ForEach(FullScreenLook.allCases) { l in
-                    let on = controller.look == l
-                    Button { controller.pick(l) } label: {
-                        Text(l.title).font(Typo.sans(13, .medium)).padding(.horizontal, 10).frame(height: 28)
-                            .foregroundStyle(on ? Color(red: 0.106, green: 0.106, blue: 0.133) : Color.white)
-                            .background(Capsule().fill(on ? Color(red: 0.988, green: 0.953, blue: 0.894) : Color.clear))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain).focused($focus, equals: l.rawValue)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
         }
         .foregroundStyle(Color.white)
         .padding(.horizontal, 10).padding(.vertical, 8)

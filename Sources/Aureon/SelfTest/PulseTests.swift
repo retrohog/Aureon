@@ -19,20 +19,20 @@ struct PulseTests {
         let suite = UserDefaults(suiteName: "aureon.test.look.\(UUID().uuidString)")!
         var s = LookSettings()
         expect(s.density == .compact && s.weight == .regular && s.brightness == 0 && s.accentHex == nil && s.textScale == 1, "defaults: Compact, Regular, brightness in the middle, the theme's own accent")
-        s.density = .comfortable; s.weight = .medium; s.accentHex = "3FA7FF"; s.starlight.shooting = .often; s.starlight.tint = .cover; s.starlight.twinkle = false; s.nowPlayingLayout = "carousel"; s.showLyrics = false
+        s.density = .comfortable; s.weight = .medium; s.accentHex = "3FA7FF"; s.nowPlayingLayout = "carousel"; s.showLyrics = false
         s.save(suite)
         let back = LookSettings.load(suite, environment: [:])
         expect(back == s.clamped(), "the saved record comes back whole")
         // a record from an earlier version (missing keys) reads with the defaults in their place
         suite.set(Data(#"{"density":"comfortable"}"#.utf8), forKey: LookSettings.storageKey)
         let old = LookSettings.load(suite, environment: [:])
-        expect(old.density == .comfortable && old.weight == .regular && old.starlight == StarlightSettings() && old.nowPlayingLayout == "geek" && old.showLyrics, "missing keys take defaults")
+        expect(old.density == .comfortable && old.weight == .regular && old.nowPlayingLayout == "geek" && old.showLyrics, "missing keys take defaults")
         // garbage is not trusted
         suite.set(Data("not json".utf8), forKey: LookSettings.storageKey)
         expect(LookSettings.load(suite, environment: [:]) == LookSettings(), "an unreadable record is the defaults")
         // the environment lays over the record (for screenshots and tests), and numbers and colours are held in range
-        let env = LookSettings.load(suite, environment: ["AUREON_LOOK": "density=comfortable,weight=light,accent=zzz,brightness=4,scale=9,shooting=off,np=vinyl,lyrics=0"])
-        expect(env.density == .comfortable && env.weight == .light && env.accentHex == nil && env.brightness == 1 && env.textScale == LookSettings.textScaleRange.upperBound && env.starlight.shooting == .off && env.nowPlayingLayout == "vinyl" && !env.showLyrics, "environment overlay is clamped")
+        let env = LookSettings.load(suite, environment: ["AUREON_LOOK": "density=comfortable,weight=light,accent=zzz,brightness=4,scale=9,np=vinyl,lyrics=0"])
+        expect(env.density == .comfortable && env.weight == .light && env.accentHex == nil && env.brightness == 1 && env.textScale == LookSettings.textScaleRange.upperBound && env.nowPlayingLayout == "vinyl" && !env.showLyrics, "environment overlay is clamped")
         expect(UIDensity.compact.cover < UIDensity.comfortable.cover && UIDensity.compact.rowHeight < UIDensity.comfortable.rowHeight, "Compact is smaller")
         expect(TypeWeight.allCases.allSatisfy { $0.emphasis == .light || $0.emphasis == .regular || $0.emphasis == .medium }, "nothing is heavier than Medium")
     }
@@ -94,38 +94,6 @@ struct PulseTests {
         let agg = HomeModel.aggregate([track(1, rel: "A", plays: 2, last: 10), track(2, rel: "A", plays: 3, last: 50), track(3, rel: "B", plays: nil, last: nil)])
         let a = agg.first { $0.id == "A" }, b = agg.first { $0.id == "B" }
         expect(agg.count == 2 && a?.plays == 5 && a?.lastPlayed == 50 && a?.hiRes == true && b?.plays == 0 && b?.lastPlayed == nil, "plays add up, the latest play wins")
-    }
-
-    func theSkyFollowsItsSettings() {
-        // shooting stars: off means none, and the pace changes with the setting
-        expect(ShootingStars.off.interval == nil && ShootingStars.rare.interval!.min > ShootingStars.often.interval!.max, "rare is far slower than often")
-        var off = StarlightSky(now: 0, interval: nil, rng: { 0.5 })
-        expect((0..<2000).allSatisfy { off.shot(at: Double($0), quiet: false) == nil }, "off: no star, ever")
-        var often = StarlightSky(now: 0, interval: ShootingStars.often.interval, rng: { 0.5 })
-        var seen = 0, inFlight = false
-        for i in 0..<6000 {
-            let s = often.shot(at: Double(i) * 0.1, quiet: false)
-            if s != nil, !inFlight { seen += 1 }
-            inFlight = s != nil
-        }
-        expect(seen >= 30, "often: a star about every ten seconds: \(seen) in ten minutes")
-        var typing = StarlightSky(now: 0, interval: ShootingStars.often.interval, rng: { 0.5 })
-        expect((0..<2000).allSatisfy { typing.shot(at: Double($0) * 0.1, quiet: true) == nil }, "none while typing")
-        var changed = StarlightSky(now: 0, interval: nil, rng: { 0.5 })
-        changed.setInterval(ShootingStars.often.interval, at: 100)
-        expect(changed.next > 100 && changed.next < 120, "a changed setting is scheduled afresh")
-        // the tint: white leaves the stars alone; the accent tints them without darkening
-        let t = Theme.aureon
-        expect(StarlightModel.starTint(.white, theme: t, palette: nil) == SIMD3<Float>(1, 1, 1))
-        let tinted = StarlightModel.starTint(.accent, theme: t, palette: nil)
-        expect(max(tinted.x, tinted.y, tinted.z) <= 1.0001 && min(tinted.x, tinted.y, tinted.z) >= 0.25 && tinted != SIMD3<Float>(1, 1, 1), "accent tint: \(tinted)")
-        var st = StarlightSettings(); st.twinkle = false; st.tint = .accent
-        let u = StarlightModel.uniforms(time: 5, settings: st, theme: t, palette: nil, energy: 0, veil: 0, size: CGSize(width: 800, height: 600), shoot: nil)
-        expect(u.e.x == 0 && u.e.y == tinted.x, "twinkle and tint reach the shader")
-        // still when motion is reduced or the window is hidden
-        expect(StarlightPolicy.mode(visible: true, appActive: true, lowPower: false, reduceMotion: true, snapshot: false) == .still, "Reduce Motion: one still frame")
-        expect(StarlightPolicy.mode(visible: false, appActive: true, lowPower: false, reduceMotion: false, snapshot: false) == .still, "hidden: still")
-        expect(StarlightPolicy.mode(visible: true, appActive: true, lowPower: true, reduceMotion: false, snapshot: false) == .live15, "low power: half rate")
     }
 
     func theFoldersPageReadsStatus() {
@@ -762,7 +730,6 @@ extension PulseTests {
                 ("accent", { m.look.accentHex = "3FA7FF" }), ("accent off", { m.look.accentHex = nil }),
                 ("brightness", { m.look.brightness = 0.8 }), ("brightness back", { m.look.brightness = 0 }), ("amoled", { m.choose(family: "amoled") }), ("graphite", { m.choose(family: "graphite") }),
                 ("backdrop", { m.backdrop = .album }), ("backdrop flat", { m.backdrop = .off }),
-                ("starlight", { m.look.starlight.twinkle.toggle() }),
             ]),
             (.nowPlaying, [
                 ("lyrics", { m.look.showLyrics.toggle() }), ("lyric size", { m.look.lyricSize = .huge }), ("lyric size back", { m.look.lyricSize = .large }),
@@ -1663,7 +1630,7 @@ private final class PulseTestsAnchor {}
 func pulseTests() -> [(String, TestFn)] {
     let t = PulseTests()
     return [("pulse.settings", t.settingsAreSavedAndRestored), ("pulse.mix", t.theMixFollowsTheClockAndTheListener), ("pulse.history", t.theListenersHistoryShapesTheMix),
-            ("pulse.sky", t.theSkyFollowsItsSettings), ("pulse.folders", t.theFoldersPageReadsStatus),
+            ("pulse.folders", t.theFoldersPageReadsStatus),
             ("pulse.miniSettings", t.theMiniPlayerSettingsAreRemembered), ("pulse.miniPlaces", t.positionsComeBackOnScreen), ("pulse.miniCountdown", t.thePopoverClosesOnItsOwnTimeAndWaitsForThePointer),
             ("pulse.miniWindow", { MainActor.assumeIsolated { t.theFloatingWindowFollowsTheSettings() } }), ("pulse.layoutFit", { MainActor.assumeIsolated { t.everyLayoutKeepsItsControlsApart() } }), ("pulse.playedLog", { MainActor.assumeIsolated { t.playedHistoryKeepsTheOrder() } }), ("pulse.playHistory", { MainActor.assumeIsolated { t.playingFillsTheHistory() } }), ("pulse.themeMigration", { MainActor.assumeIsolated { t.savedThemesAreCarriedOver() } }), ("pulse.themeModes", { MainActor.assumeIsolated { t.modelShowsFamilyInEveryMode() } }), ("pulse.miniDragAnywhere", { MainActor.assumeIsolated { t.theMiniPlayerDragsFromAnywhereAndRemembersItsPlace() } }), ("pulse.settingsStay", { MainActor.assumeIsolated { t.settingsPagesStayWhereTheyAreWhenAnythingChanges() } }), ("pulse.miniKeepsApp", { MainActor.assumeIsolated { t.theAppStaysOpenWhileTheMiniPlayerHasTheScreen() } }), ("pulse.miniSwitch", { MainActor.assumeIsolated { t.switchingToTheMiniPlayerNeverCrashes() } }), ("pulse.controlsStay", { MainActor.assumeIsolated { t.theControlsStayInViewUnlessAskedToRest() } }), ("pulse.privateKey", { MainActor.assumeIsolated { t.theSharingKeyIsAPrivateFile() } }), ("pulse.noKeychainAtStart", { MainActor.assumeIsolated { t.startingUpNeverTouchesTheKeychain() } }), ("pulse.posterTurntable", { MainActor.assumeIsolated { t.posterAndTurntableDrawAndFollow() } }), ("pulse.posterTurntableMath", t.posterAndTurntableSums), ("pulse.topBar", { MainActor.assumeIsolated { t.theTopBarKeepsEverythingApart() } }), ("pulse.fontFamilies", { MainActor.assumeIsolated { t.everyFontFamilyLoadsAppliesAndSurvivesARestart() } }), ("pulse.settingsOnePage", { MainActor.assumeIsolated { t.settingsIsOnePageWithOneMenu() } }), ("pulse.seekBare", { MainActor.assumeIsolated { t.aSeekBarSeeksWhereItIsPressed() } }), ("pulse.seekChoices", { MainActor.assumeIsolated { t.theSeekBarChoiceReachesEverySeekBar() } }), ("pulse.podcastsRail", { MainActor.assumeIsolated { t.podcastsHaveTheirOwnPlaceOnTheRail() } }), ("pulse.popoverFrames", { MainActor.assumeIsolated { t.popoversNeverLeaveTheWindow() } }), ("pulse.detailPanels", { MainActor.assumeIsolated { t.detailPanelsLieInsideTheWindow() } }), ("pulse.popovers", { MainActor.assumeIsolated { t.popoversStayOpenOnNowPlaying() } }), ("pulse.upcomingArt", { MainActor.assumeIsolated { t.upcomingArtworkIsPrefetched() } }), ("pulse.queuePick", { MainActor.assumeIsolated { t.pickingFromTheQueueDoesNotReorderIt() } }), ("pulse.miniDrag", { MainActor.assumeIsolated { t.theMiniPlayerDragsAndSwapsWithTheMainWindow() } }), ("pulse.miniDraw", { MainActor.assumeIsolated { t.theMiniLayoutsDrawWithoutTrouble() } }), ("pulse.session", t.theLastSessionIsPlannedFromTheSettings), ("pulse.sessionRecord", t.theSessionRecordIsWrittenSmallAndReadBack), ("pulse.windows", t.theWindowComesBackToItsDisplay),
             ("pulse.resume", { MainActor.assumeIsolated { t.theQueueComesBackReadyToPlay() } }), ("pulse.scroll", t.scrollMemoryKeepsWhereEachPageWas), ("pulse.layouts", t.theLayoutsAreChosenAndRemembered), ("pulse.credits", t.creditsAndTheSignalPathReadWell), ("pulse.queue", t.theQueueSeenFromNowPlaying)]

@@ -10,71 +10,133 @@ private struct WallPicture: @unchecked Sendable {
     var image: CGImage
 }
 
-/// Covers of up to forty albums, read once for as long as the full screen is open.
+/// Covers of up to forty albums, read a few at a time and kept for ten minutes after the full screen closes.
 @MainActor
 private final class WallCovers: ObservableObject {
     static let shared = WallCovers()
 
     @Published private(set) var covers: [WallPicture] = []
     private var task: Task<Void, Never>?
+    private var expiry: Task<Void, Never>?
     private var watching: AnyCancellable?
 
     private init() {
         // the controller announces a change before making it, so it is read on the next turn of the main queue
         watching = FullScreenController.shared.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
-            MainActor.assumeIsolated { if !FullScreenController.shared.isOpen { self?.clear() } }
+            MainActor.assumeIsolated { if !FullScreenController.shared.isOpen { self?.expire() } }
+        }
+    }
+
+    private func expire() {
+        guard expiry == nil, task != nil else { return }
+        expiry = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 600_000_000_000)
+            if !Task.isCancelled { self?.clear() }
         }
     }
 
     private func clear() {
         task?.cancel()
         task = nil
+        expiry = nil
         covers = []
     }
 
     func load(_ m: PlayerModel) {
+        expiry?.cancel()
+        expiry = nil
         guard task == nil, let store = m.library.store else { return }
         let fetcher = m.artFetcher, cache = m.albumArt.cache
-        task = Task { [weak self] in
-            let read = Task.detached(priority: .utility) { await WallCovers.read(store: store, fetcher: fetcher, cache: cache) }
-            let found = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
-            if !Task.isCancelled { self?.covers = found }
+        task = Task.detached(priority: .utility) {
+            await WallCovers.read(store: store, fetcher: fetcher, cache: cache) { found in await WallCovers.shared.show(found) }
         }
     }
 
-    /// From the cover cache or the files; nothing is fetched online.
-    private nonisolated static func read(store: LibraryStore, fetcher: ArtworkFetcher, cache: ArtCache) async -> [WallPicture] {
+    private func show(_ found: [WallPicture]) {
+        if Task.isCancelled { return }
+        covers = found
+        // too few for a wall: read again next time, the library may have grown
+        if found.count <= FullScreenWall.fewest { task = nil }
+    }
+
+    /// From the cover cache or the files, four at a time; nothing is fetched online. Covers are only ever added to the end.
+    private nonisolated static func read(store: LibraryStore, fetcher: ArtworkFetcher, cache: ArtCache, publish: @Sendable ([WallPicture]) async -> Void) async {
         var found: [WallPicture] = []
         var seen = Set<String>()
-        for release in store.releases(limit: 500).shuffled().prefix(200) {
-            // one more than the wall holds, to stand in for the playing album
-            if found.count > FullScreenWall.most || Task.isCancelled { break }
-            let info = await AlbumArt.cover(for: release, store: store, fetcher: fetcher, online: false, cache: cache)
-            guard let full = info.image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
-            let side = min(full.width, full.height)
-            let square = CGRect(x: (full.width - side) / 2, y: (full.height - side) / 2, width: side, height: side)
-            guard let image = full.cropping(to: square), let bytes = image.dataProvider?.data else { continue }
-            // two releases with one picture count once
-            if seen.insert(ArtCache.sha(bytes as Data)).inserted { found.append(WallPicture(album: release.title.lowercased(), image: image)) }
+        var rest = store.releases(limit: 500).shuffled().prefix(200).makeIterator()
+        await withTaskGroup(of: (String, WallPicture)?.self) { group in
+            for _ in 0..<4 {
+                if let next = rest.next() { group.addTask { await WallCovers.picture(next, store: store, fetcher: fetcher, cache: cache) } }
+            }
+            while let done = await group.next() {
+                if Task.isCancelled { break }
+                // two releases with one picture count once
+                if let one = done, seen.insert(one.0).inserted {
+                    found.append(one.1)
+                    if found.count == FullScreenWall.early { await publish(found) }
+                    if found.count >= FullScreenWall.most { break }
+                }
+                if let next = rest.next() { group.addTask { await WallCovers.picture(next, store: store, fetcher: fetcher, cache: cache) } }
+            }
+            group.cancelAll()
         }
-        return found
+        await publish(found)
+    }
+
+    private nonisolated static func picture(_ release: ReleaseDTO, store: LibraryStore, fetcher: ArtworkFetcher, cache: ArtCache) async -> (String, WallPicture)? {
+        let info = await AlbumArt.cover(for: release, store: store, fetcher: fetcher, online: false, cache: cache)
+        guard let full = info.image?.cgImage(forProposedRect: nil, context: nil, hints: nil), let image = square(full), let bytes = image.dataProvider?.data else { return nil }
+        return (ArtCache.sha(bytes as Data), WallPicture(album: release.title.lowercased(), image: image))
     }
 }
 
-/// What is heard, and the playing cover that is arriving.
+private func square(_ full: CGImage) -> CGImage? {
+    let side = min(full.width, full.height)
+    return full.cropping(to: CGRect(x: (full.width - side) / 2, y: (full.height - side) / 2, width: side, height: side))
+}
+
+/// The cover's edge light as one small picture; the compositor's scaling keeps it soft.
+private func haloPicture(_ image: NSImage) -> CGImage? {
+    guard let full = image.cgImage(forProposedRect: nil, context: nil, hints: nil), let cut = square(full) else { return nil }
+    let n = FullScreenHalo.side, whole = FullScreenHalo.whole
+    let info = CGImageAlphaInfo.premultipliedLast.rawValue, space = CGColorSpaceCreateDeviceRGB()
+    guard let small = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: space, bitmapInfo: info) else { return nil }
+    small.interpolationQuality = .medium
+    small.draw(cut, in: CGRect(x: 0, y: 0, width: n, height: n))
+    guard let data = small.data else { return nil }
+    let light = FullScreenHalo.pixels(Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: n * n * 4)))
+    guard let big = CGContext(data: nil, width: whole, height: whole, bitsPerComponent: 8, bytesPerRow: whole * 4, space: space, bitmapInfo: info),
+          let into = big.data, light.count == whole * whole * 4 else { return nil }
+    light.withUnsafeBytes { into.copyMemory(from: $0.baseAddress!, byteCount: light.count) }
+    return big.makeImage()
+}
+
+/// What is heard, the playing cover that is arriving, and the wall as it was before more covers came.
 private final class WallState {
     let sound = FullScreenSound()
     var token = ""
     var cover: NSImage?, before: NSImage?
+    var halo: CGImage?, haloBefore: CGImage?
     var changed = 0.0
     var appeared: Double?
+    var covers: [WallPicture] = [], old: [WallPicture] = []
+    var swapped = 0.0
 
     func show(_ image: NSImage?, token new: String, now: Double) {
         guard new != token else { return }
         before = cover
+        haloBefore = halo
         cover = image
+        halo = image.flatMap(haloPicture)
         token = new
         changed = now
+    }
+
+    func take(_ found: [WallPicture], now: Double) {
+        guard found.count != covers.count else { return }
+        old = found.isEmpty ? [] : covers
+        covers = found
+        swapped = now
     }
 }
 
@@ -119,11 +181,13 @@ struct LookWall: View {
         let st = state.v
         st.sound.step(s.bands, now: now)
         st.show(m.hero.image, token: m.hero.token, now: now)
+        st.take(store.covers, now: now)
         if st.appeared == nil && !store.covers.isEmpty { st.appeared = now }
         if store.covers.isEmpty { st.appeared = nil }
-        let covers = store.covers
+        let covers = st.covers, old = st.old
         let playing: String = (m.focusItem?.album ?? "").lowercased()
         let wall: [Int] = FullScreenWall.tiles(covers.map(\.album), playing: playing)
+        let oldWall: [Int] = FullScreenWall.tiles(old.map(\.album), playing: playing)
         let title: String = m.focusDisplay?.title ?? ""
         return Canvas { ctx, size in
             ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(wallGround))
@@ -138,7 +202,17 @@ struct LookWall: View {
                 w.opacity = smooth((now - (st.appeared ?? now)) / 1.0)
                 if s.still || m.status.state != .playing { w.opacity = 1 }
                 ripples(w, rings: rings, width: width)
+                // the fuller wall fades in over the first one
+                let fuller: Double = s.still ? 1 : smooth((now - st.swapped) / 1.2)
+                if fuller < 1 && !oldWall.isEmpty { tiles(w, rings: rings, wall: oldWall, covers: old, width: width) }
+                if !oldWall.isEmpty { w.opacity *= fuller }
                 tiles(w, rings: rings, wall: wall, covers: covers, width: width)
+            } else if st.cover != nil {
+                // no wall: the cover's colours fill the screen
+                let centre = CGPoint(x: width / 2, y: wallHigh / 2)
+                let stops: [Gradient.Stop] = [.init(color: colors.a.mixed(with: colors.night, 0.45).color, location: 0), .init(color: colors.deep.color, location: 0.5),
+                                              .init(color: colors.night.color, location: 1)]
+                g.fill(Path(CGRect(x: 0, y: 0, width: width, height: 900)), with: .radialGradient(Gradient(stops: stops), center: centre, startRadius: 0, endRadius: max(700, width * 0.62)))
             }
             front(g, st: st, now: now, width: width, title: title, alone: wall.isEmpty)
         }
@@ -169,7 +243,7 @@ struct LookWall: View {
     private func tiles(_ g: GraphicsContext, rings: [WallRing], wall: [Int], covers: [WallPicture], width: Double) {
         let sound = state.v.sound
         let rows = FullScreenWall.rows(wall.count)
-        let step: Double = rows == 1 ? 300 : wallHigh / Double(rows)
+        let step: Double = wallHigh / Double(rows)
         let tile: Double = step * 176 / 190
         let swell: Double = s.still ? 1 : 1 + 0.03 * sound.swell
         let cx: Double = width / 2, cy: Double = wallHigh / 2
@@ -224,17 +298,14 @@ struct LookWall: View {
         }
     }
 
-    /// The playing cover stands forward, and steps back for a few seconds in every 24 while there is a wall behind it.
+    /// The playing cover stands in front, in the light of its own edges.
     private func front(_ g: GraphicsContext, st: WallState, now: Double, width: Double, title: String, alone: Bool) {
-        let u: Double = s.time.truncatingRemainder(dividingBy: 24)
-        let p: Double = s.still || alone ? 1 : smooth((u - 0.2) / 1.4) * (1 - smooth((u - 21.6) / 1.4))
-        if p <= 0 { return }
         let cx: Double = width / 2, cy: Double = wallHigh / 2
         let sound = st.sound
         var beat: Double = 0
         if !s.still, let last = sound.beats.last { beat = max(0, 1 - (now - last.at) * 4) * last.power }
         let pulse: Double = s.still ? 0 : 56 * sound.swell + 8 * beat
-        let side: Double = 176 + (372 - 176) * p + pulse
+        let side: Double = 372 + pulse
         guard st.cover != nil || st.before != nil else {
             // no picture for this song: its name on a calm ground
             if alone && !title.isEmpty {
@@ -242,28 +313,27 @@ struct LookWall: View {
             }
             return
         }
-        var over = g
-        over.opacity = smooth(p * 3)
-        let mat: Double = 58 * p
         let rect = CGRect(x: cx - side / 2, y: cy - side / 2, width: side, height: side)
-        let ground = Path(roundedRect: rect.insetBy(dx: -mat, dy: -mat), cornerRadius: 34)
-        var soft = over
-        soft.addFilter(.shadow(color: wallGround, radius: 40))
-        soft.fill(ground, with: .color(wallGround))
-        // the glow stays on the dark mat, off the other covers
-        let glowTint: RGB = colors.b.mixed(with: colors.c, 0.3)
-        var glow = over
-        glow.clip(to: ground)
-        glow.addFilter(.shadow(color: glowTint.color.opacity(0.15 + 0.75 * sound.swell), radius: 11 + 20 * sound.swell))
-        glow.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(wallGround))
-        var picture = over
-        picture.clip(to: Path(roundedRect: rect, cornerRadius: 8))
         // a new song's cover fades in over the old one
         let arrived: Double = s.still ? 1 : smooth((now - st.changed) / 0.8)
+        let spread: Double = side * Double(FullScreenHalo.whole) / Double(FullScreenHalo.side)
+        let around = CGRect(x: cx - spread / 2, y: cy - spread / 2, width: spread, height: spread)
+        let breath: Double = s.still ? 0.62 : 0.55 + 0.2 * min(1, sound.swell)
+        var light = g
+        if arrived < 1, let old = st.haloBefore {
+            light.opacity = breath * (1 - arrived)
+            light.draw(Image(decorative: old, scale: 1), in: around)
+        }
+        if let halo = st.halo {
+            light.opacity = breath * arrived
+            light.draw(Image(decorative: halo, scale: 1), in: around)
+        }
+        var picture = g
+        picture.clip(to: Path(roundedRect: rect, cornerRadius: 8))
         if arrived < 1, let old = st.before { paint(picture, old, rect) }
         if let new = st.cover {
             var fresh = picture
-            fresh.opacity = over.opacity * (m.status.state == .playing ? arrived : 1)
+            fresh.opacity = m.status.state == .playing ? arrived : 1
             paint(fresh, new, rect)
         }
     }

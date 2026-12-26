@@ -43,57 +43,12 @@ enum SeekChoice: String, CaseIterable, Identifiable, Codable {
     var title: String { switch self { case .layout: "Layout's own"; case .waveform: "Waveform"; case .line: "Line" } }
 }
 
-/// How often a shooting star crosses the Starlight backdrop.
-enum ShootingStars: String, CaseIterable, Identifiable, Codable {
-    case off, rare, sometimes, often
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
-    /// The wait between two stars, in seconds (min, max); nil when there are none.
-    var interval: (min: Double, max: Double)? {
-        switch self { case .off: nil; case .rare: (25, 70); case .sometimes: (10, 28); case .often: (4, 11) }
-    }
-}
-
-/// The colour of the stars.
-enum StarTint: String, CaseIterable, Identifiable, Codable {
-    case white, accent, cover
-    var id: String { rawValue }
-    var title: String { switch self { case .white: "White"; case .accent: "Accent"; case .cover: "Cover" } }
-}
-
 /// How much is said about the format of a song next to it.
 enum FormatTagMode: String, CaseIterable, Identifiable, Codable {
     case compact, detailed
     var id: String { rawValue }
     var title: String { self == .compact ? "Compact" : "Detailed" }
     var hint: String { self == .compact ? "Quality class, codec and the rate: one short line" : "Source, processing and output in aligned groups" }
-}
-
-struct StarlightSettings: Codable, Equatable {
-    /// How many stars and how bright the sky is (0 = sparse, 1 = dense).
-    var intensity = 0.55
-    /// How fast the sky drifts and twinkles (0 = nearly still, 1 = lively).
-    var motion = 0.4
-    /// How much the low notes of the music move the sky (0 = not at all).
-    var reaction = 0.35
-    var reacts = true
-    var shooting = ShootingStars.rare
-    var twinkle = true
-    var tint = StarTint.white
-
-    init() {}
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Keys.self)
-        let d = StarlightSettings()
-        intensity = try c.decodeIfPresent(Double.self, forKey: .intensity) ?? d.intensity
-        motion = try c.decodeIfPresent(Double.self, forKey: .motion) ?? d.motion
-        reaction = try c.decodeIfPresent(Double.self, forKey: .reaction) ?? d.reaction
-        reacts = try c.decodeIfPresent(Bool.self, forKey: .reacts) ?? d.reacts
-        shooting = try c.decodeIfPresent(ShootingStars.self, forKey: .shooting) ?? d.shooting
-        twinkle = try c.decodeIfPresent(Bool.self, forKey: .twinkle) ?? d.twinkle
-        tint = try c.decodeIfPresent(StarTint.self, forKey: .tint) ?? d.tint
-    }
-    private enum Keys: String, CodingKey { case intensity, motion, reaction, reacts, shooting, twinkle, tint }
 }
 
 struct LookSettings: Codable, Equatable {
@@ -118,7 +73,6 @@ struct LookSettings: Codable, Equatable {
     var formatTags = FormatTagMode.detailed
     /// Tags beside each song in the Collection lists (compact).
     var rowTags = true
-    var starlight = StarlightSettings()
     /// The Now Playing layout chosen in Settings (an id of `NowPlayingLayout`), and whether synchronised lyrics are shown in it.
     var nowPlayingLayout = NowPlayingLayout.standard.rawValue { didSet { nowPlayingLayoutChosen = true } }
     /// Whether the listener has picked a layout (a record from before there was a choice, or one that never picked, shows the default, Geek mode).
@@ -169,7 +123,6 @@ struct LookSettings: Codable, Equatable {
         motion = try c.decodeIfPresent(Double.self, forKey: .motion) ?? d.motion
         formatTags = try c.decodeIfPresent(FormatTagMode.self, forKey: .formatTags) ?? d.formatTags
         rowTags = try c.decodeIfPresent(Bool.self, forKey: .rowTags) ?? d.rowTags
-        starlight = try c.decodeIfPresent(StarlightSettings.self, forKey: .starlight) ?? d.starlight
         let chosen = try c.decodeIfPresent(Bool.self, forKey: .nowPlayingLayoutChosen) ?? false
         nowPlayingLayoutChosen = chosen
         nowPlayingLayout = chosen ? (try c.decodeIfPresent(String.self, forKey: .nowPlayingLayout) ?? d.nowPlayingLayout) : d.nowPlayingLayout
@@ -185,7 +138,7 @@ struct LookSettings: Codable, Equatable {
         memory = try c.decodeIfPresent(MemorySettings.self, forKey: .memory) ?? d.memory
         windowEdge = (try? c.decodeIfPresent(WindowEdgeStrength.self, forKey: .windowEdge)) ?? d.windowEdge
     }
-    private enum Keys: String, CodingKey { case density, weight, fontFamily, textScale, brightness, lightBrightness, pureBlack, accentHex, edge, backdrop, motion, formatTags, rowTags, starlight, nowPlayingLayout, nowPlayingLayoutChosen, showLyrics, lyricSize, seekChoice, showPlaylistButton, showCredits, showSignalTags, restControls, mini, memory, windowEdge }
+    private enum Keys: String, CodingKey { case density, weight, fontFamily, textScale, brightness, lightBrightness, pureBlack, accentHex, edge, backdrop, motion, formatTags, rowTags, nowPlayingLayout, nowPlayingLayoutChosen, showLyrics, lyricSize, seekChoice, showPlaylistButton, showCredits, showSignalTags, restControls, mini, memory, windowEdge }
 
     static let storageKey = "aureon.look.pulse"
 
@@ -215,12 +168,6 @@ struct LookSettings: Codable, Equatable {
             case "motion": if let v { motion = v }
             case "tags": if let t = FormatTagMode(rawValue: kv[1]) { formatTags = t }
             case "rowtags": rowTags = kv[1] != "0"
-            case "star": if let v { starlight.intensity = v }
-            case "starmotion": if let v { starlight.motion = v }
-            case "starreact": if let v { starlight.reaction = v; starlight.reacts = v > 0 }
-            case "shooting": if let x = ShootingStars(rawValue: kv[1]) { starlight.shooting = x }
-            case "twinkle": starlight.twinkle = kv[1] != "0"
-            case "tint": if let x = StarTint(rawValue: kv[1]) { starlight.tint = x }
             case "np": nowPlayingLayout = kv[1]
             case "lyrics": showLyrics = kv[1] != "0"
             case "lyricsize": if let x = LyricSize(rawValue: kv[1]) { lyricSize = x }
@@ -244,7 +191,6 @@ struct LookSettings: Codable, Equatable {
         if FontFamily(rawValue: s.fontFamily) == nil { s.fontFamily = FontFamily.figtree.rawValue }
         s.textScale = min(Self.textScaleRange.upperBound, max(Self.textScaleRange.lowerBound, textScale))
         s.brightness = min(1, max(-1, brightness)); s.edge = c(edge); s.backdrop = c(backdrop); s.motion = c(motion)
-        s.starlight.intensity = c(starlight.intensity); s.starlight.motion = c(starlight.motion); s.starlight.reaction = c(starlight.reaction)
         s.mini.strength = c(mini.strength); s.mini.opacity = min(1, max(0.4, mini.opacity))
         if !MenuBarSettings.autoCloseChoices.contains(mini.menuBar.autoCloseSeconds) { s.mini.menuBar.autoCloseSeconds = MenuBarSettings().autoCloseSeconds }
         if let hex = accentHex, Look.color(hex: hex) == nil { s.accentHex = nil }

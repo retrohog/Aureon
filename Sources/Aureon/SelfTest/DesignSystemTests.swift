@@ -238,7 +238,7 @@ struct DesignSystemTests {
     }
 
     func backdropModesAreNamed() {
-        expect(BackdropMode.allCases.map(\.rawValue) == ["off", "soft", "album", "starlight"] && BackdropMode.allCases.allSatisfy { !$0.title.isEmpty && !$0.hint.isEmpty })
+        expect(BackdropMode.allCases.map(\.rawValue) == ["off", "soft", "album"] && BackdropMode.allCases.allSatisfy { !$0.title.isEmpty && !$0.hint.isEmpty })
         // the store renders once per key and keeps only the last few
         MainActor.assumeIsolated {
             let store = BackdropStore()
