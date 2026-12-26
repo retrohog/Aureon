@@ -454,9 +454,9 @@ struct AppearanceSettings: View {
             Card(title: "Window", subtitle: "Move and hide the sidebar, the sections of Home and the buttons of the player bar, and keep whole layouts") {
                 Button("Customise the window") { if !m.customising { m.toggleCustomise() } }.buttonStyle(.rule)
             }
-            Card(title: "Theme", subtitle: "Thirteen colours and true black AMOLED, each with a dark and a light side. The whole interface follows them") { ThemePicker() }
-            Card(title: "Player bar", subtitle: "Standard comes with the colour you chose, Simple is the plain bar, Hi-fi has needle meters, a tuning dial and a knob") { BarStyleChoice() }
-            Card(title: "Window edge", subtitle: "A very faint shade that falls in from the rim of the window, on every page. Off by default") {
+            Card(title: "Theme", subtitle: "Colours for the whole app") { ThemePicker() }
+            Card(title: "Player bar", subtitle: "Standard follows your theme. Simple and Hi-fi work with every theme") { BarStyleChoice() }
+            Card(title: "Window edge", subtitle: "A soft shade around the window. Off by default") {
                 SegmentedChoice(selection: $m.look.windowEdge, items: WindowEdgeStrength.allCases, label: { $0.title }, singleLine: true)
             }
             if m.backdrop == .starlight { StarlightGroup() }
@@ -497,7 +497,7 @@ struct GeneralSettings: View {
                 SegmentedChoice(selection: $m.djMode, items: [false, true]) { $0 ? "DJ console" : "Normal" }.frame(maxWidth: 280)
                 Note(text: "The DJ console has two decks, a mixer and a crossfader. You can switch at any time with the button in the top-right corner.")
             }
-            Card(title: "First-time setup", subtitle: "The questions asked when Aureon was new: theme, music, output and the side rail") {
+            Card(title: "First-time setup", subtitle: "Choose your theme, music, output and sidebar again") {
                 RuleButton(title: "Run setup again") { SetupModel.shared.present() }
             }
             Card(title: "Volume safety", subtitle: "A click on the volume line can raise the level only a little at a time, so a slip never makes it suddenly loud") {

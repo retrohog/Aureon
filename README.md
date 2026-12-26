@@ -10,7 +10,7 @@
 
 <br/><br/>
 
-<img src="assets/readme/page-1-path.svg" alt="Nothing touches your music. Every file plays at its own rate and depth, straight to your DAC: file, decode, Core Audio in exclusive mode." width="100%" align="top" /><img src="assets/readme/page-2-shelf.svg" alt="Albums, on a shelf. Each one is a coloured spine. Pull it out for the cover and the songs." width="100%" align="top" /><img src="assets/readme/page-3-receiver.svg" alt="Or a hi-fi. The Receiver theme: tune through a song, turn the volume, watch the needles." width="100%" align="top" /><img src="assets/readme/page-4-yours.svg" alt="Move it all. Sidebar, Home, player bar, song columns and colours. Save it as a layout." width="100%" align="top" /><img src="assets/readme/page-5-more.svg" alt="Nine Now Playing layouts, Soulseek built in, and a DJ console with two decks." width="100%" align="top" /><img src="assets/readme/page-6-notch.svg" alt="Lives in the notch, with a glow in the colours of the cover. Sing along with the voice taken out. Your year in music as a cable. Playlist import from Spotify, Apple Music, CSV or M3U, and a card when there is a new version." width="100%" align="top" /><img src="assets/readme/page-7-plug.svg" alt="Plug in. Free, open source, for any Mac on macOS 13 or later." width="100%" align="top" />
+<img src="assets/readme/page-1-path.svg" alt="Nothing touches your music. Every file plays at its own rate and depth, straight to your DAC: file, decode, Core Audio in exclusive mode." width="100%" align="top" /><img src="assets/readme/page-2-shelf.svg" alt="Albums, on a shelf" width="100%" align="top" /><img src="assets/readme/page-3-receiver.svg" alt="The Receiver theme" width="100%" align="top" /><img src="assets/readme/page-4-yours.svg" alt="Move it all. Sidebar, Home, player bar, song columns and colours. Save it as a layout." width="100%" align="top" /><img src="assets/readme/page-5-more.svg" alt="Nine Now Playing layouts, Soulseek built in, and a DJ console with two decks." width="100%" align="top" /><img src="assets/readme/page-6-notch.svg" alt="Notch player, karaoke, your year in music and playlist import" width="100%" align="top" /><img src="assets/readme/page-7-plug.svg" alt="Free and open source, for macOS 13 or later" width="100%" align="top" />
 
 </div>
 
@@ -25,15 +25,15 @@ switch them on; when they are off they are out of the path, not set to neutral.
 
 ## New in 1.0
 
-- **Paper**, a new look for day and night, and a new icon
+- **Paper** theme, light or dark with your Mac
 - **Album shelf**, the Receiver theme and a window you can arrange
 - **Faster Soulseek** that moves a slow download to someone else by itself
 - **Outputs** that change with the Mac, in both directions
 - **Play next, queue, playlist and like** on every song
 - **Karaoke**, with the voice taken out or left on its own
-- **Your year in music**, drawn as a cable you can save as a picture
+- **Your year in music**, which you can save as a picture
 - **Playlist import** from a Spotify or Apple Music link (a Spotify playlist link gives its first 100 songs), a file (Spotify, Apple Music, CSV, M3U) or a pasted list
-- **Notch player** around the MacBook's notch, with a soft glow; switch it off in Settings, Mini player
+- **Notch player** for MacBooks; switch it off in Settings, Mini player
 - **Update card** when a newer version is out
 
 [Everything in 1.0](Docs/releases/1.0.0.md).
@@ -97,9 +97,9 @@ switch them on; when they are off they are out of the path, not set to neutral.
 <tr><td width="25%" valign="top"><b>Quality tag</b></td><td>A Hi-Res, Lossless, Lossy, DSD or Live chip on the cover, the format as a stamp, and a line of Exclusive, Signal path, Processing and Info. Hi-Res only appears for files that really are above CD quality.</td></tr>
 <tr><td width="25%" valign="top"><b>Extra panels</b></td><td>Optional cards filled from your own data, at most two at a time, with a master switch and one per card.</td></tr>
 <tr><td width="25%" valign="top"><b>Lyrics</b></td><td>Large, time-synced lines in every layout, from a <code>.lrc</code> file, the file's tags or LRCLIB, with their size and ±2 s timing in Settings.</td></tr>
-<tr><td width="25%" valign="top"><b>Karaoke</b></td><td>Large words over the colours of the cover, filling as they are sung, in a view that can fill the window. Pull a cable to take the voice out or leave only the voice, on stereo songs at 44.1 or 48 kHz (not DSD, hi-res or surround files).</td></tr>
+<tr><td width="25%" valign="top"><b>Karaoke</b></td><td>Take the voice out or leave only the voice, with the words filling as they are sung. Works on stereo songs at 44.1 or 48 kHz (not DSD, hi-res or surround files).</td></tr>
 <tr><td width="25%" valign="top"><b>Mini player</b></td><td>Four forms: a bar, a strip, a card and a menu bar popover, kept wholly on a screen and remembered for each display. The notch player is set up on the same Settings page.</td></tr>
-<tr><td width="25%" valign="top"><b>Notch player</b></td><td>The song around the notch at the top of the screen, opening to the cover, lyric line, seek bar and controls under the pointer; a small pill on a screen without a notch. A glow along its lower edge (Edge light, Song line or Halo) follows the bass, in the colours of the cover, orange or white. On by default; switch it off in <b>Settings → Mini player</b>.</td></tr>
+<tr><td width="25%" valign="top"><b>Notch player</b></td><td>The cover, lyric line, seek bar and controls in the MacBook's notch, or in a small player at the top of other screens. Three glow styles. On by default; switch it off in <b>Settings → Mini player</b>.</td></tr>
 <tr><td width="25%" valign="top"><b>Home</b></td><td>Follows the part of the day, with quick picks and shelves chosen on your Mac from what you play.</td></tr>
 <tr><td width="25%" valign="top"><b>Queue</b></td><td>Queue, History and Output tabs. Drag songs into order.</td></tr>
 <tr><td width="25%" valign="top"><b>Memory</b></td><td>Reopens with your queue, song and place in it, page, window place on each display, output, theme and layout.</td></tr>
@@ -130,7 +130,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 
 <table>
 <tr><td width="25%" valign="top"><b>Library</b></td><td>A Core Data library with classical-aware tags (composer, work, movement, conductor, ensemble, soloists), kept current by file-system events with no rescan at start-up.</td></tr>
-<tr><td width="25%" valign="top"><b>Albums</b></td><td>A shelf of coloured spines, a grid or a list, sorted and filtered by artist, year, genre, quality or date added.</td></tr>
+<tr><td width="25%" valign="top"><b>Albums</b></td><td>A shelf, a grid or a list, sorted and filtered by artist, year, genre, quality or date added.</td></tr>
 <tr><td width="25%" valign="top"><b>Folders</b></td><td>Browse the disk as it is, with no import. Safe with symbolic links.</td></tr>
 <tr><td width="25%" valign="top"><b>Tag editor</b></td><td>Atomic, bulk editing of FLAC, ALAC/AAC and MP3 tags, ReplayGain included. It never touches a file that is playing.</td></tr>
 <tr><td width="25%" valign="top"><b>Search</b></td><td>A small documented query language: <code>Genre: Jazz AND Year: 1955..1965 NOT Artist: "Miles Davis"</code>.</td></tr>
@@ -143,7 +143,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 <tr><td width="25%" valign="top"><b>Is it really hi-res?</b></td><td>Estimates from a file's spectrum whether it was made from a CD or a lossy file.</td></tr>
 <tr><td width="25%" valign="top"><b>Best version</b></td><td>Compares the copies you own by dynamic range, loudness and real resolution.</td></tr>
 <tr><td width="25%" valign="top"><b>Listening report</b></td><td>Your year in hours, artists, albums and formats, counted on your Mac.</td></tr>
-<tr><td width="25%" valign="top"><b>Your year in music</b></td><td>The year as a cable that rises in the months you listened most, with a few covers and the stories that stand out, saved as a picture if you like. Open it from the report, with ⌘K, or from Home in December and January once there is enough to tell.</td></tr>
+<tr><td width="25%" valign="top"><b>Your year in music</b></td><td>The months you listened most, with covers and a few stories, saved as a picture if you like. Open it from the report, with ⌘K, or from Home in December and January once there is enough to tell.</td></tr>
 <tr><td width="25%" valign="top"><b>Discogs</b></td><td>Pressings, labels and credits of the playing album, with your own token.</td></tr>
 </table>
 

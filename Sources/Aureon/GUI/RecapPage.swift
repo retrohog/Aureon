@@ -351,7 +351,7 @@ private struct RecapHeading: View {
     guard let r = s.recap else {
         return RecapHeading(title: "Your \(s.year)", subtitle: "The recap needs \(YearRecap.minimumPlays) songs played in \(s.year). So far there \(s.count == 1 ? "is" : "are") \(s.count).")
     }
-    return RecapHeading(title: r.cable.name, subtitle: "Your \(s.year). The cable rises in the months you listened most.")
+    return RecapHeading(title: r.cable.name, subtitle: "Your \(s.year), by the months you listened most.")
 }
 
 /// The picture that is saved: the name, the cable and the three strongest stories.

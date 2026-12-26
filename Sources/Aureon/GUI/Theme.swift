@@ -359,7 +359,7 @@ struct ThemePicker: View {
                 Text("Page transitions").microLabel().foregroundStyle(Brand.inkTertiary)
                 HStack(spacing: 16) {
                     SegmentedChoice(selection: $m.pageTransitions, items: Array(TabMotion.Mode.allCases), label: { $0.title }).frame(width: 176)
-                    Text(m.pageTransitions == .fade ? "Pages change with a quick fade, in place. Nothing slides or moves." : "Pages change at once.").font(Typo.caption).foregroundStyle(Brand.inkSecondary)
+                    Text(m.pageTransitions == .fade ? "Pages change with a quick fade." : "Pages change at once.").font(Typo.caption).foregroundStyle(Brand.inkSecondary)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -373,7 +373,7 @@ struct ThemePicker: View {
                 Text("Launch").microLabel().foregroundStyle(Brand.inkTertiary)
                 HStack(spacing: 16) {
                     Toggle("", isOn: $m.launchAnimation).accessibilityLabel("Launch animation").fixedSize()
-                    Text("A short animation of the mark before the window opens. A click or a key skips it.").font(Typo.caption).foregroundStyle(Brand.inkSecondary)
+                    Text("A click or a key skips it.").font(Typo.caption).foregroundStyle(Brand.inkSecondary)
                 }
             }
         }

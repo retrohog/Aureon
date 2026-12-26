@@ -13,15 +13,15 @@ enum NowPlayingLayout: String, CaseIterable, Identifiable {
     }
     var blurb: String {
         switch self {
-        case .geek: "The cover between the signal path and live readings: buffer, dropouts, clock and latency"
-        case .vuMeters: "Two large needle meters over the song, with three faces to choose from"
-        case .stage: "The words, large and centred; the song at the foot of the screen"
-        case .classic: "A large cover on the left; the words, queue and signal path on the right"
-        case .fullBleed: "The cover is the whole screen; the title is set very large"
-        case .carousel: "The cover among its neighbours in the queue, the words beneath"
-        case .chillax: "A big cover and a very large title, with the queue as a shelf along the bottom"
-        case .poster: "A very large title on a strict grid, three lines of words, and the cover with its credits and the next song beside it"
-        case .turntable: "A record that turns on a platter while the music plays, with a tonearm that follows the song; the words and the queue beside it"
+        case .geek: "Signal path, buffer, dropouts, clock and latency"
+        case .vuMeters: "Three meter faces to choose from"
+        case .stage: "Large lyrics"
+        case .classic: "Cover, lyrics, queue and signal path"
+        case .fullBleed: "The cover fills the window"
+        case .carousel: "Covers from your queue, with lyrics"
+        case .chillax: "A big cover and your queue"
+        case .poster: "Lyrics, credits and the next song"
+        case .turntable: "A record player, with lyrics and the queue"
         }
     }
     /// The layouts that have a row of tabs (Lyrics, Up next, Credits, Signal path) over the middle of the screen.

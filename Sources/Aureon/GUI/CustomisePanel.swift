@@ -306,7 +306,7 @@ private struct CustomisePlayer: View {
     var body: some View {
         CustomiseGroup(title: "Player bar") {
             BarStyleChoice()
-            Text("Standard is the bar of the colour you chose. Hi-fi has needle meters, a tuning dial and a knob.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            Text("Standard follows your theme. Hi-fi works with every theme.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
         }
         CustomiseGroup(title: "Volume") {
             if ownKnob {

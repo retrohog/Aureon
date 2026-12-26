@@ -145,7 +145,7 @@ The engine is complete: a C++ overlap-add and watchdog core (`AureonNeuralCore`)
 
 ### Library
 - **Core Data library** with multi-valued artists, composers, conductors, ensembles and soloists; work, movement, opus and catalog number. Browse **Composer → Work → Recordings → Movements** for classical music. See [LIBRARY.md](LIBRARY.md).
-- **Albums, Artists, Songs** pages with sorting, quality filters, A–Z grouping, a shelf, grid or list, and a cover-size slider. The shelf shows every album as a coloured spine and opens the one you pull out. Hi-res marks on album art.
+- **Albums, Artists, Songs** pages with sorting, quality filters, A–Z grouping, a shelf, grid or list, and a cover-size slider. Hi-res marks on album art.
 - **Always current without rescanning.** An FSEvents watcher notices changes, including those made while Aureon was closed (it replays the history since the last event it handled), and compares only the files that changed. A full sweep still runs every 14 days. A folder that suddenly lists empty (an unplugged drive) is never wiped.
 - **Liked Songs and playlists**, a heart on every song, and "Add to Playlist" in every song menu.
 - **Smart playlists** filled by rules, **M3U** import and export, and **CUE sheets**: any track of a one-file album can be started, and playback runs on from there.
@@ -279,7 +279,7 @@ A two-deck console on one mixer clock.
 - **Queue panel.** Queue, History (songs played since the app opened) and Output (the device, its rate and the steps from file to speaker).
 - **Quick control panel (⌥⌘D).** Output device list with one-click switching, and exclusive access, volume, gapless / crossfade, levelling, upsampling, equaliser, shuffle and repeat, plus Level speakers and More sound settings.
 - **Sound settings** in five tabs (Output, Conversion, Levels, Headphones & room, Playback), with a bit-perfect strip on top and OFF | ON switches.
-- **Launch animation** (a cable writes the a, plugs into a DAC that shows covers from the library, and writes the rest of the name); skipped by a click or key, optional in Settings, never delays start-up.
+- **Launch animation**, skipped by a click or key and optional in Settings. It never delays start-up.
 - **Page transitions.** A quick fade in place (or none); nothing slides or zooms.
 - **Waveform scrubber.** The scrubber shows the track's waveform, computed once, cached on disk, and borrowed from the DJ analysis when it exists. The played part keeps at least 4.5:1 contrast against its background (3:1 against the unplayed part) on every theme and backdrop, and a short gold marker shows every seek.
 - **Scroll-wheel on sliders.** Sliders respond to the scroll wheel and trackpad, and custom controls pass scrolling on to the page when they cannot use it. The volume slider changes with **⌥ + scroll** by default (a plain scroll over the bar scrolls the page), in steps of 1 % with no single event above 3 %; Settings can turn it off or limit it to the handle.
@@ -361,10 +361,10 @@ Soulseek is a network run by its users. What you download or share there is your
 
 ## 18. Karaoke, recap, import, notch and updates
 
-- **Karaoke.** The words large over the cover's colours, filling as they are sung, with a cable you pull to take the voice out or leave only the voice, and a full-window view. Open it from the button beside lyrics on Now Playing, the lyrics menu or ⌘K.
-- **Your year in music.** The year as a cable that rises in the months you listened most, with a few covers and the stories that stand out, saved as a picture if you like. From the report page or ⌘K, and from Home in December and January once there is enough to tell.
+- **Karaoke.** Takes the voice out or leaves only the voice, with the words filling as they are sung, and a full-window view. Open it from the button beside lyrics on Now Playing, the lyrics menu or ⌘K.
+- **Your year in music.** The months you listened most, with covers and a few stories, saved as a picture if you like. From the report page or ⌘K, and from Home in December and January once there is enough to tell.
 - **Playlist import.** A Spotify or Apple Music link (public or shared), Spotify, Apple Music, CSV and M3U files, or a pasted list, matched against your library, with the uncertain and missing songs listed to check or look for. From Import on the Playlists page, ⌘K, or by dropping the file on the window. A link is pasted with Paste a link or list. Spotify shows only the first 100 songs of a playlist in its link; for the rest, select the songs in Spotify's desktop app, copy them and paste.
-- **Notch player.** The song around the notch at the top of the screen, opening to cover, lyric line, seek bar and controls under the pointer; a small pill on a screen without a notch. On by default; it can be switched off in Settings, under Mini player. A glow along its lower edge (Edge light, Song line or Halo) follows the bass in the colours of the cover, orange or white.
+- **Notch player.** The cover, lyric line, seek bar and controls in the MacBook's notch, or in a small player at the top of other screens. On by default; it can be switched off in Settings, under Mini player. Three glow styles that follow the bass: Edge light, Song line and Halo.
 - **Update card.** When a newer version has been published, a card at the top right offers Download, See what's new, Skip this version or Later. Aureon installs nothing itself.
 
 **Verification.** These five have been run on an Apple Silicon Mac only, not on an Intel Mac or on macOS 13.
