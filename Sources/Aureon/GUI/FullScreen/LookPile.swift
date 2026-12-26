@@ -1,11 +1,10 @@
 import SwiftUI
 import QuartzCore
 
-// Cover pile: a cover drops onto the table with the beat. What has landed is kept in one picture; only the falling ones are drawn live.
+// Cover pile: now and then a cover is laid on the table, on a beat. What has landed is kept in one picture; only the falling ones are drawn live.
 
 private struct PilePrint {
     var k: Int
-    var level: Double
     var picture: WallPicture
     var at = 0.0
 }
@@ -24,9 +23,9 @@ private final class PileState {
     private var lastDrop = 0.0, lastBeat = 0.0
     private var playing = ""
 
-    private func deal(from covers: [WallPicture], wall: [Int], level: Double) -> PilePrint {
+    private func deal(from covers: [WallPicture], wall: [Int]) -> PilePrint {
         next += 1
-        return PilePrint(k: next, level: level, picture: covers[wall[next % wall.count]])
+        return PilePrint(k: next, picture: covers[wall[next % wall.count]])
     }
 
     /// `width` is in design units and `scale` the bitmap's pixels for each.
@@ -42,7 +41,7 @@ private final class PileState {
         }
         // the table starts laid, and the playing album is taken off it at a change of song
         if landed.isEmpty {
-            for _ in 0..<FullScreenPile.kept { landed.append(deal(from: covers, wall: wall, level: 0.4)) }
+            for _ in 0..<FullScreenPile.kept { landed.append(deal(from: covers, wall: wall)) }
             lastDrop = time
             redraw = true
         }
@@ -57,10 +56,9 @@ private final class PileState {
         let beat: Double = sound.beats.last?.at ?? 0
         let fresh = beat > lastBeat
         lastBeat = beat
-        let force: Double = FullScreenWall.force(sound.level)
-        if sound.level > 0.03 && FullScreenPile.due(since: time - lastDrop, beat: fresh, force: force) {
+        if sound.level > 0.03 && FullScreenPile.due(since: time - lastDrop, beat: fresh) {
             lastDrop = time
-            var drop = deal(from: covers, wall: wall, level: fresh ? force : 0)
+            var drop = deal(from: covers, wall: wall)
             drop.at = time
             falling.append(drop)
         }
@@ -89,8 +87,7 @@ private final class PileState {
             c.fill(CGRect(x: 0, y: 0, width: shape.width, height: 900))
             c.restoreGState()
         }
-        let p = FullScreenPile.place(card.k, level: card.level)
-        let side: Double = p.size
+        let p = FullScreenPile.place(card.k), side = FullScreenPile.side
         c.saveGState()
         c.translateBy(x: shape.width / 2 + p.x * shape.width, y: 900 - p.y)
         c.rotate(by: -p.tilt)
@@ -152,26 +149,20 @@ struct LookPile: View {
     }
 
     private func fall(_ ctx: GraphicsContext, _ card: PilePrint, age: Double, width: Double) {
-        let p = FullScreenPile.place(card.k, level: card.level)
-        let t: Double = min(1, max(0, age / (0.34 - 0.16 * card.level)))
-        let down: Double = s.still ? 1 : t * t * (3 - 2 * t)
-        let side: Double = p.size * (1.55 - 0.55 * down)
-        let flash: Double = s.still ? 0 : card.level * exp(-age * 4)
+        let p = FullScreenPile.place(card.k)
+        let t: Double = min(1, max(0, age / FullScreenPile.settle))
+        let down: Double = s.still ? 1 : 1 - pow(1 - t, 3)
+        let side: Double = FullScreenPile.side * (1.06 - 0.06 * down)
         var g = ctx
         g.translateBy(x: width / 2 + p.x * width, y: p.y)
-        if flash > 0.02 {
-            let tints = [colors.a, colors.b, colors.c]
-            g.glow(0, 0, side * 1.1, side * 1.1, tints[card.k % 3], 0.9 * flash)
-        }
         g.rotate(by: .radians(p.tilt))
-        g.opacity = s.still ? min(1, age / 0.6) : min(1, age * 12 + 0.1)
+        g.opacity = min(1, t * 2)
         if let shade = wallShade {
             let spread: Double = side * 256 / 176
-            g.draw(Image(decorative: shade, scale: 1), in: CGRect(x: -spread / 2, y: -spread / 2 + 60 - 50 * down, width: spread, height: spread))
+            g.draw(Image(decorative: shade, scale: 1), in: CGRect(x: -spread / 2, y: -spread / 2 + 10, width: spread, height: spread))
         }
         let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
         g.draw(Image(decorative: card.picture.image, scale: 1), in: rect)
-        let dim: Double = max(0, 0.24 - 0.5 * flash)
-        g.fill(Path(rect), with: .color(Color(red: 0.039, green: 0.035, blue: 0.051).opacity(dim)))
+        g.fill(Path(rect), with: .color(Color(red: 0.039, green: 0.035, blue: 0.051).opacity(0.24)))
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import QuartzCore
 
-// Cover hall: two walls of covers drifting closer, running back to the playing cover. Each beat sends a light down the hall.
+// Cover hall: two walls of covers drifting closer, running back to the playing cover.
 
 private struct HallTile: Identifiable {
     let id: Int
@@ -55,8 +55,7 @@ struct LookHall: View {
         let covers = store.covers
         let playing: String = (m.focusItem?.album ?? "").lowercased()
         let wall: [Int] = FullScreenWall.tiles(covers.map(\.album), playing: playing)
-        let beats: [(age: Double, power: Double)] = s.still ? [] : st.sound.beats.map { (age: now - $0.at, power: FullScreenWall.force($0.power)) }
-        let tiles: [HallTile] = wall.isEmpty ? [] : hung(size, covers: covers, wall: wall, playing: playing, beats: beats)
+        let tiles: [HallTile] = wall.isEmpty ? [] : hung(size, covers: covers, wall: wall, playing: playing)
         let title: String = m.focusDisplay?.title ?? ""
         let isPlaying = m.status.state == .playing
         let scale: CGFloat = max(0.001, size.height / 900)
@@ -68,8 +67,7 @@ struct LookHall: View {
                 if wall.isEmpty {
                     if st.front.cover != nil { drawWallAlone(g, colors: colors, width: width, centreY: 450) }
                 } else {
-                    g.glow(width / 2, 450, 520, 420, colors.a, 0.25 + 0.45 * s.calm)
-                    lights(g, width: width, beats: beats)
+                    g.glow(width / 2, 450, 520, 420, colors.a, 0.3 + 0.12 * min(1, st.sound.mist))
                 }
             }
             ForEach(tiles) { tile in
@@ -89,49 +87,25 @@ struct LookHall: View {
         .clipped()
     }
 
-    /// The light running down the floor and the ceiling.
-    private func lights(_ g: GraphicsContext, width: Double, beats: [(age: Double, power: Double)]) {
-        let cx: Double = width / 2, half: Double = width / 2 + 40
-        for beat in beats where beat.age < 2 && beat.power > 0 {
-            let at: Double = 1 + beat.age * 2.3
-            let near: Double = at - 0.16, far: Double = at + 0.16
-            for side in [1.0, -1.0] {
-                var band = Path()
-                band.move(to: CGPoint(x: cx - half / near, y: 450 + side * 470 / near))
-                band.addLine(to: CGPoint(x: cx + half / near, y: 450 + side * 470 / near))
-                band.addLine(to: CGPoint(x: cx + half / far, y: 450 + side * 470 / far))
-                band.addLine(to: CGPoint(x: cx - half / far, y: 450 + side * 470 / far))
-                band.closeSubpath()
-                let tint: RGB = side > 0 ? colors.b : colors.c
-                g.fill(band, with: .color(tint.color.opacity(0.42 * beat.power / at)))
-            }
-        }
-    }
-
-    private func hung(_ size: CGSize, covers: [WallPicture], wall: [Int], playing: String, beats: [(age: Double, power: Double)]) -> [HallTile] {
+    private func hung(_ size: CGSize, covers: [WallPicture], wall: [Int], playing: String) -> [HallTile] {
         let st = state.v
         let move: Double = s.time * 0.09
         let first = Int(floor(move / FullScreenHall.step))
         let slide: Double = move - Double(first) * FullScreenHall.step
         let scale: Double = Double(size.height) / 900
         let cx: Double = Double(size.width) / 2, cy: Double = Double(size.height) / 2
-        let force: Double = FullScreenWall.force(st.sound.level)
+        let bright: Double = FullScreenWall.light(st.sound.mist)
         st.forget(before: first * 4)
         var tiles: [HallTile] = []
         tiles.reserveCapacity(FullScreenHall.deep * 4)
         // the far ones first, so the near ones lie over them
         for i in stride(from: FullScreenHall.deep - 1, through: 0, by: -1) {
             let z: Double = 0.72 + Double(i) * FullScreenHall.step - slide
-            let lit: Double = FullScreenHall.lit(z, beats: beats)
             let id = first + i
             for n in 0..<4 {
                 let left = n < 2, row = n % 2
-                let band: Int = (((id * 7 + row * 3 + (left ? 0 : 11)) % 46) + 46) % 46
-                let heard: Double = s.still ? 0 : min(1, max(0, (s.bands[band] - 0.2) / 0.6)) * force
-                let v: Double = min(1, max(0, 0.2 + 0.25 * s.calm + 0.9 * lit + 0.35 * heard))
-                let out: Double = 0.13 * heard + 0.05 * lit
-                let dark: Double = min(1, max(0, (1 - v) * 0.85 + (z - 1) * 0.09))
-                let m = FullScreenHall.shape(z: z, left: left, row: row, half: (cx + 40 * scale) * (1 - out), unit: 450 * scale,
+                let dark: Double = min(1, max(0, (1 - bright) * 0.85 + (z - 1) * 0.09))
+                let m = FullScreenHall.shape(z: z, left: left, row: row, half: cx + 40 * scale, unit: 450 * scale,
                                              cx: cx, cy: cy, side: Double(hallSide))
                 var shape = ProjectionTransform()
                 shape.m11 = CGFloat(m[0]); shape.m12 = CGFloat(m[1]); shape.m13 = CGFloat(m[2])

@@ -132,8 +132,8 @@ enum FullScreenWords {
 /// What Cover wall and Letters hear, kept in one place and stepped once a frame.
 final class FullScreenSound {
     private(set) var level = 0.0, low = 0.0, mid = 0.0, high = 0.0
-    /// The bass over about a second, and the level over a few: for what is large and must not flicker.
-    private(set) var swell = 0.0, mist = 0.0
+    /// The level over a few seconds: for what is large and must not flicker.
+    private(set) var mist = 0.0
     /// Each band falling away over a quarter second.
     private(set) var peaks = [Double](repeating: 0, count: 48)
     /// The three latest beats.
@@ -152,7 +152,7 @@ final class FullScreenSound {
         }
         let loud: Double = min(1, mean(0..<48) * 1.4), bass: Double = mean(0..<12)
         follow(&level, loud, 0.3); follow(&low, bass, 0.3); follow(&mid, mean(16..<32), 0.3); follow(&high, mean(32..<48), 0.3)
-        follow(&swell, bass, 0.55); follow(&mist, loud, 2.5)
+        follow(&mist, loud, 2.5)
         let decay: Double = exp(-dt / 0.25)
         for i in 0..<48 { peaks[i] = max(bands[i], peaks[i] * decay) }
         // a beat is the bass jumping above where it has been; never more than two a second
@@ -178,19 +178,8 @@ enum FullScreenWall {
         return i < 0 ? i + count : i
     }
 
-    /// How far a tile `far` from the centre comes forward (0 to 1): a low rest, and a ring rolling out from each beat of the given ages.
-    static func wave(far: Double, beats: [(age: Double, power: Double)], force: Double) -> Double {
-        var v: Double = 0.05 + 0.24 * force
-        for beat in beats {
-            let off: Double = (far - 190 - beat.age * 560) / 125
-            let fade: Double = max(0, 1 - beat.age / 1.8), rise: Double = min(1, beat.age * 14 + 0.3)
-            v += beat.power * exp(-off * off) * fade * rise
-        }
-        return min(1, max(0, v))
-    }
-
-    /// How hard the music drives the wall, from the heard level.
-    static func force(_ level: Double) -> Double { min(1, max(0, (level - 0.25) / 0.5)) }
+    /// How bright the covers behind stand, from the level over a few seconds.
+    static func light(_ mist: Double) -> Double { 0.38 + 0.17 * min(1, max(0, mist)) }
 
     /// Indices into `albums` for the wall, never the playing album's; empty when fewer than `fewest` others are left.
     static func tiles(_ albums: [String], playing: String) -> [Int] {
@@ -310,16 +299,6 @@ enum FullScreenHall {
     /// Places along each wall, the distance between them and the depth of one cover.
     static let deep = 12, step = 0.46, depth = 0.4
 
-    /// How strongly the light of a beat falls on depth `z`.
-    static func lit(_ z: Double, beats: [(age: Double, power: Double)]) -> Double {
-        var most = 0.0
-        for beat in beats {
-            let off: Double = (z - 1 - beat.age * 2.3) / 0.34
-            most = max(most, exp(-off * off) * beat.power)
-        }
-        return most
-    }
-
     /// The nine entries of the projection that lays a flat square of `side` on a wall, row by row for a row vector.
     /// `half` is the wall's distance from the centre at depth 1, and `unit` half the height there.
     static func shape(z: Double, left: Bool, row: Int, half: Double, unit: Double, cx: Double, cy: Double, side: Double) -> [Double] {
@@ -336,18 +315,14 @@ enum FullScreenHall {
 
 /// When Cover pile drops a cover, and where it lands.
 enum FullScreenPile {
-    /// Covers kept on the table, and the seconds after which a fallen one joins the settled picture.
-    static let kept = 30, settle = 0.7
+    /// Covers kept on the table, the side of each, and the seconds one takes to come to rest and join the settled picture.
+    static let kept = 30, side = 260.0, settle = 0.9
 
-    /// Never more than three a second; fewer the quieter the music, and one now and then without any beat.
-    static func due(since gap: Double, beat: Bool, force: Double) -> Bool {
-        if gap >= 3.5 { return true }
-        let wait: Double = max(0.34, 1.6 - 1.4 * min(1, max(0, force) / 0.6))
-        return beat && gap >= wait
-    }
+    /// On a beat, at least two and a half seconds after the last; without any beat, after five.
+    static func due(since gap: Double, beat: Bool) -> Bool { gap >= 5 || (beat && gap >= 2.5) }
 
-    /// `x` is a share of the width from the centre; `y` and `size` are in a design 900 high. Fifteen places are taken in turn.
-    static func place(_ k: Int, level: Double) -> (x: Double, y: Double, size: Double, tilt: Double) {
+    /// `x` is a share of the width from the centre; `y` is in a design 900 high. Fifteen places are taken in turn.
+    static func place(_ k: Int) -> (x: Double, y: Double, tilt: Double) {
         func rnd(_ s: Int) -> Double {
             let v: Double = sin(Double(k) * 127.1 + Double(s) * 311.7) * 43758.5453
             return v - floor(v)
@@ -355,6 +330,6 @@ enum FullScreenPile {
         let at: Int = (k * 7) % 15
         let x: Double = (150 + Double(at % 5) * 285 + (rnd(1) - 0.5) * 120 - 720) / 1440
         let y: Double = 140 + Double(at / 5) * 310 + (rnd(2) - 0.5) * 110
-        return (x, y, 210 + 130 * level, (rnd(3) - 0.5) * 0.28)
+        return (x, y, (rnd(3) - 0.5) * 0.28)
     }
 }

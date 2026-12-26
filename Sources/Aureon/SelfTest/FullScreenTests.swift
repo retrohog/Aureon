@@ -133,13 +133,8 @@ struct FullScreenTests {
         expect(FullScreenLetters.units("\u{05D0}\u{05D1} \u{05D2}") == ["\u{05D2}", " ", "\u{05D0}\u{05D1}"], "right to left, the first word is on the right")
     }
 
-    func theWaveRollsOutFromTheCentre() {
-        let calm = FullScreenWall.wave(far: 500, beats: [], force: 0)
-        expect(calm < 0.1 && FullScreenWall.force(0.2) == 0 && FullScreenWall.force(0.9) == 1)
-        let early = [(age: 0.1, power: 1.0)], late = [(age: 0.8, power: 1.0)]
-        expect(FullScreenWall.wave(far: 250, beats: early, force: 0.5) > FullScreenWall.wave(far: 640, beats: early, force: 0.5))
-        expect(FullScreenWall.wave(far: 640, beats: late, force: 0.5) > FullScreenWall.wave(far: 250, beats: late, force: 0.5))
-        expect(FullScreenWall.wave(far: 250, beats: [(age: 2, power: 1)], force: 0) == FullScreenWall.wave(far: 250, beats: [], force: 0), "spent")
+    func theWallStaysCalm() {
+        expect(FullScreenWall.light(0) > 0.3 && FullScreenWall.light(1) - FullScreenWall.light(0) < 0.2 && FullScreenWall.light(5) == FullScreenWall.light(1))
     }
 
     func theHallLaysCoversOnItsWalls() {
@@ -154,18 +149,15 @@ struct FullScreenTests {
         expect(abs(far.0 - (720 - 760 / 1.4)) < 1e-6 && far.1 > near.1, "\(far)")
         let r = FullScreenHall.shape(z: 1, left: false, row: 1, half: 760, unit: 450, cx: 720, cy: 450, side: 100)
         expect(abs(put(r, 100, 0).0 - 1480) < 1e-6 && put(r, 0, 0).0 < 1480, "the right wall comes nearer to the right")
-        expect(FullScreenHall.lit(1, beats: []) == 0 && FullScreenHall.lit(1, beats: [(age: 0, power: 1)]) == 1)
-        expect(FullScreenHall.lit(3.3, beats: [(age: 1, power: 1)]) > FullScreenHall.lit(1, beats: [(age: 1, power: 1)]), "the light runs back")
     }
 
     func thePileDropsWithTheMusic() {
-        expect(!FullScreenPile.due(since: 0.3, beat: true, force: 1) && FullScreenPile.due(since: 0.35, beat: true, force: 1), "three a second at most")
-        expect(!FullScreenPile.due(since: 1, beat: true, force: 0) && FullScreenPile.due(since: 1.6, beat: true, force: 0), "slower when quiet")
-        expect(!FullScreenPile.due(since: 3, beat: false, force: 1) && FullScreenPile.due(since: 3.5, beat: false, force: 0), "now and then without a beat")
+        expect(!FullScreenPile.due(since: 2.4, beat: true) && FullScreenPile.due(since: 2.5, beat: true), "never in a hurry")
+        expect(!FullScreenPile.due(since: 4.9, beat: false) && FullScreenPile.due(since: 5, beat: false), "now and then without a beat")
         var places = Set<String>()
         for k in 1...15 {
-            let p = FullScreenPile.place(k, level: 0.5)
-            expect(abs(p.x) < 0.5 && p.y > 0 && p.y < 900 && abs(p.tilt) <= 0.14 && p.size == 275, "\(p)")
+            let p = FullScreenPile.place(k)
+            expect(abs(p.x) < 0.5 && p.y > 0 && p.y < 900 && abs(p.tilt) <= 0.14, "\(p)")
             places.insert("\(Int((p.x + 0.5) * 5)) \(Int(p.y / 310))")
         }
         expect(places.count == 15, "all over the table: \(places.count)")

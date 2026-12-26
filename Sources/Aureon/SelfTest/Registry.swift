@@ -245,7 +245,7 @@ func extraTests() -> [(String, TestFn)] {
           ("fullscreen.halo", fs.theLightTakesTheColoursOfTheEdges),
           ("fullscreen.wall", fs.theWallNeverRepeatsNearby), ("fullscreen.playing", fs.thePlayingAlbumIsNotATile),
           ("fullscreen.fades", fs.aNewLineReadsWhenItIsSung), ("fullscreen.sizes", fs.smallerLyricsBreakAgain),
-          ("fullscreen.letters", fs.lettersBreakAnyTitle), ("fullscreen.wave", fs.theWaveRollsOutFromTheCentre),
+          ("fullscreen.letters", fs.lettersBreakAnyTitle), ("fullscreen.wall.calm", fs.theWallStaysCalm),
           ("fullscreen.hall", fs.theHallLaysCoversOnItsWalls), ("fullscreen.pile", fs.thePileDropsWithTheMusic)]
     return t
 }

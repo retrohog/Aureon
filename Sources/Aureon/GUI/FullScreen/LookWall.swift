@@ -3,7 +3,7 @@ import AppKit
 import Combine
 import QuartzCore
 
-// Cover wall: the library's covers drifting past, lit and lifted by a wave on each beat, with the playing cover in front.
+// Cover wall: the library's covers drifting slowly past, with the playing cover in front. Only their light follows the music, and slowly.
 
 struct WallPicture: @unchecked Sendable {
     var album: String
@@ -132,10 +132,7 @@ final class WallFront {
     func draw(_ g: GraphicsContext, s: FullScreenSample, colors: FullScreenColors, sound: FullScreenSound, now: Double, centre: CGPoint, base: Double,
               title: String, alone: Bool, playing: Bool) {
         let cx = Double(centre.x), cy = Double(centre.y)
-        var beat: Double = 0
-        if !s.still, let last = sound.beats.last { beat = max(0, 1 - (now - last.at) * 4) * last.power }
-        let pulse: Double = s.still ? 0 : 56 * sound.swell + 8 * beat
-        let side: Double = base + pulse
+        let side = base
         guard cover != nil || before != nil else {
             // no picture for this song: its name on a calm ground
             if alone && !title.isEmpty {
@@ -148,7 +145,7 @@ final class WallFront {
         let arrived: Double = s.still ? 1 : smooth((now - changed) / 0.8)
         let spread: Double = side * Double(FullScreenHalo.whole) / Double(FullScreenHalo.side)
         let around = CGRect(x: cx - spread / 2, y: cy - spread / 2, width: spread, height: spread)
-        let breath: Double = s.still ? 0.62 : 0.55 + 0.2 * min(1, sound.swell)
+        let breath: Double = s.still ? 0.62 : 0.55 + 0.12 * min(1, sound.mist)
         var light = g
         if arrived < 1, let old = haloBefore {
             light.opacity = breath * (1 - arrived)
@@ -216,11 +213,6 @@ private let wallGround = Color(red: 0.043, green: 0.039, blue: 0.055)
 /// The rows end here; below it is left for the song's name.
 private let wallHigh = 760.0
 
-private struct WallSquare {
-    var image: CGImage
-    var x, y, v: Double
-}
-
 private func smooth(_ x: Double) -> Double {
     let v: Double = min(1, max(0, x))
     return v * v * (3 - 2 * v)
@@ -252,7 +244,6 @@ struct LookWall: View {
             let scale: CGFloat = size.height / 900
             let width: Double = Double(size.width / max(0.001, scale))
             g.scaleBy(x: scale, y: scale)
-            let beats = self.beats(now)
             if !wall.isEmpty {
                 var w = g
                 // the wall comes in gently once its covers are read
@@ -260,9 +251,9 @@ struct LookWall: View {
                 if s.still || m.status.state != .playing { w.opacity = 1 }
                 // the fuller wall fades in over the first one
                 let fuller: Double = s.still ? 1 : smooth((now - st.swapped) / 1.2)
-                if fuller < 1 && !oldWall.isEmpty { tiles(w, beats: beats, wall: oldWall, covers: old, width: width) }
+                if fuller < 1 && !oldWall.isEmpty { tiles(w, wall: oldWall, covers: old, width: width) }
                 if !oldWall.isEmpty { w.opacity *= fuller }
-                tiles(w, beats: beats, wall: wall, covers: covers, width: width)
+                tiles(w, wall: wall, covers: covers, width: width)
             } else if st.front.cover != nil {
                 drawWallAlone(g, colors: colors, width: width, centreY: wallHigh / 2)
             }
@@ -273,55 +264,30 @@ struct LookWall: View {
         .onChangeCompat(of: store.covers.isEmpty) { _, empty in if empty { store.load(m) } }
     }
 
-    private func beats(_ now: Double) -> [(age: Double, power: Double)] {
-        state.v.sound.beats.map { (age: now - $0.at, power: FullScreenWall.force($0.power)) }
-    }
-
-    private func tiles(_ g: GraphicsContext, beats: [(age: Double, power: Double)], wall: [Int], covers: [WallPicture], width: Double) {
-        let sound = state.v.sound
+    private func tiles(_ g: GraphicsContext, wall: [Int], covers: [WallPicture], width: Double) {
         let rows = FullScreenWall.rows(wall.count)
         let step: Double = wallHigh / Double(rows)
-        let tile: Double = step * 176 / 190
-        let swell: Double = s.still ? 1 : 1 + 0.03 * sound.swell
+        let side: Double = step * 0.9
         let cx: Double = width / 2, cy: Double = wallHigh / 2
-        let top: Double = cy - Double(rows) * step / 2
         let offset: Double = s.time * 7
-        let first = Int(floor(-offset / step)) - Int(width / step / 2) - 1
-        let last = first + Int(ceil(width / step)) * 2 + 3
-        var list: [WallSquare] = []
+        let first = Int(floor(-offset / step)) - 1
+        let last = first + Int(ceil(width / step)) + 2
+        let bright: Double = FullScreenWall.light(state.v.sound.mist)
         for row in 0..<rows {
+            let y: Double = Double(row) * step + step / 2
             for col in first...last {
-                let rowY: Double = top + Double(row) * step + step / 2
-                let flatX: Double = Double(col) * step + offset + step / 2
-                let x: Double = cx + (flatX - cx) * swell
-                if x < -step || x > width + step { continue }
-                let y: Double = cy + (rowY - cy) * swell
+                let x: Double = Double(col) * step + offset + step / 2
                 let which = FullScreenWall.cover(col: col, row: row, count: wall.count)
-                let force: Double = FullScreenWall.force(sound.level)
-                var v: Double = s.still ? force * 0.5 : FullScreenWall.wave(far: hypot(x - cx, y - cy), beats: beats, force: force)
                 // tiles beside the playing cover sink back, which leaves room for its light
                 let out: Double = max(0, abs(x - cx) - 210), over: Double = max(0, abs(y - cy) - 210)
-                v *= smooth((hypot(out, over) - 10) / 170)
-                list.append(WallSquare(image: covers[wall[which]].image, x: x, y: y, v: v))
+                let v: Double = bright * smooth((hypot(out, over) - 10) / 170)
+                let rect = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
+                let shape = Path(roundedRect: rect, cornerRadius: 7)
+                var clipped = g
+                clipped.clip(to: shape)
+                clipped.draw(Image(decorative: covers[wall[which]].image, scale: 1), in: rect)
+                g.fill(shape, with: .color(wallGround.opacity(0.85 * (1 - v))))
             }
-        }
-        // loud ones stand over their neighbours
-        list.sort { $0.v < $1.v }
-        for t in list {
-            let side: Double = tile * swell * (0.82 + 0.26 * t.v)
-            let rect = CGRect(x: t.x - side / 2, y: t.y - side / 2, width: side, height: side)
-            if let shade = wallShade {
-                let spread: Double = side * 256 / 176
-                var under = g
-                under.opacity = g.opacity * min(1, t.v * 1.3)
-                under.draw(Image(decorative: shade, scale: 1), in: CGRect(x: t.x - spread / 2, y: t.y - spread / 2 + 10 * t.v, width: spread, height: spread))
-            }
-            let shape = Path(roundedRect: rect, cornerRadius: 7)
-            var clipped = g
-            clipped.clip(to: shape)
-            clipped.draw(Image(decorative: t.image, scale: 1), in: rect)
-            let dark: Double = 0.8 * pow(1 - t.v, 1.4)
-            g.fill(shape, with: .color(wallGround.opacity(dark)))
         }
     }
 }
