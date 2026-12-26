@@ -178,7 +178,7 @@ struct PlaylistsPage: View {
         PageScaffold(title: "Playlists", subtitle: "\(c.playlists.count)", trailing: {
             HStack(spacing: 8) {
                 CueSheetButton()
-                RuleButton(title: "Import", symbol: "square.and.arrow.down") { PlaylistPanels.importPlaylist(into: c) }
+                RuleButton(title: "Import", symbol: "square.and.arrow.down") { AddonNav.shared.open(.playlistImport, m) }
                 RuleButton(title: "New Playlist", symbol: "plus", filled: true) { newPlaylist() }
             }
         }) {

@@ -10,7 +10,7 @@ struct NotchTests {
         }
         let closed = g.frame(.closed), open = g.frame(.open)
         expect(closed.height == 32 && g.bodyWidth(.closed) == 273 && closed.width < g.frame(.announcing).width, "\(closed)")
-        expect(open.height == 168 && g.bodyWidth(.open) == 460 && open.width == 460 + 2 * NotchGeometry.radii(height: 168).inverse, "\(open)")
+        expect(open.height == 196 && g.bodyWidth(.open) == 500 && open.width == 500 + 2 * NotchGeometry.radii(height: 196).inverse, "\(open)")
     }
 
     func screensWithoutANotchGetAPill() {

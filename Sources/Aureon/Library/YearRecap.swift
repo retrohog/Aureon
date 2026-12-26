@@ -1,25 +1,18 @@
 import Foundation
 
-// The facts behind the yearly recap: one planet drawn from the year's listening, then the stories that are unusual for this listener. No screens here.
+// The facts behind the yearly recap: the year as one cable that rises in its busiest months, with a few covers hanging from it, then the stories that are unusual for this listener. No screens here.
 
 struct YearRecap: Codable, Equatable {
-    enum Surface: String, Codable { case smooth, banded, swirled, cratered, speckled }
-    struct Moon: Codable, Equatable {
+    struct Cover: Codable, Equatable {
         var album: String, artist: String, path: String
-        var size: Double            // 0...1 against the most heard album
-        var phase: Double           // 0...1 round the orbit, from the day first played
+        var month: Int              // 0...11, the month it was heard most in
         var seconds: Double
     }
-    struct Planet: Codable, Equatable {
+    struct Cable: Codable, Equatable {
         var name: String
-        var rings: [Double]         // 12 months, 0...1
-        var moons: [Moon]
+        var months: [Double]        // 12 months, 0...1 against the busiest
         var hours: [Double]         // 24 hours, 0...1
-        var surface: Surface
-        var turbulence: Double      // 0...1
-        var tilt: Double            // degrees, positive leans to the night
-        var spin: Double            // 0...1, long sittings turn slowly
-        var coverPaths: [String]
+        var covers: [Cover]         // at most 3 in month order, never in the same or neighbouring months
     }
     struct Chart: Codable, Equatable {
         enum Kind: String, Codable { case hours, week, months, list }
@@ -41,7 +34,8 @@ struct YearRecap: Codable, Equatable {
     var seed: UInt64
     var plays: Int
     var seconds: Double
-    var planet: Planet
+    var artists: Int
+    var cable: Cable
     var cards: [Card]
     var closing: Card
 
@@ -50,9 +44,9 @@ struct YearRecap: Codable, Equatable {
 
     static func make(_ entries: [PlayLogEntry], year: Int, tracks: [String: TrackDTO], calendar: Calendar) -> YearRecap? {
         guard let y = RecapYear(entries, year: year, tracks: tracks, calendar: calendar), y.plays.count >= minimumPlays else { return nil }
-        let planet = y.planet()
-        return YearRecap(year: year, seed: y.seed, plays: y.plays.count, seconds: y.total, planet: planet,
-                         cards: pick(y.candidates(), count: min(7, max(3, y.plays.count / 10)), seed: y.seed), closing: y.closing(planet.name))
+        let cable = y.cable()
+        return YearRecap(year: year, seed: y.seed, plays: y.plays.count, seconds: y.total, artists: y.artists.count, cable: cable,
+                         cards: pick(y.candidates(), count: min(7, max(3, y.plays.count / 10)), seed: y.seed), closing: y.closing(cable.name))
     }
 
     /// Every story the year can tell, chosen or not.
@@ -103,7 +97,6 @@ private struct RecapYear {
     var days: [Int: RecapGroup] = [:]
     var heardBefore = Set<String>()     // artists in the log from earlier years
     var logStart = 0.0
-    var yearStart = 0.0, yearLength = 1.0
     // runs through an album in order, per album key
     var inOrder: [String: Int] = [:], finishes: [String: Int] = [:], lastTrack: [String: Int] = [:]
 
@@ -120,9 +113,7 @@ private struct RecapYear {
     init?(_ entries: [PlayLogEntry], year: Int, tracks: [String: TrackDTO], calendar: Calendar) {
         self.year = year
         guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)), let end = calendar.date(from: DateComponents(year: year + 1, month: 1, day: 1)) else { return nil }
-        yearStart = start.timeIntervalSince1970
-        let yearEnd = end.timeIntervalSince1970
-        yearLength = yearEnd - yearStart
+        let yearStart = start.timeIntervalSince1970, yearEnd = end.timeIntervalSince1970
         logStart = .greatestFiniteMagnitude
         var mine: [PlayLogEntry] = []
         for e in entries {
@@ -221,26 +212,23 @@ private struct RecapYear {
         return best
     }
 
-    // MARK: planet
+    // MARK: cable
 
     private var nightShare: Double { total > 0 ? [22, 23, 0, 1, 2, 3, 4].reduce(0) { $0 + hours[$1] } / total : 0 }
     private var averageSession: Double { total / Double(max(1, sessions.count)) }
 
-    func planet() -> YearRecap.Planet {
-        let n = Double(plays.count)
-        let variety = Double(artists.count) / n
+    func cable() -> YearRecap.Cable {
         let maxMonth = max(1, months.max() ?? 1), maxHour = max(1, hours.max() ?? 1)
-        let ranked = albums.sorted { ($0.value.seconds, $1.key) > ($1.value.seconds, $0.key) }.prefix(5)
-        let moons = ranked.map { a -> YearRecap.Moon in
-            let p = plays[a.value.plays[0]]
-            return YearRecap.Moon(album: p.e.album, artist: p.e.artist, path: p.e.path, size: a.value.seconds / max(1, ranked.first!.value.seconds),
-                                  phase: (p.e.date - yearStart) / yearLength, seconds: a.value.seconds)
+        var covers: [YearRecap.Cover] = []
+        for a in albums.sorted(by: { ($0.value.seconds, $1.key) > ($1.value.seconds, $0.key) }) where covers.count < 3 {
+            var heard = [Double](repeating: 0, count: 12)
+            for i in a.value.plays { heard[plays[i].month] += plays[i].e.seconds }
+            let month = heard.firstIndex(of: heard.max()!)!
+            guard covers.allSatisfy({ abs($0.month - month) > 1 }) else { continue }
+            let e = plays[a.value.plays[0]].e
+            covers.append(.init(album: e.album, artist: e.artist, path: e.path, month: month, seconds: a.value.seconds))
         }
-        let light = (6..<18).reduce(0) { $0 + hours[$1] }
-        let surface: YearRecap.Surface = variety < 0.03 ? .smooth : variety < 0.08 ? .banded : variety < 0.18 ? .swirled : variety < 0.4 ? .cratered : .speckled
-        return YearRecap.Planet(name: name(), rings: months.map { $0 / maxMonth }, moons: moons, hours: hours.map { $0 / maxHour }, surface: surface,
-                                turbulence: min(1, variety.squareRoot()), tilt: total > 0 ? (total - 2 * light) / total * 35 : 0,
-                                spin: 1800 / (1800 + averageSession), coverPaths: moons.map(\.path))
+        return YearRecap.Cable(name: name(), months: months.map { $0 / maxMonth }, hours: hours.map { $0 / maxHour }, covers: covers.sorted { $0.month < $1.month })
     }
 
     private func name() -> String {
@@ -250,26 +238,26 @@ private struct RecapYear {
         let traits = [nightShare * 2, Double(inOrder.values.reduce(0, +)) / n * 1.3, (1 - Double(songs.count) / n) * 0.9,
                       Double(artists.count) / n * 2.5, old, averageSession / 9000]
         // night, albums, repeats, new names, old music, long sittings
-        let first = [["Midnight", "Nocturnal", "Moonlit", "Lamplit", "Sleepless", "Starless", "Vesper"],
+        let first = [["Midnight", "Nocturnal", "Hushed", "Lamplit", "Sleepless", "Unlit", "Dim"],
                      ["Patient", "Devoted", "Whole", "Orderly", "Faithful", "Unhurried", "Deliberate"],
-                     ["Looping", "Stubborn", "Circling", "Familiar", "Insistent", "Returning", "Echoing"],
+                     ["Looping", "Stubborn", "Constant", "Familiar", "Insistent", "Returning", "Echoing"],
                      ["Restless", "Wandering", "Curious", "Uncharted", "Roaming", "Scattered", "Far"],
                      ["Amber", "Sepia", "Ancient", "Weathered", "Gramophone", "Heirloom", "Dusty"],
                      ["Endless", "Marathon", "Deep", "Slow", "Vast", "Tireless", "Long"]]
-        let second = [["Lantern", "Owl", "Eclipse", "Harbour", "Candle", "Comet", "Dusk"],
+        let second = [["Lantern", "Owl", "Window", "Harbour", "Candle", "Hearth", "Dusk"],
                       ["Library", "Cathedral", "Archive", "Atlas", "Chapter", "Opus", "Gallery"],
-                      ["Orbit", "Carousel", "Spiral", "Refrain", "Pendulum", "Ember", "Ritual"],
-                      ["Frontier", "Compass", "Voyager", "Meridian", "Nomad", "Passage", "Horizon"],
+                      ["Groove", "Chorus", "Habit", "Refrain", "Pendulum", "Ember", "Ritual"],
+                      ["Frontier", "Compass", "Rambler", "Crossing", "Nomad", "Passage", "Horizon"],
                       ["Relic", "Attic", "Jukebox", "Monument", "Fossil", "Almanac", "Parlour"],
                       ["Expanse", "Plateau", "Tundra", "Current", "Odyssey", "Reach", "Ocean"]]
         let order = traits.indices.sorted { (traits[$0], $1) > (traits[$1], $0) }
         return first[order[0]][Int(Self.hash("first", seed) % 7)] + " " + second[order[1]][Int(Self.hash("second", seed) % 7)]
     }
 
-    func closing(_ planet: String) -> YearRecap.Card {
+    func closing(_ name: String) -> YearRecap.Card {
         let what = "\(count(plays.count, "play")), \(span(total)) and \(count(artists.count, "artist"))"
-        return card("closing", 0, [planet], ["\(what) made \(planet). There is only the one.", "\(planet) is built from \(what). Nobody else has these.",
-                    "That was \(year): \(what). Keep \(planet) somewhere safe.", "\(what), pressed into a single world called \(planet)."], [])
+        return card("closing", 0, [name], ["\(what) made \(name). There is only the one.", "\(name) is built from \(what). Nobody else has these.",
+                    "That was \(year): \(what). Keep \(name) somewhere safe.", "\(what), wound into a single cable called \(name)."], [])
     }
 
     // MARK: stories

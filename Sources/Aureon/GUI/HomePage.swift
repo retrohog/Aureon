@@ -39,6 +39,7 @@ struct HomePage: View {
                     ForEach(HomeFilter.allCases) { f in PillChip(title: f.title, on: home.filter == f) { withAnimation(Motion.touch) { home.filter = f } } }
                 }.padding(.top, m.layout.greeting ? 18 : 0)
             }
+            RecapHomeCard()
             ForEach(sections) { section in
                 switch section {
                 case .quick:
@@ -295,6 +296,7 @@ enum SettingsIndex {
         .init(title: "Mini player: keep on top, every desktop, remember place", section: .miniPlayer, words: "float pin spaces"),
         .init(title: "Hide the Aureon window while the mini player is open", section: .miniPlayer, words: "swap"),
         .init(title: "Menu bar player", section: .miniPlayer, words: "status item popover logo title"),
+        .init(title: "Notch player", section: .miniPlayer, words: "island pill top of screen"),
         .init(title: "Pages in the rail", section: .sidebar, words: "sidebar hide show reorder"),
         .init(title: "Layout: Normal or DJ console", section: .general, words: "decks mixer"),
         .init(title: "Run setup again", section: .general, words: "welcome first launch"),

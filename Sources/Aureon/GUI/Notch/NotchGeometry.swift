@@ -12,9 +12,9 @@ enum NotchPathStep: Equatable {
 struct NotchGeometry: Equatable {
     static let side: CGFloat = 44
     static let announceSide: CGFloat = 170
-    static let openWidth: CGFloat = 460
+    static let openWidth: CGFloat = 500
     /// Room for the open contents under the notch.
-    static let openContent: CGFloat = 136
+    static let openContent: CGFloat = 164
     /// The gap in the middle of the pill on a screen without a notch.
     static let pillMiddle: CGFloat = 80
 

@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-// Asks the project's releases page, at every launch and once a day while it stays open, whether there is a newer version. Nothing is downloaded or installed.
+// Asks the project's releases page, at every launch and once a day while it stays open, whether there is a newer version. The app itself downloads and installs nothing.
 
 /// A version number such as 0.6.0 or v1.2.0-beta.1.
 struct AppVersion: Equatable, Comparable {
@@ -43,6 +43,7 @@ struct ReleaseInfo: Equatable {
     var version: String
     var notes: String
     var page: URL
+    var assets: [String: URL] = [:]      // file name to download link
 
     static let latestPage = URL(string: "https://github.com/retrohog/Aureon/releases/latest")
     static let notesLimit = 4000
@@ -54,7 +55,18 @@ struct ReleaseInfo: Equatable {
               let page = safePage(o["html_url"] as? String) ?? latestPage else { return nil }
         let body = (o["body"] as? String ?? "").replacingOccurrences(of: "\r\n", with: "\n")
         let clean = String(String.UnicodeScalarView(body.unicodeScalars.prefix(notesLimit).filter { $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control }))
-        return ReleaseInfo(version: tag, notes: clean.trimmingCharacters(in: .whitespacesAndNewlines), page: page)
+        var assets: [String: URL] = [:]
+        for a in o["assets"] as? [[String: Any]] ?? [] {
+            if let name = a["name"] as? String, let url = safeDownload(a["browser_download_url"] as? String) { assets[name] = url }
+        }
+        return ReleaseInfo(version: tag, notes: clean.trimmingCharacters(in: .whitespacesAndNewlines), page: page, assets: assets)
+    }
+
+    /// The disk image for this Mac. A copy running translated gets the universal one, which runs either way.
+    func dmg(for architecture: HostHardware.Architecture, translated: Bool = false) -> URL? {
+        let base = "Aureon-" + String(version.drop(while: { $0 == "v" || $0 == "V" }))
+        let universal = assets[base + "-universal.dmg"]
+        return architecture == .appleSilicon && !translated ? assets[base + ".dmg"] ?? universal : universal
     }
 
     /// Only a page of this project on github.com is ever opened.
@@ -62,43 +74,68 @@ struct ReleaseInfo: Equatable {
         guard let text, let u = URL(string: text), u.scheme == "https", u.host == "github.com", u.path.hasPrefix("/retrohog/Aureon/"), !u.path.contains("..") else { return nil }
         return u
     }
+
+    static func safeDownload(_ text: String?) -> URL? {
+        guard let u = safePage(text), u.path.hasPrefix("/retrohog/Aureon/releases/download/") else { return nil }
+        return u
+    }
 }
 
 @MainActor
 final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
-    static let enabledKey = "aureon.updates.check", lastKey = "aureon.updates.last"
+    static let enabledKey = "aureon.updates.check", lastKey = "aureon.updates.last", skippedKey = "aureon.updates.skipped"
     private static let day: Double = 86_400
 
     @Published var enabled: Bool {
         didSet {
             guard quiet == false else { return }
-            UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+            defaults.set(enabled, forKey: Self.enabledKey)
             if enabled { checkIfDue() }
         }
     }
-    @Published private(set) var release: ReleaseInfo?
+    @Published var release: ReleaseInfo?
+    @Published private var skipped: String?
+    @Published private var postponed = false
     @Published private(set) var checking = false
     @Published private(set) var message: String?
     private var lastTry: Double
+    private let defaults: UserDefaults
+    /// The running version, when the app is a built bundle.
+    let current: String?
 
     private var quiet: Bool {
         let env = ProcessInfo.processInfo.environment
         return env["AUREON_SNAPSHOT"] != nil || env["AUREON_TESTING"] != nil
     }
 
-    private init() {
-        enabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
-        lastTry = UserDefaults.standard.double(forKey: Self.lastKey)
+    init(defaults: UserDefaults = .standard, current: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) {
+        self.defaults = defaults
+        self.current = current
+        enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        lastTry = defaults.double(forKey: Self.lastKey)
+        skipped = defaults.string(forKey: Self.skippedKey)
     }
-
-    /// The running version, when the app is a built bundle.
-    var current: String? { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String }
 
     var newer: ReleaseInfo? {
         guard let release, let current, AppVersion.isNewer(release.version, than: current) else { return nil }
         return release
     }
+
+    /// The newer release to tell of unasked: not one that was skipped, and none once Later was chosen.
+    var notice: ReleaseInfo? {
+        guard !postponed, let newer else { return nil }
+        if let skipped, !AppVersion.isNewer(newer.version, than: skipped) { return nil }
+        return newer
+    }
+
+    func skip() {
+        guard let version = newer?.version else { return }
+        skipped = version
+        defaults.set(version, forKey: Self.skippedKey)
+    }
+
+    func later() { postponed = true }
 
     static func isDue(last: Double, now: Double) -> Bool { now - last >= day || last > now + day }
 
@@ -114,7 +151,7 @@ final class UpdateChecker: ObservableObject {
         guard let url = URL(string: "https://api.github.com/repos/retrohog/Aureon/releases/latest") else { return }
         checking = true; message = nil
         lastTry = Date().timeIntervalSince1970
-        UserDefaults.standard.set(lastTry, forKey: Self.lastKey)
+        defaults.set(lastTry, forKey: Self.lastKey)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         // the same words from every copy: no version, system or language
         request.setValue("Aureon", forHTTPHeaderField: "User-Agent")
@@ -141,5 +178,10 @@ final class UpdateChecker: ObservableObject {
 
     func openReleasePage() {
         if let url = newer?.page ?? ReleaseInfo.latestPage { NSWorkspace.shared.open(url) }
+    }
+
+    func download() {
+        let mac = HostHardware.current
+        if let url = newer?.dmg(for: mac.architecture, translated: mac.isTranslated) { NSWorkspace.shared.open(url) } else { openReleasePage() }
     }
 }

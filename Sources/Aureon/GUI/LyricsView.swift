@@ -533,6 +533,7 @@ private struct IntroDots: View {
 struct LyricsMenuItems: View {
     @ObservedObject private var service = LyricsService.shared
     var body: some View {
+        Button("Karaoke", systemImage: "music.mic") { AddonNav.shared.open(.karaoke) }
         Button("Look for the Lyrics Again", systemImage: "arrow.clockwise") { service.reload() }
         if service.lyrics != nil, service.request?.isLocalFile == true {
             if let r = service.request, TagEditing.isEditable(r.path) { Button("Save Lyrics in the File's Tags", systemImage: "tag") { service.saveToTags() } }

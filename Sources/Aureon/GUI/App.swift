@@ -12,7 +12,7 @@ struct AureonApp: App {
                 .environmentObject(model)
                 .frame(minWidth: model.djMode ? model.djMinimum.width : 860, minHeight: model.djMode ? model.djMinimum.height : 540)     // the two decks and the mixer need the extra width; the window grows to it when DJ mode starts
                 .onOpenURL { url in if url.isFileURL { model.add(urls: [url], play: true) } else { PlayerLink(url)?.run(model) } }
-                .onAppear { AppDelegate.model = model; SystemFeatures.start(model); model.mini.start(); model.restoreSession(); MiniCycleCheck.runIfAsked(model); SoulseekModel.shared.attach(player: model) }
+                .onAppear { AppDelegate.model = model; SystemFeatures.start(model); model.mini.start(); NotchController.shared.start(model); model.restoreSession(); MiniCycleCheck.runIfAsked(model); SoulseekModel.shared.attach(player: model) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 700)

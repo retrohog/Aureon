@@ -21,6 +21,36 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 <br/>
 
+## Karaoke
+
+Large words over the cover's colours, filling as they are sung, in a view that can fill the window; open it from the button beside lyrics on Now Playing, or with Command-K. Pull a cable to take the voice out or leave only the voice, on stereo songs at 44.1 or 48 kHz (not DSD, hi-res or surround files).
+
+<br/>
+
+## Your year in music
+
+Your year drawn as a cable that rises in the months you listened most, with covers and a few stories, and you can save it as a picture. Open it from the listening report, with Command-K, or from Home in December and January.
+
+<br/>
+
+## Bring your playlists
+
+Import a Spotify data export or CSV, Apple Music or iTunes XML, CSV, M3U or a pasted list from Import on Playlists, or drop the file on the window. Songs are matched against your library; you can change uncertain matches, and search Soulseek for missing songs one at a time or save them as a list.
+
+<br/>
+
+## A player in the notch
+
+The song sits around your MacBook's notch and opens to the cover, lyric line, seek bar and controls; screens without a notch get a small pill. It is off until you switch it on in Settings, Mini player.
+
+<br/>
+
+## Know when there is an update
+
+Aureon looks for a new version each time it opens, and a card offers Download, See what's new, Skip this version or Later. Aureon does not install it by itself.
+
+<br/>
+
 ## Faster Soulseek downloads
 
 - **Slow senders no longer hold up your list.** Every song is asked for at once; before, three slow ones kept all the others waiting.
@@ -112,7 +142,6 @@ The launch animation is new too: the cable plugs into a DAC, its screen runs thr
 - The Mac's output and Aureon's change together, whichever of the two you use. It can be switched off on the output's card in Sound.
 - Exclusive access is given back when you leave an output. Before, it could stay locked, so no other app could play there.
 - Picking an output ends Cast, Rooms or a speaker group that was playing in its place.
-- Aureon looks for a new version each time it opens.
 - Choosing another song while paused now plays it.
 - Shuffle and repeat are remembered after you quit.
 - A short network drop no longer cuts off a streamed song when the connection is already back.

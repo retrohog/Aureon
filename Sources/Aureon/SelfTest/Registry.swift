@@ -40,6 +40,10 @@ func extraTests() -> [(String, TestFn)] {
     t += midiTests()
     t += systemFeatureTests()
     t += notchTests()
+    t += addonPagesTests()
+    t += [("karaoke.rules", KaraokeTests().pureRules)]
+    t += recapPageTests()
+    t += playlistImportPageTests()
     let d = DSDTests()
     t += [("dsd.dsfDoPExact", d.dsfParsesAndDoPPacksExactly), ("dsd.dffEqualsDsf", d.dffAndDsfGiveIdenticalBits),
           ("dsd.dopMarkerContinuity", d.dopMarkerContinuesAcrossTracks), ("dsd.toPcmSignal", d.dsdToPcmRecoversTheSignal),

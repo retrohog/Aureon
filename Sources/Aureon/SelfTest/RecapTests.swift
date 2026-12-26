@@ -2,7 +2,7 @@ import Foundation
 
 func recapTests() -> [(String, TestFn)] {
     let t = RecapTests()
-    return [("recap.stable", t.sameInputSameRecap), ("recap.different", t.listenersDiffer), ("recap.figures", t.figuresMatchACount), ("recap.small", t.smallAndEmptyTags), ("recap.speed", t.longLogIsQuick)]
+    return [("recap.stable", t.sameInputSameRecap), ("recap.different", t.listenersDiffer), ("recap.figures", t.figuresMatchACount), ("recap.small", t.smallAndEmptyTags), ("recap.covers", t.coversHangApart), ("recap.speed", t.longLogIsQuick)]
 }
 
 struct RecapListener {
@@ -84,19 +84,20 @@ struct RecapTests {
             let a = l.recap()
             expect(a != nil && a == other.recap(), "order of the log does not matter")
             let back = a.flatMap { try? JSONDecoder().decode(YearRecap.self, from: JSONEncoder().encode($0)) }
-            expect(back?.cards.map(\.text) == a?.cards.map(\.text) && back?.planet.name == a?.planet.name, "survives encoding")
+            expect(back?.cards.map(\.text) == a?.cards.map(\.text) && back?.cable == a?.cable, "survives encoding")
         }
     }
 
     func listenersDiffer() {
         let r = all.compactMap { $0.recap() }
-        expect(Set(r.map(\.planet.name)).count == r.count, "no planet name twice")
+        expect(Set(r.map(\.cable.name)).count == r.count, "no name twice")
         for i in r.indices { for j in r.indices where j > i {
             let shared = Set(r[i].cards.map(\.id)).intersection(r[j].cards.map(\.id))
             expect(shared.count <= 3, "listeners \(i) and \(j) share \(shared.sorted())")
         } }
         for x in r {
-            expect(x.planet.rings.count == 12 && x.planet.hours.count == 24 && x.planet.moons.count <= 5)
+            expect(x.cable.months.count == 12 && x.cable.months.max() == 1 && x.cable.hours.count == 24 && x.cable.covers.count <= 3)
+            expect(zip(x.cable.covers, x.cable.covers.dropFirst()).allSatisfy { $1.month - $0.month > 1 }, "covers apart and in month order")
             expect(x.cards.count >= 3 && x.cards.count <= 7)
             let subjects = x.cards.flatMap(\.subjects)
             expect(Set(subjects).count == subjects.count, "no subject twice")
@@ -217,7 +218,19 @@ struct RecapTests {
         for i in blank.entries.indices { blank.entries[i].title = ""; blank.entries[i].artist = ""; blank.entries[i].album = "" }
         blank.tracks = [:]
         let r = blank.recap()
-        expect(r != nil && r!.planet.moons.isEmpty && !r!.cards.contains { $0.text.contains("“”") || $0.text.contains(" by .") })
+        expect(r != nil && r!.cable.covers.isEmpty && !r!.cards.contains { $0.text.contains("“”") || $0.text.contains(" by .") })
+    }
+
+    func coversHangApart() {
+        var l = RecapListener()
+        // March, April, May, November, July: most heard first
+        for (album, day, count) in [("A", 70, 20), ("B", 100, 15), ("C", 130, 12), ("D", 320, 10), ("E", 190, 8)] {
+            for i in 0..<count { l.play(day: day, at: Double(i) * 200, artist: "Artist \(album)", album: album, number: 1, year: nil, genre: "Pop", length: 190) }
+        }
+        let r = l.recap()
+        expect(r?.cable.covers.map(\.album) == ["A", "C", "D"], "a neighbouring month is passed over")
+        expect(r?.cable.covers.map(\.month) == [2, 4, 10] && r?.artists == 5)
+        expect(r?.cable == l.recap()?.cable, "same input, same cable")
     }
 
     func longLogIsQuick() {

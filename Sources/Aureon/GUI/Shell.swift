@@ -28,7 +28,9 @@ struct ContentView: View {
             if m.djMode {
                 DJView().transition(.opacity)
             } else {
-                shell.transition(.opacity)
+                shell.modifier(AddonCovered(whole: true))
+                    .overlayPreferenceValue(AddonAreaKey.self) { AddonHost(area: $0) }
+                    .transition(.opacity)
             }
             if m.showDropToast, let t = m.current ?? m.focusItem {
                 VStack {
@@ -81,6 +83,7 @@ struct ContentView: View {
         }
         .onChangeCompat(of: m.djMode) { _, dj in if dj, stage.immersive { stage.immersive = false } }
         .animation(.smooth(duration: 0.22), value: dropping.v)
+        .overlay(alignment: .topTrailing) { UpdateNotice() }
         .overlay { SleepDimOverlay() }
         // popovers are drawn in a layer over the window so they can never hang outside it (the objects they need are added by the modifiers that follow)
         .overlay { WindowPopoverLayer(center: m.popovers) }
@@ -90,7 +93,7 @@ struct ContentView: View {
         // pointer movement and keys wake the Gallery's rail and controls; a few quiet seconds put them away again
         .onContinuousHover { phase in if case .active = phase { idle.poke() } }
         .onKeyPressCompat(nil, repeats: true) { _ in idle.poke(); return .ignored }
-        .onAppear { idle.holdsAwake = { [unowned m] in m.tab != .player || m.djMode || m.status.state != .playing || m.showQueue }; idle.poke(); if ProcessInfo.processInfo.environment["AUREON_IDLE"] != nil { idle.rest() } }
+        .onAppear { idle.holdsAwake = { [unowned m] in AddonNav.shared.page != nil || m.tab != .player || m.djMode || m.status.state != .playing || m.showQueue }; idle.poke(); if ProcessInfo.processInfo.environment["AUREON_IDLE"] != nil { idle.rest() } }
         .environmentObject(m.albumArt).environmentObject(m.artistArt).environmentObject(m.progress).environmentObject(m.navigator)
         .environmentObject(m.radio).environmentObject(m.podcasts).environmentObject(m.dj).environmentObject(m.collections).environmentObject(m.dspModel).environmentObject(m.rip).environmentObject(m.convert).environmentObject(m.cloud).environmentObject(m.lms).environmentObject(m.cast).environmentObject(m.zone).environmentObject(m.speakers).environmentObject(m.bridge)
         .preferredColorScheme(m.theme.isLight ? .light : .dark)
@@ -128,13 +131,15 @@ struct ContentView: View {
                     StageBackdrop(mode: m.backdrop, theme: m.theme, palette: m.hero.palette, image: m.hero.image, token: m.hero.token, stage: true, intensity: m.backdropIntensity)
                     TabSwitcher(tag: m.tab) { tab in page(for: tab).environment(\.chromeInset, 0).frame(maxWidth: .infinity, maxHeight: .infinity).clipped() }
                 }
+                .modifier(AddonCovered())
+                .background { Color.clear.anchorPreference(key: AddonAreaKey.self, value: .bounds) { $0 }.padding(.top, Metrics.topBarHeight) }
                 PulseTopBar()
             } else {
                 VStack(spacing: 0) {
                     PulseTopBar()
                     HStack(spacing: 0) {
                         if side != .hidden, !m.layout.sidebarRight { PulseRail(wide: side == .wide) }
-                        mainPanel.layoutProbe("main.panel")
+                        mainPanel.modifier(AddonCovered()).anchorPreference(key: AddonAreaKey.self, value: .bounds) { $0 }.layoutProbe("main.panel")
                         // the space opens and closes with the panel, so the page never jumps under a panel that is still fading
                         ZStack(alignment: .leading) {
                             if m.customising { CustomisePanel(sidebarGivesWay: side != m.layout.shownSidebar).padding(.leading, 8).transition(.opacity) }

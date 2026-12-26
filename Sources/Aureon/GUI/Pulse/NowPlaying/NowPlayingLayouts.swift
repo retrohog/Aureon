@@ -24,10 +24,11 @@ struct NPDockPlan: Equatable {
     var slider: CGFloat?
     var output = true
     var sleep = true
+    var karaoke = true
 
     static let titledWidth: CGFloat = 800
     /// Without a title row the volume joins the right side, which needs more room to keep its slider.
-    static let plainWidth: CGFloat = 960
+    static let plainWidth: CGFloat = 1056
     static let volumeWidth: CGFloat = 112, volumeMinimum: CGFloat = 56
 
     /// `available` is the width between the margins, `titled` whether the column has a title row (mute and volume are then at the left).
@@ -38,8 +39,12 @@ struct NPDockPlan: Equatable {
         let side = (column - transport) / 2 - 8
         func buttons(_ n: Int) -> CGFloat { CGFloat(n) * z.hit + CGFloat(n - 1) * 4 }
         var count = titled ? 4 : 5                                   // lyrics, queue, output, sleep, and mute without a title row
-        let room = min(volumeWidth, side - (titled ? z.hit : buttons(count)) - 4)
-        var plan = NPDockPlan(column: column, slider: room >= volumeMinimum ? room : nil)
+        func room(_ n: Int) -> CGFloat { min(volumeWidth, side - (titled ? z.hit : buttons(n)) - 4) }
+        // karaoke has other ways in, so it never costs the slider, output or sleep their place
+        let karaoke = buttons(count + 1) <= side && (room(count + 1) >= volumeMinimum || room(count) < volumeMinimum)
+        if karaoke { count += 1 }
+        var plan = NPDockPlan(column: column, slider: room(count) >= volumeMinimum ? room(count) : nil)
+        plan.karaoke = karaoke
         if buttons(count) > side { plan.output = false; count -= 1 }
         if buttons(count) > side { plan.sleep = false }
         return plan

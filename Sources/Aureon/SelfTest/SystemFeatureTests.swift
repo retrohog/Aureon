@@ -86,6 +86,51 @@ private func releasesAreRead() {
     expect(long?.notes.count == ReleaseInfo.notesLimit)
 }
 
+private func theRightDownloadIsPicked() {
+    let base = "https://github.com/retrohog/Aureon/releases/download/v1.1.0/"
+    func release(_ links: [(String, String)]) -> ReleaseInfo? {
+        let assets = links.map { "{\"name\":\"\($0.0)\",\"browser_download_url\":\"\($0.1)\"}" }.joined(separator: ",")
+        return ReleaseInfo.parse(Data("{\"tag_name\":\"v1.1.0\",\"assets\":[\(assets)]}".utf8))
+    }
+    let arm = "Aureon-1.1.0.dmg", universal = "Aureon-1.1.0-universal.dmg"
+    let both = release([(arm, base + arm), (universal, base + universal)])
+    expect(both?.assets.count == 2 && both?.dmg(for: .appleSilicon)?.lastPathComponent == arm)
+    expect(both?.dmg(for: .intel)?.lastPathComponent == universal && both?.dmg(for: .appleSilicon, translated: true)?.lastPathComponent == universal)
+    expect(release([(universal, base + universal)])?.dmg(for: .appleSilicon)?.lastPathComponent == universal, "universal fits any Mac")
+    let armOnly = release([(arm, base + arm)])
+    expect(armOnly != nil && armOnly?.dmg(for: .intel) == nil, "nothing fits, so the page is opened")
+    let foreign = ["https://example.com/retrohog/Aureon/releases/download/v1.1.0/", "http://github.com/retrohog/Aureon/releases/download/v1.1.0/",
+                   "https://github.com/someone/Aureon/releases/download/v1.1.0/", "https://github.com/retrohog/Aureon/raw/main/",
+                   "https://github.com/retrohog/Aureon/releases/download/../../"]
+    for link in foreign { expect(release([(arm, link + arm)])?.assets.isEmpty == true, link) }
+}
+
+private func theNoticeCanBePutAway() {
+    MainActor.assumeIsolated {
+        let suite = "aureon.updatetest.\(UUID().uuidString.prefix(8))"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
+        func found(_ version: String) -> ReleaseInfo? { ReleaseInfo.parse(Data("{\"tag_name\":\"\(version)\"}".utf8)) }
+        @MainActor func opened() -> UpdateChecker { UpdateChecker(defaults: d, current: "1.0.0") }
+        let first = opened()
+        expect(first.notice == nil)
+        first.release = found("v1.1.0")
+        expect(first.notice?.version == "v1.1.0")
+        first.skip()
+        expect(first.notice == nil && first.newer != nil, "still there when asked for")
+        let second = opened()
+        second.release = found("v1.1.0")
+        expect(second.notice == nil, "the skip is remembered")
+        second.release = found("v1.2.0")
+        expect(second.notice?.version == "v1.2.0")
+        second.later()
+        expect(second.notice == nil && second.newer != nil)
+        let third = opened()
+        third.release = found("v1.2.0")
+        expect(third.notice != nil, "later lasts until the app is closed")
+    }
+}
+
 private func hotkeysAreChecked() {
     let command: UInt32 = 256, shift: UInt32 = 512
     let a = Hotkey(keyCode: 35, modifiers: command, key: "P")
@@ -129,5 +174,6 @@ private func thePanelIsWrittenWhenNeeded() {
 func systemFeatureTests() -> [(String, TestFn)] {
     [("system.sleepClock", sleepByTheClock), ("system.sleepSong", sleepAtTheEndOfASong), ("system.sleepAlbum", sleepAtTheEndOfAnAlbum),
      ("system.sleepFade", theFadeOnlyGoesDown), ("system.versions", versionsCompare), ("system.releases", releasesAreRead),
+     ("system.downloads", theRightDownloadIsPicked), ("system.notice", theNoticeCanBePutAway),
      ("system.hotkeys", hotkeysAreChecked), ("system.names", namesAreMatched), ("system.links", linksAreRead), ("system.nowPlaying", thePanelIsWrittenWhenNeeded)]
 }

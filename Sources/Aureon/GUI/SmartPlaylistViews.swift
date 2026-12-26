@@ -186,35 +186,10 @@ struct SmartPlaylistDetail: View {
 
 @MainActor
 enum PlaylistPanels {
-    private static func types() -> [UTType] { ["m3u8", "m3u"].compactMap { UTType(filenameExtension: $0) } }
-
     private static func tell(_ title: String, _ text: String) {
         let a = NSAlert()
         a.messageText = title; a.informativeText = text
         a.runModal()
-    }
-
-    static func importPlaylist(into c: CollectionsModel) {
-        let p = NSOpenPanel()
-        p.allowedContentTypes = types(); p.message = "Choose a playlist (M3U or M3U8)"
-        guard p.runModal() == .OK, let url = p.url, let store = c.store else { return }
-        do {
-            let entries = PlaylistFiles.parse(try TextFile.read(url))
-            guard !entries.isEmpty else { tell("Nothing to import", "No songs are listed in this file."); return }
-            var found: [String: TrackDTO] = [:]
-            let match = PlaylistFiles.match(entries, folder: url.deletingLastPathComponent().path) { asked in
-                let hit = store.tracks(paths: asked)
-                found.merge(hit) { a, _ in a }
-                return Array(hit.keys)
-            }
-            let tracks = match.paths.compactMap { found[$0] }
-            guard !tracks.isEmpty else { tell("Nothing imported", "None of the \(match.missing) songs in this file are in your library. Add their folder first, then import again."); return }
-            guard let made = c.create(name: url.deletingPathExtension().lastPathComponent, with: tracks) else { tell("Import failed", "The playlist could not be created."); return }
-            c.open(made.id)
-            tell("Imported “\(made.name)”", PlaylistFiles.summary(added: made.trackCount, missing: match.missing, repeated: match.repeated))
-        } catch {
-            tell("Could not read the file", error.localizedDescription)
-        }
     }
 
     static func export(name: String, tracks: [TrackDTO]) {

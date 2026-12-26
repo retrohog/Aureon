@@ -458,7 +458,7 @@ struct NPTransport: View {
     }
 }
 
-/// Lyrics, queue, output and sleep timer; in layouts without a title row, mute and the volume too (the mini player button is in the top bar).
+/// Lyrics, karaoke, queue, output and sleep timer; in layouts without a title row, mute and the volume too (the mini player button is in the top bar).
 struct NPCluster: View {
     @EnvironmentObject var stage: StageModel
     let plan: NPDockPlan
@@ -468,6 +468,7 @@ struct NPCluster: View {
     var body: some View {
         HStack(spacing: 4) {
             LyricsButton(sizes: sizes, shortcut: false, toggles: true)
+            if plan.karaoke { KaraokeButton(sizes: sizes) }
             Button { stage.toggle(.queue) } label: { Image(systemName: "list.bullet") }
                 .buttonStyle(PlayerIconStyle(sizes: sizes, on: stage.panel == .queue)).help("Queue").accessibilityLabel("Queue").layoutProbe("queue")
             if plan.output { QuickPanelButton(anchor: .stage, sizes: sizes) }

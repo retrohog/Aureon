@@ -142,6 +142,7 @@ struct ReportPage: View {
                 SegmentedChoice(selection: $model.year, items: Array(model.years.prefix(5))) { String($0) }.frame(maxWidth: 360)
             }
             Spacer(minLength: 0)
+            RuleButton(title: "Your year", symbol: "calendar") { AddonNav.shared.open(.recap, m) }
             RuleButton(title: "Save as picture…", symbol: "square.and.arrow.down") { export() }.disabled(model.report.plays == 0)
         }
     }

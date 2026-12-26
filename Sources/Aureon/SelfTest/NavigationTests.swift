@@ -380,7 +380,7 @@ struct QualityBadgeTests {
         let wide = NPDockPlan.make(available: 1300, s: 1, titled: true)
         expect(wide == NPDockPlan(column: 800, slider: 112), "\(wide)")
         let plain = NPDockPlan.make(available: 1300, s: 1, titled: false)
-        expect(plain == NPDockPlan(column: 960, slider: 88), "\(plain)")
+        expect(plain == NPDockPlan(column: 1056, slider: 88), "\(plain)")
         for w in stride(from: 500.0, through: 1800.0, by: 20) {
             for titled in [true, false] {
                 let p = NPDockPlan.make(available: CGFloat(w), s: NPScale.of(CGSize(width: w, height: 900)), titled: titled)

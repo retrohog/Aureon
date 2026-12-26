@@ -789,11 +789,23 @@ final class PlayerModel: ObservableObject {
         if start, let first = new.first { play(first.id) }
     }
 
+    /// A dropped playlist, when nothing playable came with it.
+    static func listToImport(_ urls: [URL]) -> URL? {
+        var folder: ObjCBool = false
+        let playable = urls.contains { audioExtensions.contains($0.pathExtension.lowercased()) || (FileManager.default.fileExists(atPath: $0.path, isDirectory: &folder) && folder.boolValue) }
+        return playable ? nil : urls.first { ["m3u", "m3u8", "csv", "xml", "json", "txt"].contains($0.pathExtension.lowercased()) }
+    }
+
     /// Files or folders dropped on the window: the DJ console loads them on its decks; anywhere else the first one starts playing at once
     /// and the rest join the queue behind it.
     func handleDrop(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         if djMode { dj.loadDropped(urls); return }
+        if let list = Self.listToImport(urls) {
+            AddonNav.shared.importFile = list
+            AddonNav.shared.open(.playlistImport, self)
+            return
+        }
         let before = items.count
         add(urls: urls, play: true)
         if items.count == before { return }

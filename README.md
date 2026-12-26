@@ -30,6 +30,11 @@ switch them on; when they are off they are out of the path, not set to neutral.
 - **Faster Soulseek** that moves a slow download to someone else by itself
 - **Outputs** that change with the Mac, in both directions
 - **Play next, queue, playlist and like** on every song
+- **Karaoke**, with the voice taken out or left on its own
+- **Your year in music**, drawn as a cable you can save as a picture
+- **Playlist import** from Spotify, Apple Music, CSV, M3U or a pasted list
+- **Notch player** around the MacBook's notch, off until you switch it on
+- **Update card** when a newer version is out
 
 [Everything in 1.0](RELEASE-NOTES-1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).
 
@@ -132,7 +137,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 <tr><td width="25%" valign="top"><b>Duplicates</b></td><td>Finds songs and albums you have twice, recommends the best copy, and moves the rest to the Trash only after you confirm.</td></tr>
 <tr><td width="25%" valign="top"><b>Deep Dive</b></td><td>Identify untagged files (AcoustID), then MusicBrainz credits, Wikipedia biographies and cover art.</td></tr>
 <tr><td width="25%" valign="top"><b>Booklets</b></td><td>PDFs next to an album open in a digital booklet reader.</td></tr>
-<tr><td width="25%" valign="top"><b>Playlists</b></td><td>Smart playlists filled by rules, M3U import and export, and CUE sheets.</td></tr>
+<tr><td width="25%" valign="top"><b>Playlists</b></td><td>Smart playlists filled by rules, import from Spotify, Apple Music, CSV, M3U or a pasted list, M3U export, and CUE sheets.</td></tr>
 <tr><td width="25%" valign="top"><b>Is it really hi-res?</b></td><td>Estimates from a file's spectrum whether it was made from a CD or a lossy file.</td></tr>
 <tr><td width="25%" valign="top"><b>Best version</b></td><td>Compares the copies you own by dynamic range, loudness and real resolution.</td></tr>
 <tr><td width="25%" valign="top"><b>Listening report</b></td><td>Your year in hours, artists, albums and formats, counted on your Mac.</td></tr>

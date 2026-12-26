@@ -13,6 +13,7 @@ struct MiniPlayerSettings: View {
                 preview.frame(width: previewWidth)
             }
             menuBar
+            NotchCard()
         }
     }
 
