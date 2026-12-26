@@ -94,6 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WindowMemoryController.shared.saveNow()
         }
     }
+    /// Started from a terminal there is no bundle to say this is a regular app; without that the window shows but the keyboard stays with the terminal.
+    func applicationWillFinishLaunching(_ notification: Notification) { NSApp.setActivationPolicy(.regular) }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.activate(ignoringOtherApps: true)
         MainActor.assumeIsolated { ScrollRouter.shared.install() }

@@ -11,7 +11,7 @@ interface from the same numbers. On the Mac the values live in `Sources/Aureon/G
 | Top bar | 56 pt. Window buttons, the mark, Back and Forward, **Home**, an always-visible search pill (460 wide, 38 high, ⌘K / Ctrl+K), the output chip (device and rate; opens the quick controls), the **Mini player** button (⌥⌘M) and Settings. On Now Playing it stays in view unless the listener turns on "Hide the controls when the pointer rests" (then it fades after 3.5 s without the pointer and returns on movement). |
 | Rail | 72 wide, six items: Library, Playlists, Radio, **Podcasts** (a microphone), Rooms, Sound. A symbol over a 11 pt label (items 60 × 58, 6 pt apart); the selected item sits on a raised plate (radius 12). Radio shows stations only; Podcasts is its own page. Home and Settings are not on the rail. |
 | Main panel | Rounded (16), on the window colour; the pages of a destination are pill chips along its top (Library: Albums, Artists, Songs, Composers, Works, Conductors, Ensembles, Folders, Deep Dive). |
-| Queue | A rounded panel (340 wide) beside the main panel with three tabs (a pill switch under the title): **Queue** (add, clear, drag to reorder, ⌫ removes), **History** (songs played since the app opened, newest first, 200 at most, a click plays one again, a trash button clears it) and **Output** (the device and its rate, then the steps Source → Player → Output from the signal path, and a link to the output settings). |
+| Queue | A rounded panel (340 wide) beside the main panel with three tabs (a pill switch under the title): **Queue** (add, clear, drag to reorder, the cross under the pointer removes), **History** (songs played since the app opened, newest first, 200 at most, a click plays one again, a trash button clears it) and **Output** (the device and its rate, then the steps Source → Player → Output from the signal path, and a link to the output settings). |
 | Player bar | 96 pt, three columns: cover 68 (radius 10), title 16 medium with the heart and add-to-playlist beside it, artist 14, format tags; transport (shuffle, previous, a 46 pt accent play circle, next, repeat) with a 5 pt slider; lyrics, queue, output, volume (96 wide). |
 | Now Playing | The whole window. The top bar and the controls stay in view (a setting lets them rest after 3.5 s without the pointer). Seven layouts (below). |
 
@@ -19,7 +19,8 @@ Corners: panel 16, card 14, control 10, tag 6, pills fully round. Spacing on an 
 
 ## Colours
 
-Thirteen **families**: a true-black **AMOLED** (dark only) and twelve colours, each with a **dark** half and a **light** half. A family is chosen once; the **mode**
+**Paper** (`cream`) is the standard family and follows the system: its page has the colour of the window, its panels are cards, and its player bar is a capsule in the colours
+of the other half (`CapsuleBar.swift`). Fifteen **families**: a true-black **AMOLED** (dark only) and fourteen colours, each with a **dark** half and a **light** half. A family is chosen once; the **mode**
 (Dark, Light or Auto) picks the half; a **Pure black** switch puts any dark half on a black window; one **Brightness** slider lightens or darkens the surfaces. The
 colours are one table (`ThemeTable.swift`); there is no code per theme. Each half is ten colours (hex).
 

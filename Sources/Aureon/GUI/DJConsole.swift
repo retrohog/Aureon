@@ -595,6 +595,7 @@ struct DJSongRow: View {
             Text(info?.key?.camelot ?? "—").font(Typo.mono(11.5, keyOK ? .bold : .regular)).foregroundStyle(keyOK ? Brand.accentText : .secondary).frame(width: 38)
             EnergyDots(value: info?.energy).frame(width: 46)
             Text(fmtDuration(track.duration)).font(Typo.mono(12)).foregroundStyle(Brand.inkSecondary).frame(width: 44, alignment: .trailing)
+            TrackButtons(path: track.path, track: track)
             loadButton("A", DJColor.a, dj.a)
             loadButton("B", DJColor.b, dj.b)
         }

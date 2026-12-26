@@ -189,7 +189,7 @@ private struct EpisodeActions: View {
 
     private var playlistMenu: some View {
         Menu { PlaylistChoices(ep: ep, show: show) } label: {
-            Image(systemName: "music.note.list").font(Typo.sans(12, .medium)).foregroundStyle(Brand.inkSecondary).frame(width: 26, height: 26).contentShape(Rectangle())
+            Image(systemName: "plus.circle").font(Typo.sans(12, .medium)).foregroundStyle(Brand.inkSecondary).frame(width: 26, height: 26).contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Add to playlist…")
     }

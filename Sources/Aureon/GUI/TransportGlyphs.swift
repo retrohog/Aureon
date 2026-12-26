@@ -54,6 +54,7 @@ enum TransportMetrics {
     static func stroke(_ glyph: CGFloat) -> CGFloat { max(2.4, glyph * 0.15) }
     /// The bottom bar.
     static let bar = PlayerSizes(icon: 18, hit: 36, skip: 22, skipHit: 44, play: 22, playHit: 44)
+    static let capsule = PlayerSizes(icon: 17, hit: 36, skip: 20, skipHit: 44, play: 20, playHit: 46)
     /// Now Playing: scaled with the window, never smaller than the bar's.
     static func nowPlaying(_ k: CGFloat = 1) -> PlayerSizes {
         PlayerSizes(icon: max(bar.icon, 22 * k), hit: max(bar.hit, 44 * k), skip: max(bar.skip, 26 * k), skipHit: max(bar.skipHit, 52 * k),
@@ -70,9 +71,10 @@ private struct SoftRound: ViewModifier {
     let pressed: Bool
     @StateObject private var hover = Box(false)
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.barInk) private var bar
     func body(content: Content) -> some View {
         content
-            .background(Circle().fill(Brand.ink.opacity(pressed ? 0.14 : (hover.v && enabled ? 0.08 : 0))))
+            .background(Circle().fill((bar?.ink ?? Brand.ink).opacity(pressed ? 0.14 : (hover.v && enabled ? 0.08 : 0))))
             .contentShape(Circle())
             .animation(Motion.touch, value: hover.v)
             .onHover { hover.v = $0 }
@@ -90,10 +92,11 @@ struct PlayerIconStyle: ButtonStyle {
         let configuration: Configuration
         let style: PlayerIconStyle
         @Environment(\.isEnabled) private var enabled
+        @Environment(\.barInk) private var bar
         var body: some View {
             configuration.label
                 .font(Typo.sans(style.sizes.icon, .regular))
-                .foregroundStyle(style.on ? Brand.accentText : (style.ink ?? Brand.ink))
+                .foregroundStyle(style.on ? (bar?.accentText ?? Brand.accentText) : (style.ink ?? bar?.ink ?? Brand.ink))
                 .opacity(enabled ? 1 : 0.35)
                 .frame(width: style.sizes.hit, height: style.sizes.hit)
                 .softRound(pressed: configuration.isPressed)
@@ -114,13 +117,16 @@ struct HairlineKeyStyle: ButtonStyle {
         @StateObject private var hover = Box(false)
         @Environment(\.isEnabled) private var enabled
         @Environment(\.isFocused) private var focused
+        @Environment(\.barInk) private var bar
         var body: some View {
-            let tint: Color = hover.v && enabled ? Brand.accentText : Brand.ink.opacity(enabled ? 1 : 0.3)
+            let lit = bar?.accentText ?? Brand.accentText
+            let tint: Color = hover.v && enabled ? lit : (bar?.ink ?? Brand.ink).opacity(enabled ? 1 : 0.3)
+            let face: Color = bar.map { $0.accent.opacity(enabled ? 1 : 0.4) } ?? tint
             return configuration.label
-                .foregroundStyle(filled ? Brand.window : tint)
+                .foregroundStyle(filled ? (bar?.onAccent ?? Brand.window) : tint)
                 .frame(width: hit, height: hit)
-                .background(Circle().fill(tint).opacity(filled ? 1 : 0))
-                .overlay(Circle().strokeBorder(Brand.accentText, lineWidth: 1.5).padding(filled ? -3 : 2).opacity(focused ? 1 : 0))
+                .background(Circle().fill(face).brightness(bar != nil && hover.v && enabled ? 0.06 : 0).opacity(filled ? 1 : 0))
+                .overlay(Circle().strokeBorder(lit, lineWidth: 1.5).padding(filled ? -3 : 2).opacity(focused ? 1 : 0))
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed ? 0.94 : 1)
                 .animation(Motion.touch, value: hover.v)
@@ -135,14 +141,15 @@ struct TransportButtons: View {
     @EnvironmentObject var m: PlayerModel
     var sizes = TransportMetrics.bar
     var spacing: CGFloat = 8
+    @Environment(\.barInk) private var bar
 
     var body: some View {
         HStack(spacing: spacing) {
-            ShuffleButton(sizes: sizes, tint: Brand.inkSecondary)
+            ShuffleButton(sizes: sizes, tint: bar?.soft ?? Brand.inkSecondary)
             TransportKey(kind: .previous, sizes: sizes)
             TransportKey(kind: .play, sizes: sizes)
             TransportKey(kind: .next, sizes: sizes)
-            RepeatButton(sizes: sizes, tint: Brand.inkSecondary)
+            RepeatButton(sizes: sizes, tint: bar?.soft ?? Brand.inkSecondary)
         }
         .disabled(m.items.isEmpty)
     }

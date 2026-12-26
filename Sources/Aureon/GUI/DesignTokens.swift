@@ -29,6 +29,8 @@ enum Metrics {
 
     // The fixed sizes of the shell.
     static let topBarHeight: CGFloat = 52
+    /// The queue and Customise panels: rounder in the Paper theme, like its sidebar.
+    static var sheetRadius: CGFloat { Theme.current.hasCapsuleBar ? 24 : panelRadius }
     static let railWidth: CGFloat = 72
     static let playerBarHeight: CGFloat = 72
     static let pillHeight: CGFloat = 36

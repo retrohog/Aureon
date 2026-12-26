@@ -27,7 +27,7 @@ struct LayoutTests {
     func tolerantDecoding() {
         let json = #"{"sidebar":"floating","sidebarRight":true,"homeOrder":["stations","hologram","stations","quick"],"homeCover":9,"bar":{"sleep":false,"sliderWidth":2},"columns":["artist","smell"],"columnOrder":["time"],"corners":7}"#
         guard let l = try? JSONDecoder().decode(WindowLayout.self, from: Data(json.utf8)) else { expect(false, "it still loads"); return }
-        expect(l.sidebar == .icons && l.sidebarRight && l.corners == .soft, "unknown choices take their default, the rest is kept")
+        expect(l.sidebar == .wide && l.sidebarRight && l.corners == .soft, "unknown choices take their default, the rest is kept")
         expect(l.homeOrder == [.stations, .quick], "unknown and repeated sections are left out: \(l.homeOrder)")
         expect(l.homeCover == WindowLayout.homeCoverRange.upperBound && l.bar.sliderWidth == BarOptions.sliderRange.lowerBound && !l.bar.sleep && l.bar.lyrics, "numbers stay in range")
         expect(l.columns == [.artist] && l.columnOrder.first == .time && Set(l.columnOrder) == Set(SongColumn.allCases) && l.columnOrder.count == SongColumn.allCases.count, "every column is still in the list")
@@ -160,6 +160,53 @@ struct LayoutTests {
         } }
     }
 
+    /// In a real window: the bar and the sidebar of the Paper theme, by day and by night, with every control inside the bar and none over another.
+    @MainActor func thePaperWindowHoldsItsControls() {
+        var long = BarOptions(); long.sliderWidth = 180
+        for (name, o) in [("the usual bar", BarOptions()), ("a long slider", long)] { for w in stride(from: 1900.0, through: 812.0, by: -8) {
+            let p = CapsuleBar.plan(bar: CGFloat(w), o), side = (CGFloat(w) - CapsuleBar.centreWidth(line: p.line)) / 2
+            expect(CapsuleBar.lineRange.contains(p.line) && side >= CapsuleBar.trailing + PlayerBar.rightWidth(p.parts, o) && side >= CapsuleBar.leading + PlayerBar.leftWidth(p.parts, o) - PlayerBar.coverSide + CapsuleBar.disc, "\(w): \(name) fits: \(p)")
+        } }
+        guard !NSScreen.screens.isEmpty else { return }
+        setenv("AUREON_NULLSINK", "1", 1)
+        let m = PlayerModel(), stage = StageModel(), before = (family: m.themeFamily, mode: m.appearance)
+        layoutKeepAlive.append(m); layoutKeepAlive.append(stage)
+        let wav = tempDir("paper").appendingPathComponent("A Rather Long Title For A Song In The Capsule.wav")
+        _ = writeWAV(wav, rate: 8000, bits: 16, frames: 16_000) { _, _ in 0 }
+        m.add(urls: [wav])
+        m.pageTransitions = .none; m.tab = .home
+        LayoutProbe.enabled = true
+        defer { LayoutProbe.enabled = false; m.clear(); m.showQueue = false; m.themeFamily = before.family; m.appearance = before.mode; m.layout = WindowLayout() }
+        m.themeFamily = "cream"; m.layout.shownSidebar = .wide
+        for mode in [AppearanceMode.dark, .light] { for (width, queue) in [(860.0, false), (1100.0, true), (1440.0, false), (1440.0, true)] {
+            m.appearance = mode; m.showQueue = queue
+            let size = CGSize(width: width, height: 720), window = CGRect(origin: .zero, size: size), probe = LayoutProbe.begin()
+            let host = NSHostingView(rootView: AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, probe).frame(width: size.width, height: size.height)))
+            host.frame = NSRect(origin: .zero, size: size)
+            let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            win.contentView = host; win.setFrameOrigin(NSPoint(x: -9000, y: -9000)); win.orderFrontRegardless()
+            defer { win.orderOut(nil); win.contentView = nil }
+            let end = Date().addingTimeInterval(0.6)
+            while Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)); host.layoutSubtreeIfNeeded(); host.displayIfNeeded() }
+            let f = LayoutProbe.frames, what = "\(Int(width)) wide, \(mode.rawValue)\(queue ? ", with the queue" : "")"
+            guard let bar = f["capsule"], let page = f["main.panel"] else { expect(false, "\(what): the bar and the page are there: \(f.keys.sorted())"); continue }
+            expect(window.contains(bar) && abs(bar.height - CapsuleBar.height) < 1 && page.maxY <= bar.minY && page.width >= 400, "\(what): the page ends above the bar: \(page) \(bar)")
+            let parts = CapsuleBar.plan(bar: bar.width).parts
+            var controls = ["cover", "previous", "play", "next", "shuffle", "repeat", "heart", "scrubber", "lyricsButton", "queue", "output.button", "mute"]
+            if parts.volume { controls.append("volume") }
+            if parts.sleep { controls.append("sleep") }
+            if parts.add { controls.append("addToPlaylist") }
+            for name in controls {
+                guard let r = f[name] else { expect(false, "\(what): \(name) is in the bar: \(f.keys.sorted())"); continue }
+                expect(bar.insetBy(dx: 2, dy: 2).contains(r), "\(what): \(name) is inside the bar: \(r) \(bar)")
+                for other in controls where other > name { if let o = f[other] { expect(!r.insetBy(dx: 1, dy: 1).intersects(o.insetBy(dx: 1, dy: 1)), "\(what): \(name) and \(other) are apart: \(r) \(o)") } }
+            }
+            if let p = f["play"], let s = f["scrubber"] { expect(abs(p.midX - size.width / 2) < 1 && abs(s.midX - size.width / 2) < 1, "\(what): play and the line are in the middle: \(p.midX) \(s.midX)") }
+            if let e = f["rail.edit"] { expect(window.contains(e) && e.maxX <= page.minX, "\(what): the sidebar is beside the page: \(e) \(page)") } else { expect(false, "\(what): the sidebar is there") }
+            if queue { expect(f["queue.panel"].map { window.contains($0) && $0.minX >= page.maxX && $0.maxY <= bar.minY } ?? false, "\(what): the queue is beside the page: \(String(describing: f["queue.panel"]))") }
+        } }
+    }
+
     /// In a real window: choosing a colour, a spacing or corners rebuilds the interface, and the Customise panel must stay where it was scrolled.
     @MainActor func thePanelStaysWhereItWasScrolled() {
         guard !NSScreen.screens.isEmpty else { return }
@@ -246,6 +293,6 @@ func layoutTests() -> [(String, TestFn)] {
     let t = LayoutTests()
     return [("layout.saving", t.savingAndLoading), ("layout.decoding", t.tolerantDecoding), ("layout.home", t.theHomeSectionsFollowTheChoice), ("layout.fitting", t.columnsAndSidebarFitTheRoom),
             ("layout.bar", { MainActor.assumeIsolated { t.theBarMakesRoomForWhatWasChosen() } }), ("layout.knob", t.theKnobTurnsWithThePointer), ("layout.dial", t.theDialWritesTimesThatDoNotCollide), ("layout.panel", t.thePanelFitsTheWindow),
-            ("layout.receiver", { MainActor.assumeIsolated { t.theFrontPanelHoldsItsControls() } }), ("layout.scroll", { MainActor.assumeIsolated { t.thePanelStaysWhereItWasScrolled() } }), ("layout.undo", t.undoGoesBackOneChangeAtATime),
+            ("layout.paper", { MainActor.assumeIsolated { t.thePaperWindowHoldsItsControls() } }), ("layout.receiver", { MainActor.assumeIsolated { t.theFrontPanelHoldsItsControls() } }), ("layout.scroll", { MainActor.assumeIsolated { t.thePanelStaysWhereItWasScrolled() } }), ("layout.undo", t.undoGoesBackOneChangeAtATime),
             ("layout.window", { MainActor.assumeIsolated { t.theWindowHoldsEveryArrangement() } })]
 }

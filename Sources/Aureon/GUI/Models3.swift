@@ -199,7 +199,7 @@ struct ViewOptions: Codable, Equatable {
     static func defaults(for tab: Tab) -> ViewOptions {
         var o = ViewOptions()
         switch tab {
-        case .albums: o.sort = .title
+        case .albums: o.sort = .title; o.shelf = true
         case .songs: o.sort = .title; o.list = true
         case .artists: o.sort = .title
         default: o.sort = .title; o.list = true

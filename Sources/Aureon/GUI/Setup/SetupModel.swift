@@ -58,6 +58,8 @@ final class SetupModel: ObservableObject {
         let d = UserDefaults.standard
         freshAtLaunch = shouldShow(done: d.bool(forKey: flagKey), keys: Array(d.dictionaryRepresentation().keys),
                                    libraryExists: FileManager.default.fileExists(atPath: LibraryStore.defaultURL.path))
+        // after the check above, which looks for anything saved, and before the model reads its settings
+        NewLook.apply(to: d)
     }
 
     static var musicFolder: URL? { FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first }

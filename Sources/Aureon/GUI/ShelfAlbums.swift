@@ -220,17 +220,7 @@ private struct ShelfSpine: View {
         .help("\(album.title), \(artist)").accessibilityLabel("\(album.title), \(artist)")
         .onAppear { art.load(album); shelf.colour(album, from: image) }
         .onChangeCompat(of: image != nil) { shelf.colour(album, from: art.info[album.id]?.image) }
-        .contextMenu { ShelfMenu(album: album) }
-    }
-}
-
-private struct ShelfMenu: View {
-    @EnvironmentObject var m: PlayerModel
-    let album: ReleaseDTO
-    var body: some View {
-        Button("Play") { if let s = m.library.store { m.library.onReplace?(s.tracks(releaseID: album.id)) } }
-        Button("Add to Queue") { if let s = m.library.store { m.library.onAdd?(s.tracks(releaseID: album.id), false) } }
-        RailPinButton(entry: .album(id: album.id, name: album.title))
+        .contextMenu { AlbumMenu(album: album) }
     }
 }
 
@@ -259,7 +249,7 @@ private struct ShelfRecord: View {
         .onAppear { art.load(album); shelf.colour(album, from: small) }
         .onChangeCompat(of: album) { _, a in art.load(a); shelf.colour(a, from: art.info[a.id]?.image) }
         .onChangeCompat(of: small != nil) { shelf.colour(album, from: art.info[album.id]?.image) }
-        .contextMenu { ShelfMenu(album: album) }
+        .contextMenu { AlbumMenu(album: album) }
         .layoutProbe("shelf.record")
     }
 
@@ -272,17 +262,20 @@ private struct ShelfRecord: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { i, song in
-                        Button { m.play(tracks: tracks, at: i) } label: {
-                            HStack(spacing: 10) {
-                                Text(song.title).font(Typo.sans(14.5, .medium)).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text(fmtDuration(song.duration)).font(Typo.sans(13)).monospacedDigit().foregroundStyle(song.path == playing ? t.accent.color : t.quiet.color)
+                        HStack(spacing: 6) {
+                            Button { m.play(tracks: tracks, at: i) } label: {
+                                HStack(spacing: 10) {
+                                    Text(song.title).font(Typo.sans(14.5, .medium)).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(fmtDuration(song.duration)).font(Typo.sans(13)).monospacedDigit().foregroundStyle(song.path == playing ? t.accent.color : t.quiet.color)
+                                }
+                                .foregroundStyle(song.path == playing ? t.accent.color : Color.white)
+                                .frame(height: 42).contentShape(Rectangle())
                             }
-                            .foregroundStyle(song.path == playing ? t.accent.color : Color.white)
-                            .frame(height: 42).contentShape(Rectangle())
-                            .overlay(alignment: .top) { Color.white.opacity(0.16).frame(height: 1) }
+                            .buttonStyle(.plain)
+                            TrackButtons(path: song.path, track: song, ink: .white)
                         }
-                        .buttonStyle(.plain)
+                        .overlay(alignment: .top) { Color.white.opacity(0.16).frame(height: 1).allowsHitTesting(false) }
                         .contextMenu { TrackMenu(tracks: [song]) }
                     }
                 }
@@ -295,6 +288,8 @@ private struct ShelfRecord: View {
                 .buttonStyle(.plain)
                 icon("shuffle", "Shuffle") { m.library.onReplace?(tracks.shuffled()) }
                 icon("text.badge.plus", "Add to queue") { m.library.onAdd?(tracks, false) }
+                Menu { PlaylistChoiceItems { tracks } } label: { Image(systemName: "plus.circle").font(Typo.sans(16)).foregroundStyle(Color.white).frame(width: 42, height: 42).contentShape(Circle()) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Add to a playlist").accessibilityLabel("Add to a playlist")
             }
             .disabled(tracks.isEmpty).padding(.top, 14)
         }

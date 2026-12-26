@@ -57,8 +57,14 @@ final class CollectionsModel: ObservableObject {
     func remove(_ tracks: [TrackDTO], from id: String) { store?.removeFromPlaylist(id: id, paths: tracks.map(\.path)); refresh() }
     func move(_ t: TrackDTO, in id: String, by delta: Int) {
         guard let i = selectedTracks.firstIndex(where: { $0.path == t.path }), selectedTracks.indices.contains(i + delta) else { return }
-        store?.movePlaylistEntries(id: id, from: IndexSet(integer: i), to: delta > 0 ? i + 2 : i - 1)
-        refresh()
+        move(t.id, onto: selectedTracks[i + delta].id, in: id)
+    }
+    /// Puts a song of the open playlist where another one is; the list on screen answers at once.
+    func move(_ track: String, onto target: String, in id: String) {
+        guard track != target, let from = selectedTracks.firstIndex(where: { $0.id == track }), let at = selectedTracks.firstIndex(where: { $0.id == target }) else { return }
+        let source = IndexSet(integer: from), to = at > from ? at + 1 : at
+        selectedTracks.move(fromOffsets: source, toOffset: to)
+        store?.movePlaylistEntries(id: id, from: source, to: to)
     }
     func open(_ id: String) { selected = id; refresh() }
 }
@@ -115,13 +121,7 @@ struct TrackMenu: View {
         if let first = tracks.first {
             let all = tracks.allSatisfy { c.isLiked($0.path) }
             Button(all ? "Remove from Liked Songs" : "Add to Liked Songs") { c.setLiked(tracks, !all) }
-            Menu("Add to Playlist") {
-                Button("New Playlist…") {
-                    if let name = promptForText(title: "New Playlist", message: tracks.count == 1 ? "“\(first.title)” will be added to it." : "\(tracks.count) songs will be added to it.", placeholder: "Playlist name", confirm: "Create") { c.create(name: name, with: tracks) }
-                }
-                if !c.playlists.isEmpty { Divider() }
-                ForEach(c.playlists) { p in Button(p.name) { c.add(tracks, to: p.id) } }
-            }
+            Menu("Add to Playlist") { PlaylistChoiceItems { tracks } }
             Divider()
             Button("Add to Queue") { m.library.onAdd?(tracks, false) }
             Button("Play Next") { m.playNext(tracks) }
@@ -184,7 +184,7 @@ struct PlaylistsPage: View {
         }) {
             if c.playlists.isEmpty {
                 EmptyExplainer(icon: "music.note.list", title: "Make your first playlist",
-                               text: "Playlists are lists of songs you choose and order. Create one here, or right-click any song and choose Add to Playlist.",
+                               text: "Playlists are lists of songs you choose and order. Create one here, or press the plus on any song.",
                                action: ("New Playlist", { newPlaylist() }))
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 16, alignment: .top)], alignment: .leading, spacing: 24) {
@@ -267,7 +267,7 @@ struct PlaylistDetail: View {
                 }
                 if tracks.isEmpty {
                     EmptyExplainer(icon: "text.badge.plus", title: "This playlist is empty",
-                                   text: "Right-click any song in your library and choose Add to Playlist → \(playlist.name), or add a whole album or artist from its page.")
+                                   text: "Press the plus on any song and choose \(playlist.name), or add a whole album or artist from its page. Drag the songs to put them in order.")
                 } else { SongList(tracks: tracks, playlistID: playlist.id) }
             }
         }
@@ -315,6 +315,7 @@ struct AddToPlaylistButton: View {
     @EnvironmentObject var c: CollectionsModel
     let path: String?
     var sizes = TransportMetrics.bar
+    @Environment(\.barInk) private var bar
     @StateObject private var added = Box<String?>(nil)
     @StateObject private var resolved = Box<(path: String, track: TrackDTO?)?>(nil)
 
@@ -335,8 +336,8 @@ struct AddToPlaylistButton: View {
                 Text("This song is not in your library")
             }
         } label: {
-            Image(systemName: added.v != nil ? "checkmark" : "text.badge.plus").font(Typo.sans(sizes.icon, .regular))
-                .foregroundStyle(added.v != nil ? Brand.accentText : Brand.ink)
+            Image(systemName: added.v != nil ? "checkmark" : "plus.circle").font(Typo.sans(sizes.icon, .regular))
+                .foregroundStyle(added.v != nil ? (bar?.accentText ?? Brand.accentText) : (bar?.ink ?? Brand.ink))
                 .frame(width: sizes.hit, height: sizes.hit).contentShape(Circle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()

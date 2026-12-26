@@ -35,12 +35,19 @@ private struct RailColumn: View {
         m.rail.visible(playlists: Set(collections.playlists.map(\.id)), smartPlaylists: Set(smart.list.map { $0.id.uuidString }), gone: gone)
     }
 
+    /// In the Paper theme the wide sidebar is a card on the window.
+    private var card: Bool { wide && m.theme.hasCapsuleBar }
+
     var body: some View {
         VStack(spacing: 0) {
             scroller
-            editButton
+            if !wide { editButton }
         }
-        .padding(.top, 4).frame(width: wide ? WindowLayout.wideWidth : Metrics.railWidth)
+        .padding(.top, card ? 10 : 4).padding(.bottom, card ? 6 : 0)
+        .background { if card { RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Brand.panel2) } }
+        .padding(m.layout.sidebarRight ? .trailing : .leading, card ? 16 : 0).padding(m.layout.sidebarRight ? .leading : .trailing, card ? 8 : 0)
+        .padding(.top, card ? 4 : 0)
+        .frame(width: wide ? WindowLayout.wideWidth : Metrics.railWidth)
         .accessibilityElement(children: .contain)
         .task(id: lookup) { await lookUp() }
     }
@@ -78,7 +85,9 @@ private struct RailColumn: View {
             RailItem(entry: RailEntry(kind: .page, ref: Tab.player.rawValue), title: "Now Playing", on: false, album: nil, wide: true) { withAnimation(Motion.page) { m.go(.tab(.player)) } }
             heading("Library")
             ForEach(fixed) { plain($0, on: selected) }
-            if !pins.isEmpty { heading("Your pins"); ForEach(pins) { row($0, in: pins, on: $0.id == selected) } }
+            HStack(alignment: .bottom, spacing: 0) { heading("Your pins"); Spacer(minLength: 4); editButton.padding(.trailing, 6) }
+            if pins.isEmpty { Text("Playlists, albums and artists you pin are listed here.").font(Typo.sans(12)).foregroundStyle(Brand.inkTertiary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.bottom, 4) }
+            ForEach(pins) { row($0, in: pins, on: $0.id == selected) }
             if !more.isEmpty { heading("More"); ForEach(more) { row($0, in: more, on: $0.id == selected) } }
         }
         .padding(.horizontal, 8).padding(.bottom, 8)
@@ -202,6 +211,7 @@ private struct RailItem: View {
     let action: () -> Void
     @StateObject private var hover = Box(false)
 
+    private var raised: Bool { wide && on && m.theme.hasCapsuleBar }
     private var playing: Bool { entry.kind == .station && m.isActive && m.current?.station?.id == entry.ref }
 
     var body: some View {
@@ -209,7 +219,8 @@ private struct RailItem: View {
             label
                 .foregroundStyle(on || hover.v ? Brand.ink : Brand.inkSecondary)
                 .frame(width: wide ? nil : 60, height: wide ? 38 : 48)          // the seven default ones still fit the smallest window
-                .background(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).fill(on ? Brand.panel2 : Brand.ink.opacity(hover.v ? 0.06 : 0)))
+                .background(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).fill(raised ? Brand.tile : on ? Brand.panel2 : Brand.ink.opacity(hover.v ? 0.06 : 0))
+                    .shadow(color: .black.opacity(raised ? 0.1 : 0), radius: 4, y: 2))
                 .contentShape(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous))
         }
         .buttonStyle(.plain).onHover { hover.v = $0 }
@@ -228,7 +239,7 @@ private struct RailItem: View {
     @ViewBuilder private var label: some View {
         if wide {
             HStack(spacing: 10) {
-                picture.scaleEffect(entry.isItem ? 0.87 : 0.85).frame(width: 28)
+                picture.scaleEffect(entry.isItem ? 0.87 : 0.85).frame(width: 28).foregroundStyle(raised ? Brand.accentText : on || hover.v ? Brand.ink : Brand.inkSecondary)
                 Text(title).font(Typo.sans(14, on ? .medium : .regular)).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 if let count, count > 0 { Text(count.formatted()).font(Typo.sans(12)).monospacedDigit().foregroundStyle(Brand.inkTertiary) }

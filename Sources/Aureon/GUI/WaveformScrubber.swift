@@ -142,8 +142,8 @@ struct WaveformLineArt: View, Equatable {
 /// position updates, hovering shows the time under the pointer, dragging scrubs, and scrolling over it seeks (a trackpad gesture that starts on
 /// it, or the mouse wheel with ⌥). Any other scrolling is passed on to the page, through `ScrollRouter`.
 struct WaveformScrubber: View {
-    /// `edge` is the bar's, a flat line along its top, and `dial` the front panel's, whatever Seek bar says.
-    enum Style { case bar, stage, line, slim, edge, dial }
+    /// `edge` is the bar's, a flat line along its top, `dial` the front panel's and `pill` the capsule's, whatever Seek bar says.
+    enum Style { case bar, stage, line, slim, edge, dial, pill }
 
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var progress: ProgressModel
@@ -163,17 +163,17 @@ struct WaveformScrubber: View {
     /// waveform replaces the thin track with the compact waveform where there is one to replace (the places that already draw a waveform keep theirs).
     private var shown: Style {
         switch (m.look.seekChoice, style) {
-        case (_, .edge), (_, .dial): return style
+        case (_, .edge), (_, .dial), (_, .pill): return style
         case (.line, _): return .slim
         case (.waveform, .slim): return .bar
         default: return style
         }
     }
     private var trackHeight: CGFloat {
-        switch shown { case .edge: 14; case .bar, .slim: 16; case .line: 40; case .stage: 46; case .dial: 44 }
+        switch shown { case .edge: 14; case .bar, .slim: 16; case .line: 40; case .stage: 46; case .dial: 44; case .pill: 20 }
     }
     /// These draw their own position and nothing over it.
-    private var plain: Bool { shown == .slim || shown == .edge || shown == .dial }
+    private var plain: Bool { shown == .slim || shown == .edge || shown == .dial || shown == .pill }
     /// How far above the middle of the track the time under the pointer sits.
     private var tipLift: CGFloat { shown == .line || shown == .stage ? 20 : 16 }
     private var pitch: CGFloat { shown == .bar || shown == .slim ? 3 : 4 }
@@ -195,6 +195,8 @@ struct WaveformScrubber: View {
             ZStack(alignment: .leading) {
                 if shown == .edge {
                     EdgeTrack(width: w, fraction: f, active: enabled && (hoverX.v != nil || dragging.v), enabled: enabled, live: live)
+                } else if shown == .pill {
+                    PillTrack(width: w, fraction: f, enabled: enabled, live: live, tint: tint)
                 } else if shown == .dial {
                     DialTicks(duration: enabled ? dur : 0, light: Theme.current.isLight).equatable().padding(.horizontal, -DialScale.inset)
                     if enabled {

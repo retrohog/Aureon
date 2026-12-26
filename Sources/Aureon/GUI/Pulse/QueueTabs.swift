@@ -89,19 +89,23 @@ struct QueueHistory: View {
     }
 
     private func row(_ e: PlayedEntry) -> some View {
-        Button { m.playAgain(path: e.path) } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(e.title).font(Typo.sans(13, .medium)).foregroundStyle(Brand.ink).lineLimit(1)
-                    Text([e.artist, e.album].filter { !$0.isEmpty }.joined(separator: " · ")).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
+        HStack(spacing: 4) {
+            Button { m.playAgain(path: e.path) } label: {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.title).font(Typo.sans(13, .medium)).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text([e.artist, e.album].filter { !$0.isEmpty }.joined(separator: " · ")).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Text(PlayedLog.age(e.at)).font(Typo.sans(11)).foregroundStyle(Brand.inkTertiary)
                 }
-                Spacer(minLength: 8)
-                Text(PlayedLog.age(e.at)).font(Typo.sans(11)).foregroundStyle(Brand.inkTertiary)
+                .padding(.vertical, 7).contentShape(Rectangle())
             }
-            .padding(.horizontal, 8).padding(.vertical, 7).contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .help("Play again").accessibilityLabel("Play \(e.title) again")
+            if !e.path.contains("://") { TrackButtons(path: e.path) }
         }
-        .buttonStyle(.plain)
-        .help("Play again").accessibilityLabel("Play \(e.title) again")
+        .padding(.horizontal, 8)
     }
 }
 

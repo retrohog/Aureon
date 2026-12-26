@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A colour theme: the surfaces, the ink drawn on them and the accent. Pulse has fourteen colour families (see `ThemeTable`), each with a dark half and a light
+/// A colour theme: the surfaces, the ink drawn on them and the accent. Pulse has fifteen colour families (see `ThemeTable`), each with a dark half and a light
 /// half (AMOLED has only a dark one), and a pure black version of every dark half. Three surfaces carry the layout: the window behind everything (`sidebarRGB`,
 /// also the colour of the top bar and the rail), the main panel (`canvasRGB`, the page itself and the player bar) and the raised surface (`panel2RGB`: cards,
 /// chips, the selected rail item); a fourth step (`surface3RGB`) and the divider colour (`lineRGB`) complete the set. Everything the interface paints with
@@ -137,7 +137,7 @@ struct Theme: Identifiable, Equatable {
     /// The theme used before anything is chosen and when an id is unknown: Graphite.
     static let aureon = families.first { $0.id == "graphite" }!.dark
     /// The family of a new installation. (`aureon` is what unknown ids fall back to.)
-    static let standardFamily = "receiver"
+    static let standardFamily = "cream"
     static let defaultLight = families.first { $0.id == "graphite" }!.light
 
     /// This dark theme on pure black: the window is #000000 and the other surfaces are the family's own, taken most of the way down, so the tint stays.

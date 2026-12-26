@@ -140,7 +140,7 @@ struct NPPlaylistButton: View {
     var sizes = TransportMetrics.bar
     @StateObject private var open = Box(false)
     var body: some View {
-        Button { open.v.toggle() } label: { Image(systemName: "text.badge.plus") }
+        Button { open.v.toggle() } label: { Image(systemName: "plus.circle") }
             .buttonStyle(PlayerIconStyle(sizes: sizes, on: open.v)).disabled(path == nil)
             .help("Add to a playlist").accessibilityLabel("Add to a playlist").layoutProbe("playlistButton")
             .windowPopover(isPresented: Binding(get: { open.v }, set: { open.v = $0 }), edge: .top) { if let path { PlaylistPicker(path: path) } }
@@ -155,6 +155,7 @@ struct PlaylistPicker: View {
     @StateObject private var track = Box<TrackDTO?>(nil)
     @StateObject private var member = Box(Set<String>())
     @StateObject private var changes = Box(0)
+    @StateObject private var looked = Box(false)
 
     private var shown: [PlaylistDTO] {
         let q = query.v.trimmingCharacters(in: .whitespaces)
@@ -173,6 +174,9 @@ struct PlaylistPicker: View {
                 TextField("Find a playlist", text: $query.v).textFieldStyle(.plain).font(Typo.sans(14))
             }
             .padding(.horizontal, 12).frame(height: 36).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Brand.ink.opacity(0.08)))
+            if looked.v, track.v == nil {
+                Text("Playlists hold songs from your library. Add this song's folder to the library first.").font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            }
             Button { newPlaylist() } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "plus").font(Typo.sans(16, .medium)).foregroundStyle(Brand.accentText).frame(width: 40, height: 40)
@@ -218,7 +222,7 @@ struct PlaylistPicker: View {
         let p = path
         Task.detached(priority: .userInitiated) {
             let t = store.track(path: p), ids = store.playlistIDs(containing: p)
-            await MainActor.run { track.v = t; member.v = ids }
+            await MainActor.run { track.v = t; member.v = ids; looked.v = true }
         }
     }
 
@@ -311,8 +315,8 @@ struct NPQueueRow: View {
     let play: () -> Void
     @StateObject private var hover = Box(false)
     var body: some View {
-        Button(action: play) {
-            HStack(spacing: 14) {
+        HStack(spacing: 4) {
+            Button(action: play) { HStack(spacing: 14) {
                 CoverView(image: item.thumb, palette: ArtPalette.fallback(seed: item.album.isEmpty ? item.title : item.album), corner: 8, symbol: item.isStream ? "dot.radiowaves.left.and.right" : "music.note")
                     .frame(width: cover, height: cover)
                 VStack(alignment: .leading, spacing: 1) {
@@ -320,14 +324,14 @@ struct NPQueueRow: View {
                     Text(item.artist.isEmpty ? item.album : item.artist).npFont(13).foregroundStyle(Brand.inkSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-            }
-            .padding(.vertical, 3).padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.09 : 0)))
-            .contentShape(Rectangle())
+            }.contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel("Play \(item.title)")
+            if !item.isStream { TrackButtons(path: item.path, queue: false) }
         }
-        .buttonStyle(.plain).onHover { hover.v = $0 }.animation(Motion.touch, value: hover.v)
+        .padding(.vertical, 3).padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.09 : 0)))
+        .onHover { hover.v = $0 }.animation(Motion.touch, value: hover.v)
         .onAppear { m.requestMetadata(item.id) }
-        .accessibilityLabel("Play \(item.title)")
     }
 }
 
@@ -361,22 +365,22 @@ struct NPShelfCard: View {
     let play: () -> Void
     @StateObject private var hover = Box(false)
     var body: some View {
-        Button(action: play) {
-            HStack(spacing: 12) {
+        HStack(spacing: 4) {
+            Button(action: play) { HStack(spacing: 12) {
                 CoverView(image: item.thumb, palette: ArtPalette.fallback(seed: item.album.isEmpty ? item.title : item.album), corner: 12, symbol: "music.note").frame(width: cover, height: cover)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title).npFont(15.5).lineLimit(1)
                     Text(item.artist.isEmpty ? item.album : item.artist).npFont(13).foregroundStyle(Brand.inkSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-            }
-            .padding(6).frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.12 : 0.06)))
-            .contentShape(Rectangle())
+            }.contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel("Play \(item.title)")
+            if !item.isStream { TrackButtons(path: item.path, queue: false) }
         }
-        .buttonStyle(.plain).onHover { hover.v = $0 }.animation(Motion.touch, value: hover.v)
+        .padding(6).frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.12 : 0.06)))
+        .onHover { hover.v = $0 }.animation(Motion.touch, value: hover.v)
         .onAppear { m.requestMetadata(item.id) }
-        .accessibilityLabel("Play \(item.title)")
     }
 }
 

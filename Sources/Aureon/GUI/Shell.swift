@@ -120,7 +120,7 @@ struct ContentView: View {
     /// The window: the top bar across it, the rail down the left, the main panel (rounded) and, beside it, the queue; the player bar underneath.
     /// Now Playing is the whole window: its page fills it, the bar rests and the rail and player bar are away.
     private var shell: some View {
-        let panel: CGFloat = m.customising || m.showQueue ? QueuePanel.width + 8 : 0
+        let panel: CGFloat = m.customising || m.showQueue ? QueuePanel.width + 8 : 0, edge: CGFloat = m.theme.hasCapsuleBar ? 16 : 8
         let side = m.layout.fittedSidebar(window: windowWidth.v, panel: panel)
         return ZStack(alignment: .top) {
             if m.tab == .player {
@@ -145,8 +145,8 @@ struct ContentView: View {
                         .frame(width: panel, alignment: .leading).clipped()
                         if side != .hidden, m.layout.sidebarRight { PulseRail(wide: side == .wide) }
                     }
-                    .padding(.leading, side == .hidden || m.layout.sidebarRight ? 8 : 0)
-                    .padding(.trailing, side == .hidden || !m.layout.sidebarRight ? 8 : 0)
+                    .padding(.leading, side == .hidden || m.layout.sidebarRight ? edge : 0)
+                    .padding(.trailing, side == .hidden || !m.layout.sidebarRight ? edge : 0)
                     // opacity only: the cover and waveform fly between the bar and Now Playing, and a sliding bar would drag them along
                     PlayerBar().transition(.opacity)
                 }
@@ -235,8 +235,8 @@ struct QueuePanel: View {
     var body: some View {
         QueueView(dropping: false, onClose: { withAnimation(.smooth(duration: 0.28)) { m.showQueue = false } })
             .frame(width: Self.width).frame(maxHeight: .infinity)
-            .background(Brand.canvas)
-            .clipShape(RoundedRectangle(cornerRadius: Metrics.panelRadius, style: .continuous))
+            .background(Brand.sheet)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.sheetRadius, style: .continuous))
             .layoutProbe("queue.panel")
     }
 }
@@ -288,7 +288,7 @@ struct DJSwitch: View {
 
 struct QueueView: View {
     @EnvironmentObject var m: PlayerModel
-    @StateObject private var sel = Box(Set<UUID>())
+    @StateObject private var dragged = Box<UUID?>(nil)
     var dropping = false
     var onClose: (() -> Void)? = nil
 
@@ -333,26 +333,28 @@ struct QueueView: View {
     }
 
     private var list: some View {
-        List(selection: $sel.v) {
-            ForEach(m.items) { item in
-                QueueRow(item: item, playing: m.isActive && item.id == m.status.trackID, paused: m.status.state == .paused)
-                    .tag(item.id)
-                    // a plain list already keeps 8 points at either side
-                    .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .contextMenu {
-                        Button("Play") { m.play(item.id) }
-                        Button("Remove") { m.remove(ids: sel.v.contains(item.id) ? sel.v : [item.id]) }
-                    }
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity.combined(with: .move(edge: .leading))))
+        ScrollView {
+            LazyVStack(spacing: 2) {
+                ForEach(m.items) { item in
+                    QueueRow(item: item, playing: m.isActive && item.id == m.status.trackID, paused: m.status.state == .paused)
+                        .contextMenu { menu(item) }
+                        .reorders(item.id, dragged: dragged) { id in withAnimation(Motion.glide) { m.moveInQueue(id, onto: item.id) } }
+                        .transition(.opacity)
+                }
             }
-            .onMove { from, to in withAnimation(.snappy(duration: 0.28)) { m.move(from: from, to: to) } }
-            .onDelete { m.remove(at: $0) }
+            .padding(.horizontal, 8).padding(.bottom, 8)
         }
-        .listStyle(.plain).scrollContentBackground(.hidden)
         .animation(.snappy(duration: 0.3), value: m.items.map(\.id))
-        .onDeleteCommand { withAnimation(.snappy) { m.remove(ids: sel.v); sel.v = [] } }
+    }
+
+    @ViewBuilder private func menu(_ item: QueueItem) -> some View {
+        let i = m.items.firstIndex { $0.id == item.id } ?? 0
+        Button("Play") { m.play(item.id) }
+        Button("Move Up") { withAnimation(Motion.glide) { m.moveInQueue(item.id, by: -1) } }.disabled(i == 0)
+        Button("Move Down") { withAnimation(Motion.glide) { m.moveInQueue(item.id, by: 1) } }.disabled(i + 1 >= m.items.count)
+        if !item.isStream { Menu("Add to Playlist") { PlaylistChoiceItems { m.library.store?.track(path: item.path).map { [$0] } ?? [] } } }
+        Divider()
+        Button("Remove") { withAnimation(.snappy) { m.remove(ids: [item.id]) } }
     }
 
     private func openPanel() {
@@ -388,6 +390,7 @@ struct QueueRow: View {
                 Text(subtitle).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if !item.isStream { TrackButtons(path: item.path, queue: false) }
             if hover.v {
                 Button { withAnimation(.snappy) { m.remove(ids: [item.id]) } } label: { Image(systemName: "minus.circle").font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary) }
                     .buttonStyle(.plain).help("Remove from the queue").accessibilityLabel("Remove \(item.title)")

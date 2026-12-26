@@ -52,6 +52,7 @@ struct CreditedTrackDTO: Codable, Identifiable, Hashable {
     var trackNumber: Int?
     var discNumber: Int?
     var roles: [CreditRoleDTO]
+    var path: String?
 }
 
 /// One record (or loose track) the person is credited on, within one category.
@@ -179,7 +180,7 @@ extension LibraryStore {
                     for r in roles where !rec.roles.contains(r) { rec.roles.append(r) }
                     if rec.artists.isEmpty { rec.artists = artists }
                     if rec.tracks[tid] == nil { rec.order.append(tid) }
-                    rec.tracks[tid] = CreditedTrackDTO(id: tid, title: title, trackNumber: number, discNumber: disc, roles: roles)
+                    rec.tracks[tid] = CreditedTrackDTO(id: tid, title: title, trackNumber: number, discNumber: disc, roles: roles, path: str(t, "path"))
                     perCategory[cat, default: [:]][rid] = rec
                 }
 

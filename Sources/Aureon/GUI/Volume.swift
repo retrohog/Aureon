@@ -72,19 +72,21 @@ struct VolumeSlider: View {
     @StateObject private var hover = Box(false)
     @StateObject private var dragging = Box(false)
     @StateObject private var pointerX = Box(CGFloat(0))
+    @Environment(\.barInk) private var bar
     @FocusState private var focused: Bool
     @AppStorage(ScrollVolumeMode.storageKey) private var scrollMode = ScrollVolumeMode.optionOnly.rawValue
     private var mode: ScrollVolumeMode { ScrollVolumeMode(rawValue: scrollMode) ?? .optionOnly }
 
     var body: some View {
         GeometryReader { g in
-            let w = max(1, g.size.width), active = enabled && (hover.v || dragging.v || focused)
+            let w = max(1, g.size.width), active = enabled && (bar != nil || hover.v || dragging.v || focused)
+            let ink = bar?.ink ?? Brand.ink, accent = bar?.accent ?? Brand.accent
             let f = CGFloat(min(1, max(0, value)))
             ZStack(alignment: .leading) {
-                Capsule().fill(Brand.ink.opacity(enabled ? 0.18 : 0.1)).frame(height: 5)
-                if limit < 1 { Capsule().fill(Brand.ink.opacity(0.5)).frame(width: 2, height: 9).offset(x: CGFloat(limit) * w - 1) }   // the safety limit
-                Capsule().fill(enabled ? (active ? Brand.accent : Brand.ink.opacity(0.9)) : Brand.ink.opacity(0.3)).frame(width: max(5, w * f), height: 5)
-                Circle().fill(enabled ? Brand.ink : Brand.ink.opacity(0.3)).frame(width: 13, height: 13)
+                Capsule().fill(ink.opacity(enabled ? 0.18 : 0.1)).frame(height: 5)
+                if limit < 1 { Capsule().fill(ink.opacity(0.5)).frame(width: 2, height: 9).offset(x: CGFloat(limit) * w - 1) }   // the safety limit
+                Capsule().fill(enabled ? (active ? accent : ink.opacity(0.9)) : ink.opacity(0.3)).frame(width: max(5, w * f), height: 5)
+                Circle().fill(enabled ? ink : ink.opacity(0.3)).frame(width: 13, height: 13)
                     .offset(x: min(max(0, w * f - 6.5), w - 13)).opacity(active ? 1 : 0)
             }
             .frame(width: w, height: g.size.height, alignment: .leading)
@@ -134,6 +136,7 @@ struct VolumeControl: View {
     var slider = true
     /// A knob as large as `width` in place of the slider.
     var knob = false
+    @Environment(\.barInk) private var bar
 
     var body: some View {
         let v = Double(m.volume), muted = m.muteMemory.isMuted(m.volume)
@@ -141,7 +144,7 @@ struct VolumeControl: View {
             Button { m.toggleMute() } label: {
                 Image(systemName: !m.hasVolume ? "lock" : (muted ? "speaker.slash" : (v < 0.34 ? "speaker.wave.1" : (v < 0.67 ? "speaker.wave.2" : "speaker.wave.3"))))
             }
-            .buttonStyle(PlayerIconStyle(sizes: sizes, ink: muted ? Brand.caution : nil)).disabled(!m.hasVolume)
+            .buttonStyle(PlayerIconStyle(sizes: sizes, ink: muted ? (bar?.accentText ?? Brand.caution) : nil)).disabled(!m.hasVolume)
             .help(muted ? "Unmute" : "Mute").accessibilityLabel(muted ? "Unmute" : "Mute").layoutProbe("mute")
             if slider {
                 let level = Binding(get: { Double(m.volume) }, set: { m.setVolume(Float($0)) })
@@ -164,11 +167,12 @@ struct VolumeControl: View {
 struct VolumeButton: View {
     @EnvironmentObject var m: PlayerModel
     @StateObject private var open = Box(false)
+    @Environment(\.barInk) private var bar
 
     var body: some View {
         let muted = m.muteMemory.isMuted(m.volume)
         Button { open.v.toggle() } label: { Image(systemName: !m.hasVolume ? "lock" : (muted ? "speaker.slash" : "speaker.wave.2")) }
-            .buttonStyle(PlayerIconStyle(on: open.v, ink: muted ? Brand.caution : nil))
+            .buttonStyle(PlayerIconStyle(on: open.v, ink: muted ? (bar?.accentText ?? Brand.caution) : nil))
             .help("Volume").accessibilityLabel("Volume").accessibilityValue(m.hasVolume ? "\(Int((m.volume * 100).rounded())) percent" : "set on the device").layoutProbe("mute")
             .windowPopover(isPresented: $open.v, edge: .top) {
                 VolumeControl(width: 180).environmentObject(m).padding(12).background(Brand.canvas).foregroundStyle(Brand.ink)

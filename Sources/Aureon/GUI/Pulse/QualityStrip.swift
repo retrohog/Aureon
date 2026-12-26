@@ -249,12 +249,13 @@ struct QualityPill: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.barInk) private var bar
     @State private var hover = false
 
     var body: some View {
         if let input = m.formatTagInput(bitrate: nil) {
             let model = QualityStripModel.make(input)
-            let pal = QualityPalette.colors(light: m.theme.isLight)
+            let light = bar?.isLight ?? m.theme.isLight, pal = QualityPalette.colors(light: light)
             let gold = model.tone == .hiRes || model.tone == .dsd
             // a small stamp (HI-RES); under the pointer it grows to the format and the rates
             HStack(spacing: 7) {
@@ -263,7 +264,7 @@ struct QualityPill: View {
             }
             .foregroundColor(gold ? pal.gold.color : pal.quiet.color)
             .padding(.horizontal, 8).frame(height: 20).fixedSize()
-            .background(Capsule().fill(gold ? Color(pal.gold).opacity(m.theme.isLight ? 0.2 : 0.16) : Color(pal.ink).opacity(0.08)))
+            .background(Capsule().fill(gold ? Color(pal.gold).opacity(light ? 0.2 : 0.16) : Color(pal.ink).opacity(0.08)))
             .contentShape(Capsule())
             .onTapGesture { openSignalPath(m, stage) }
             .onHover { hover = $0 }

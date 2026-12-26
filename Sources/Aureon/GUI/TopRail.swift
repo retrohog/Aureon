@@ -85,11 +85,13 @@ struct PlanetMark: View {
 struct RoundIconStyle: ButtonStyle {
     var on = false
     var size: CGFloat = 36
-    func makeBody(configuration: Configuration) -> some View { Inner(configuration: configuration, on: on, size: size) }
+    var filled = false
+    func makeBody(configuration: Configuration) -> some View { Inner(configuration: configuration, on: on, size: size, filled: filled) }
     private struct Inner: View {
         let configuration: Configuration
         let on: Bool
         let size: CGFloat
+        let filled: Bool
         @StateObject private var hover = Box(false)
         @Environment(\.isEnabled) private var enabled
         var body: some View {
@@ -98,6 +100,7 @@ struct RoundIconStyle: ButtonStyle {
                 .foregroundStyle(on ? Brand.accentText : (hover.v || configuration.isPressed || Theme.current.isLight ? Brand.ink : Brand.inkSecondary).opacity(enabled ? 1 : 0.4))
                 .frame(width: size, height: size)
                 .background(Circle().fill(Brand.ink.opacity(configuration.isPressed ? 0.14 : (hover.v && enabled ? 0.08 : 0))))
+                .background(Circle().fill(Brand.panel2).opacity(filled ? 1 : 0))
                 .overlay(Circle().strokeBorder(Brand.controlEdge, lineWidth: 1))
                 .contentShape(Circle())
                 .animation(Motion.touch, value: hover.v)
@@ -320,6 +323,7 @@ struct OutputChip: View {
             .foregroundStyle(m.quickPanel == anchor || hover.v || Theme.current.isLight ? Brand.ink : Brand.inkSecondary)
             .padding(.horizontal, 14).frame(height: Metrics.pillHeight)
             .background(Capsule().fill(Brand.ink.opacity(m.quickPanel == anchor ? 0.1 : (hover.v ? 0.06 : 0))))
+            .background(Capsule().fill(Brand.panel2).opacity(m.theme.hasCapsuleBar ? 1 : 0))
             .overlay(Capsule().strokeBorder(Brand.controlEdge, lineWidth: 1))
             .contentShape(Capsule())
         }

@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 // The Customise panel: it takes the queue's place beside the page, so every change shows in the real window while it is made.
 
@@ -61,7 +60,7 @@ struct SidebarButton: View {
     var body: some View {
         let hidden = m.layout.sidebarHidden
         Button { m.toggleSidebar() } label: { Image(systemName: m.layout.sidebarRight ? "sidebar.right" : "sidebar.left") }
-            .buttonStyle(IconButtonStyle()).help(hidden ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)")
+            .buttonStyle(RoundIconStyle(size: 36, filled: m.theme.hasCapsuleBar)).help(hidden ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)")
             .accessibilityLabel(hidden ? "Show the sidebar" : "Hide the sidebar").layoutProbe("top.sidebar")
     }
 }
@@ -106,8 +105,8 @@ struct CustomisePanel: View {
         }
         .onChangeCompat(of: m.customiseTab) { _, t in if t == .home, m.tab != .home { m.go(.tab(.home)) } }
         .frame(width: QueuePanel.width).frame(maxHeight: .infinity)
-        .background(Brand.canvas)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.panelRadius, style: .continuous))
+        .background(Brand.sheet)
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.sheetRadius, style: .continuous))
         .layoutProbe("customise.panel")
     }
 
@@ -116,7 +115,7 @@ struct CustomisePanel: View {
         switch m.customiseTab {
         case .window:
             var l = m.layout
-            l.shownSidebar = .icons; l.sidebarRight = d.sidebarRight; l.counts = d.counts
+            l.shownSidebar = d.sidebar; l.sidebarRight = d.sidebarRight; l.counts = d.counts
             l.topAddFolder = d.topAddFolder; l.topDownloads = d.topDownloads; l.topMini = d.topMini
             m.layout = l
         case .home:
@@ -130,7 +129,7 @@ struct CustomisePanel: View {
             k.density = LookSettings.defaults.density; k.textScale = LookSettings.defaults.textScale; k.accentHex = nil
             k.pureBlack = LookSettings.defaults.pureBlack
             m.look = k
-            m.appearance = .dark
+            m.appearance = .system
             m.choose(family: Theme.standardFamily)
         }
     }
@@ -192,29 +191,13 @@ struct ArrangeList<Item: Hashable>: View {
             Button("Move up") { step(it, to: i - 1) }.disabled(i == 0)
             Button("Move down") { step(it, to: i + 1) }.disabled(i + 1 >= items.count)
         }
-        .onDrag {
-            dragged.v = it
-            return NSItemProvider(object: title(it) as NSString)
-        }
-        .onDrop(of: [UTType.text], delegate: ArrangeDrop(target: it, dragged: Binding(get: { dragged.v }, set: { dragged.v = $0 })) { from in
-            withAnimation(Motion.glide) { reorder(Arrange.drag(from, onto: it, in: items)) }
-        })
+        .reorders(it, dragged: dragged) { from in withAnimation(Motion.glide) { reorder(Arrange.drag(from, onto: it, in: items)) } }
     }
 
     private func step(_ it: Item, to i: Int) {
         guard items.indices.contains(i) else { return }
         withAnimation(Motion.glide) { reorder(Arrange.drag(it, onto: items[i], in: items)) }
     }
-}
-
-private struct ArrangeDrop<Item: Hashable>: DropDelegate {
-    let target: Item
-    @Binding var dragged: Item?
-    let move: (Item) -> Void
-    func validateDrop(info: DropInfo) -> Bool { dragged != nil }
-    func dropEntered(info: DropInfo) { if let d = dragged, d != target { move(d) } }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-    func performDrop(info: DropInfo) -> Bool { dragged = nil; return true }
 }
 
 // MARK: - Tabs

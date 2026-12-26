@@ -64,7 +64,8 @@ struct ShuffleRow: View {
 /// The small dot under shuffle and repeat while they are on.
 private struct ModeDot: View {
     let sizes: PlayerSizes
-    var body: some View { Circle().fill(Brand.accent).frame(width: 4, height: 4).offset(y: -(sizes.hit - sizes.icon) / 4).allowsHitTesting(false) }
+    @Environment(\.barInk) private var bar
+    var body: some View { Circle().fill(bar?.accent ?? Brand.accent).frame(width: 4, height: 4).offset(y: -(sizes.hit - sizes.icon) / 4).allowsHitTesting(false) }
 }
 
 /// Repeat: off → all → one.

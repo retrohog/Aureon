@@ -712,9 +712,9 @@ struct SearchSongRow: View {
             Spacer(minLength: 8)
             if QualityMark.make(track: track) != nil { TinyQualityMark(track: track) }
             HStack(spacing: 6) {
-                Button { m.library.onAdd?([track], false) } label: { Image(systemName: "text.badge.plus").font(Typo.sans(13)) }.buttonStyle(.plain).help("Add to queue").accessibilityLabel("Add to queue")
                 HeartButton(path: track.path, size: 13, alwaysVisible: false)
             }.opacity(hover.v ? 1 : 0.0001)
+            TrackButtons(path: track.path, track: track)
             Text(fmtDuration(track.duration)).font(Typo.sans(13, .medium)).monospacedDigit().foregroundStyle(Brand.inkSecondary).frame(width: 46, alignment: .trailing)
         }
         .padding(.horizontal, 8).frame(height: 58)

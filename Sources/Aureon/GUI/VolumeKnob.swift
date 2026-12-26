@@ -31,6 +31,7 @@ struct VolumeKnob: View {
     var limit: Double = 1
     var size: CGFloat = 48
 
+    @Environment(\.barInk) private var bar
     @StateObject private var hover = Box(false)
     /// The level being turned, kept here because a device may round what it is given and small turns would get lost.
     @StateObject private var turning = Box<Double?>(nil)
@@ -40,12 +41,12 @@ struct VolumeKnob: View {
     private var mode: ScrollVolumeMode { ScrollVolumeMode(rawValue: scrollMode) ?? .optionOnly }
 
     var body: some View {
-        let light = Theme.current.isLight, shown = min(1, max(0, turning.v ?? value)), cap = size * 0.7
+        let light = bar?.isLight ?? Theme.current.isLight, accent = bar?.accent ?? Brand.accent, shown = min(1, max(0, turning.v ?? value)), cap = size * 0.7
         ZStack {
-            KnobMarks(lit: (0..<KnobMath.marks).filter { KnobMath.isLit(mark: $0, value: shown) }.count, limit: limit, on: Brand.accent, off: Brand.ink.opacity(0.28)).equatable()
+            KnobMarks(lit: (0..<KnobMath.marks).filter { KnobMath.isLit(mark: $0, value: shown) }.count, limit: limit, on: accent, off: (bar?.ink ?? Brand.ink).opacity(0.28)).equatable()
             KnobCap(light: light).equatable().frame(width: cap, height: cap)
-                .overlay(Circle().strokeBorder(Brand.accentText, lineWidth: 1.5).padding(-2).opacity(focused ? 1 : 0))
-            Capsule().fill(Brand.accent).frame(width: max(2.5, cap * 0.07), height: cap * 0.26).offset(y: -cap * 0.25).rotationEffect(.degrees(KnobMath.angle(for: shown)))
+                .overlay(Circle().strokeBorder(bar?.accentText ?? Brand.accentText, lineWidth: 1.5).padding(-2).opacity(focused ? 1 : 0))
+            Capsule().fill(accent).frame(width: max(2.5, cap * 0.07), height: cap * 0.26).offset(y: -cap * 0.25).rotationEffect(.degrees(KnobMath.angle(for: shown)))
         }
         .frame(width: size, height: size)
         .contentShape(Circle())

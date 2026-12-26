@@ -16,9 +16,9 @@ struct DesignSystemTests {
     // MARK: themes
 
     func everyThemeMeetsContrast() {
-        expect(Theme.families.map(\.name) == ["AMOLED", "Graphite", "Receiver", "Midnight", "Ocean", "Forest", "Mint", "Plum", "Violet", "Rose", "Ember", "Cocoa", "Dune", "Slate"], "fourteen families, AMOLED first")
-        expect(Theme.all.count == 27 && Set(Theme.all.map(\.id)).count == 27, "fourteen dark halves and thirteen light ones, twenty-seven unique ids")
-        expect(Theme.dark.count == 14 && Theme.light.count == 13 && Theme.families.allSatisfy { !$0.dark.isLight && $0.light.isLight && $0.dark.family == $0.id && ($0.hasLight ? $0.light.family == $0.id : $0.light.family == "graphite") }, "every family has a dark half; every one but AMOLED has a light half of its own")
+        expect(Theme.families.map(\.name) == ["AMOLED", "Paper", "Graphite", "Receiver", "Midnight", "Ocean", "Forest", "Mint", "Plum", "Violet", "Rose", "Ember", "Cocoa", "Dune", "Slate"], "fifteen families, AMOLED first")
+        expect(Theme.all.count == 29 && Set(Theme.all.map(\.id)).count == 29, "fifteen dark halves and fourteen light ones, twenty-nine unique ids")
+        expect(Theme.dark.count == 15 && Theme.light.count == 14 && Theme.families.allSatisfy { !$0.dark.isLight && $0.light.isLight && $0.dark.family == $0.id && ($0.hasLight ? $0.light.family == $0.id : $0.light.family == "graphite") }, "every family has a dark half; every one but AMOLED has a light half of its own")
         expect(Theme.families.filter { !$0.hasLight }.map(\.id) == ["amoled"], "only AMOLED is dark only")
         // every half is checked on its own and across the whole brightness slider, every dark half also on pure black, the accent across a spread of picked colours
         let black = Theme.dark.map(\.onPureBlack)
@@ -43,7 +43,13 @@ struct DesignSystemTests {
 
     func defaultThemesAreGraphiteDarkAndLight() {
         expect(Theme.aureon.id == "graphite" && !Theme.aureon.isLight, "Graphite, dark, is what an unknown id falls back to")
-        expect(Theme.families.contains { $0.id == Theme.standardFamily } && Theme.resolve(family: Theme.standardFamily, light: false, pureBlack: false).hasFrontPanel, "Receiver is the standard family")
+        expect(Theme.families.contains { $0.id == Theme.standardFamily } && Theme.resolve(family: Theme.standardFamily, light: false, pureBlack: false).hasCapsuleBar, "Paper is the standard family")
+        for t in Theme.all where t.hasCapsuleBar { for shown in [t, t.withAccent(RGB(0.2, 0.3, 0.9)), t.withAccent(RGB(0.95, 0.9, 0.3))] {
+            let b = shown.barInk
+            expect(b.isLight != t.isLight, "\(t.id): the bar has the colours of the other half")
+            expect(ratio(b.inkRGB, b.fillRGB) >= 7 && ratio(b.softRGB, b.fillRGB) >= 4.5 && ratio(b.accentRGB, b.fillRGB) >= 3 - 1e-9 && ratio(b.accentTextRGB, b.fillRGB) >= 4.5 - 1e-9 && ratio(WCAG.onColor(b.accentRGB), b.accentRGB) >= 4.5, "\(t.id): the bar reads")
+            expect(ratio(t.inkRGB, t.cardRGB) >= 7 && ratio(t.inkSecondaryRGB, t.cardRGB) >= 7 - 1e-9 && ratio(t.inkTertiaryRGB, t.cardRGB) >= 4.5 - 1e-9, "\(t.id): text reads on cards")
+        } }
         expect(Theme.defaultLight.id == "graphite.light" && Theme.defaultLight.isLight && Theme.defaultLight.family == "graphite", "and its light half is the default for day")
         // earlier ids are carried over (the nine-theme names too)
         for (old, new) in [("obsidian", "graphite"), ("obsidian.light", "graphite.light"), ("light", "graphite.light"), ("bespoke", "forest"), ("gruvbox.light", "cocoa.light"),

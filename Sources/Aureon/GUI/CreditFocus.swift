@@ -108,6 +108,7 @@ struct PersonFocusPage: View {
                             Text(t.title).font(Typo.sans(12.5)).lineLimit(1)
                             Spacer()
                             Text(t.roles.map(\.label).joined(separator: ", ")).font(Typo.sans(11)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
+                            if let path = t.path { TrackButtons(path: path) }
                         }
                         .padding(.vertical, 3).padding(.horizontal, 4).contentShape(Rectangle()).onTapGesture { lib.playCredited(trackIDs: [t.id]) }
                     }

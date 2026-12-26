@@ -17,7 +17,7 @@ enum Brand {
     static var rule: Color { Theme.current.ink.opacity(Look.ruleOpacity(light: Theme.current.isLight)) }
     /// The coachline: the accent as a fine pinstripe (the player bar's edge, the playhead, active marks).
     /// The outline of a top-bar control (clear on dark themes; see `Theme.controlEdgeRGB`).
-    static var controlEdge: Color { Theme.current.controlEdgeRGB?.color ?? .clear }
+    static var controlEdge: Color { Theme.current.hasCapsuleBar ? .clear : Theme.current.controlEdgeRGB?.color ?? .clear }
     static var coachline: Color { Theme.current.accent.opacity(0.7) }
     /// A warm copper for cautions and altered signal (instead of orange), fitted to read on the page in every theme.
     static var caution: Color { WCAG.fit(RGB(0.86, 0.52, 0.36), against: Theme.current.backdropLimitRGB, minimum: 4.5).color }
@@ -36,6 +36,9 @@ enum Brand {
     static var window: Color { Theme.current.sidebar }
     static var panel: Color { Theme.current.canvas }
     static var panel2: Color { Theme.current.panel2 }
+    /// The queue and Customise panels, and the tiles of Home. In the Paper theme the page has the window's colour, so these need one of their own.
+    static var sheet: Color { Theme.current.hasCapsuleBar ? Theme.current.cardRGB.color : canvas }
+    static var tile: Color { Theme.current.hasCapsuleBar ? Theme.current.cardRGB.color : panel2 }
 }
 
 /// The system's translucent material, e.g. the sidebar showing the desktop through the window.

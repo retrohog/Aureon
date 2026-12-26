@@ -100,6 +100,59 @@ struct StageInteractionTests {
         return out
     }
 
+    /// Every key has to arrive in the search and in the Soulseek fields, the space too, which is also the key for play and pause.
+    @MainActor func typingReachesTheFields() {
+        guard !NSScreen.screens.isEmpty else { return }
+        let r = makeRig(), s = SoulseekModel.shared, was = (on: s.enabled, page: s.page, query: s.query)
+        defer { LayoutProbe.enabled = false; r.win.orderOut(nil); r.win.contentView = nil; r.m.clear(); s.enabled = was.on; s.page = was.page; s.query = was.query }
+        pump(0.8, r.host)
+        let playing = r.m.status.state
+        func fields(_ v: NSView) -> [NSTextField] { (v as? NSTextField).map { [$0] } ?? v.subviews.flatMap { fields($0) } }
+        func field(_ prompt: String) -> NSTextField? { fields(r.host).first { $0.isEditable && ($0.placeholderString ?? $0.placeholderAttributedString?.string ?? "") == prompt } }
+        func type(_ keys: [(String, UInt16)]) {
+            for (k, code) in keys {
+                for kind in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let e = NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: r.win.windowNumber, context: nil, characters: k, charactersIgnoringModifiers: k, isARepeat: false, keyCode: code) { r.win.sendEvent(e) }
+                }
+                pump(0.25, r.host)          // the first letter opens the Search page, and the field has to keep the keyboard through it
+            }
+        }
+        let words: [(String, UInt16)] = [("s", 1), ("o", 31), (" ", 49), ("w", 13), ("h", 4), ("a", 0), ("t", 17)]
+        if let f = field("Search songs, albums, artists") {
+            expect(r.win.makeFirstResponder(f), "the search takes the keyboard")
+            type(words)
+            expect(r.m.searchText == "so what" && r.m.tab == .search, "the search has what was typed: “\(r.m.searchText)”")
+        } else { expect(false, "the search field is in the window: \(fields(r.host).map { $0.placeholderString ?? "" })") }
+        s.enabled = true; s.page = .search; s.query = ""
+        r.m.tab = .soulseek; pump(0.8, r.host)
+        if let f = field("Search the network") {
+            expect(r.win.makeFirstResponder(f), "the Soulseek search takes the keyboard")
+            type(words)
+            expect(s.query == "so what", "Soulseek has what was typed: “\(s.query)”")
+        } else { expect(false, "the Soulseek field is in the window: \(fields(r.host).map { $0.placeholderString ?? "" })") }
+        expect(r.m.status.state == playing, "the space went into the text, not to the player")
+    }
+
+    /// Dragging a row over another puts it there, in both directions; the song that plays keeps playing.
+    @MainActor func theQueueIsPutInOrder() {
+        setenv("AUREON_NULLSINK", "1", 1)
+        let m = PlayerModel(); stageKeepAlive.append(m)
+        let dir = tempDir("order")
+        m.add(urls: (1...4).map { i in
+            let u = dir.appendingPathComponent("\(i).wav")
+            _ = writeWAV(u, rate: 8000, bits: 16, frames: 8000) { _, _ in 0 }
+            return u
+        })
+        defer { m.clear() }
+        guard m.items.count == 4 else { expect(false, "four songs: \(m.items.count)"); return }
+        let id = m.items.map(\.id)
+        func order() -> [Int] { m.items.compactMap { i in id.firstIndex(of: i.id).map { $0 + 1 } } }
+        m.moveInQueue(id[0], onto: id[2]); expect(order() == [2, 3, 1, 4], "down: \(order())")
+        m.moveInQueue(id[3], onto: id[1]); expect(order() == [4, 2, 3, 1], "up: \(order())")
+        m.moveInQueue(id[3], by: -1); m.moveInQueue(id[0], by: 1); expect(order() == [4, 2, 3, 1], "the ends stay the ends: \(order())")
+        m.moveInQueue(id[3], by: 1); expect(order() == [2, 4, 3, 1], "one step: \(order())")
+    }
+
     @MainActor func theQueueLinesUpAndLeaves() {
         guard !NSScreen.screens.isEmpty else { return }
         let r = makeRig()
@@ -164,5 +217,6 @@ struct StageInteractionTests {
 func stageInteractionTests() -> [(String, TestFn)] {
     let t = StageInteractionTests()
     return [("ui.closeNowPlayingStaysInteractive", { MainActor.assumeIsolated { t.closeNowPlayingStaysInteractive() } }),
+            ("ui.typing", { MainActor.assumeIsolated { t.typingReachesTheFields() } }), ("ui.queueOrder", { MainActor.assumeIsolated { t.theQueueIsPutInOrder() } }),
             ("ui.queuePanel", { MainActor.assumeIsolated { t.theQueueLinesUpAndLeaves() } })]
 }

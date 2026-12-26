@@ -62,7 +62,7 @@ enum SongColumn: String, CaseIterable, Identifiable, Codable {
     static func fitting(_ chosen: [SongColumn], width: CGFloat) -> [SongColumn] {
         func needed(_ c: [SongColumn]) -> CGFloat {
             let fixed = c.reduce(CGFloat(0)) { $0 + ($1.width ?? flexibleMinimum) }
-            return 24 + 26 + flexibleMinimum + fixed + 12 * CGFloat(c.count + 1)
+            return 24 + 26 + flexibleMinimum + fixed + TrackButtons.width + 12 * CGFloat(c.count + 2)
         }
         var c = chosen
         for next in leaving where needed(c) > width { c.removeAll { $0 == next } }
@@ -97,7 +97,7 @@ struct BarOptions: Codable, Equatable {
 
 struct WindowLayout: Codable, Equatable {
     /// Wide or icons; `sidebarHidden` keeps the choice while the sidebar is away.
-    var sidebar = SidebarSize.icons
+    var sidebar = SidebarSize.wide
     var sidebarHidden = false
     var sidebarRight = false
     var counts = true
@@ -117,7 +117,8 @@ struct WindowLayout: Codable, Equatable {
     var corners = CornerStyle.soft
 
     static let homeCoverRange = 0.8...1.6
-    static let wideWidth: CGFloat = 216
+    /// With the margins of its card in the Paper theme.
+    static var wideWidth: CGFloat { Theme.current.hasCapsuleBar ? 248 : 216 }
     /// Read by `Metrics` while views are built. Written on the main thread by `PlayerModel`.
     nonisolated(unsafe) static var current = WindowLayout()
 
@@ -133,7 +134,7 @@ struct WindowLayout: Codable, Equatable {
         }
         let d = WindowLayout()
         let size = (try? c.decode(SidebarSize.self, forKey: .sidebar)) ?? d.sidebar
-        sidebar = size == .hidden ? .icons : size
+        sidebar = size == .hidden ? d.sidebar : size
         sidebarHidden = flag(.sidebarHidden, false); sidebarRight = flag(.sidebarRight, false); counts = flag(.counts, true)
         topAddFolder = flag(.topAddFolder, true); topDownloads = flag(.topDownloads, true); topMini = flag(.topMini, true)
         homeOrder = list(.homeOrder, d.homeOrder); homeHidden = list(.homeHidden, d.homeHidden)
@@ -185,7 +186,9 @@ struct WindowLayout: Codable, Equatable {
     }
     func save(_ d: UserDefaults = .standard) { if let data = try? JSONEncoder().encode(self) { d.set(data, forKey: Self.key) } }
     static func initial() -> WindowLayout {
-        let l = RailLayout.persists ? load() : WindowLayout()
+        var l = RailLayout.persists ? load() : WindowLayout()
+        // the tests measure the window with the narrow sidebar, and ask for the wide one where it is what they are about
+        if ProcessInfo.processInfo.environment["AUREON_TESTING"] != nil { l.sidebar = .icons }
         current = l
         return l
     }
@@ -218,15 +221,15 @@ struct SavedLayout: Codable, Equatable, Identifiable {
 
 /// The arrangements that come with the app. They move the window's parts and leave Home, the columns and the corners as they are.
 enum LayoutPreset: String, CaseIterable, Identifiable {
-    case standard, browse, queue, music
+    case standard, compact, queue, music
     var id: String { rawValue }
-    var title: String { switch self { case .standard: "Standard"; case .browse: "Browse"; case .queue: "Queue open"; case .music: "Just music" } }
-    var icon: String { switch self { case .standard: "macwindow"; case .browse: "sidebar.left"; case .queue: "sidebar.right"; case .music: "rectangle" } }
+    var title: String { switch self { case .standard: "Standard"; case .compact: "Icons only"; case .queue: "Queue open"; case .music: "Just music" } }
+    var icon: String { switch self { case .standard: "macwindow"; case .compact: "sidebar.left"; case .queue: "sidebar.right"; case .music: "rectangle" } }
     var opensQueue: Bool { self == .queue }
 
     func applied(to l: WindowLayout) -> WindowLayout {
         var n = l
-        n.shownSidebar = switch self { case .standard, .queue: .icons; case .browse: .wide; case .music: .hidden }
+        n.shownSidebar = switch self { case .standard: .wide; case .compact, .queue: .icons; case .music: .hidden }
         let quiet = self == .music
         n.topAddFolder = !quiet; n.topDownloads = !quiet; n.topMini = true
         var bar = BarOptions()

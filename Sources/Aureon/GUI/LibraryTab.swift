@@ -164,8 +164,8 @@ struct LibraryPage: View {
             if tab == .albums || tab == .artists {
                 HStack(spacing: 2) {
                     if tab == .albums { viewToggle("books.vertical", "Shelf", on: shelved) { update { $0.shelf = true } } }
-                    viewToggle("square.grid.2x2", "Grid", on: !shelved && !opts.list) { update { $0.shelf = nil; $0.list = false } }
-                    viewToggle("list.bullet", "List", on: !shelved && opts.list) { update { $0.shelf = nil; $0.list = true } }
+                    viewToggle("square.grid.2x2", "Grid", on: !shelved && !opts.list) { update { $0.shelf = false; $0.list = false } }
+                    viewToggle("list.bullet", "List", on: !shelved && opts.list) { update { $0.shelf = false; $0.list = true } }
                 }.padding(3).background(Capsule().fill(Brand.panel2))
                 if !shelved && !opts.list {
                     ValueSlider(value: Binding(get: { opts.size }, set: { v in update { $0.size = v } }), in: 0...1).controlSize(.mini).frame(width: 70).help("Cover size")
@@ -333,6 +333,7 @@ struct LibraryPage: View {
             RuleButton(title: "Play", symbol: "play.fill", filled: true) { lib.onReplace?(tracks) }
             RuleButton(title: "Shuffle", symbol: "shuffle") { lib.onReplace?(tracks.shuffled()) }
             RuleButton(title: "Add", symbol: "text.badge.plus") { lib.onAdd?(tracks, false) }
+            AddAllToPlaylist(tracks: tracks)
         }
     }
 
@@ -357,6 +358,7 @@ struct LibraryPage: View {
                         Spacer()
                         RuleButton(title: "Play", symbol: "play.fill", filled: true) { lib.onReplace?(g.tracks) }
                         RuleButton(title: "Add", symbol: "text.badge.plus") { lib.onAdd?(g.tracks, false) }
+                        AddAllToPlaylist(tracks: g.tracks)
                     }
                     ForEach(g.tracks) { t in
                         HStack(spacing: 8) {
@@ -364,8 +366,10 @@ struct LibraryPage: View {
                             Text(t.movementTitle ?? t.title).font(Typo.sans(13)).lineLimit(1)
                             Spacer()
                             Text(fmtDuration(t.duration)).font(Typo.mono(11.5)).foregroundStyle(Brand.inkSecondary)
+                            TrackButtons(path: t.path, track: t)
                         }
                         .padding(.vertical, 3).padding(.horizontal, 4).contentShape(Rectangle()).onTapGesture { lib.onReplace?([t]) }
+                        .contextMenu { TrackMenu(tracks: [t]) }
                     }
                 }
                 .padding(12).panel(radius: 14)
@@ -549,6 +553,7 @@ struct ArtistDetail: View {
                             RuleButton(title: "Play", symbol: "play.fill", filled: true) { m.library.onReplace?(tracks) }
                             RuleButton(title: "Shuffle", symbol: "shuffle") { m.library.onReplace?(tracks.shuffled()) }
                             RuleButton(title: "Add to Queue", symbol: "text.badge.plus") { m.library.onAdd?(tracks, false) }
+                            AddAllToPlaylist(tracks: tracks)
                             RuleButton(title: "Credits", symbol: "person.text.rectangle") { m.library.openPerson(id) }
                         }.padding(.top, 8)
                     }
@@ -614,7 +619,7 @@ struct AlbumListRow: View {
         .padding(.horizontal, 8).padding(.vertical, 4).contentShape(Rectangle())
         .background(Rectangle().fill(Brand.ink.opacity(hover.v ? 0.05 : 0))).overlay(alignment: .bottom) { Rule(strength: 0.5) }
         .onHover { hover.v = $0 }.onTapGesture(perform: open).onAppear { art.load(album) }
-        .contextMenu { RailPinButton(entry: .album(id: album.id, name: album.title)) }
+        .contextMenu { AlbumMenu(album: album) }
     }
 }
 
@@ -654,14 +659,24 @@ struct AlbumCard: View {
         .onTapGesture(perform: open)
         .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover.v = h } }
         .onAppear { art.load(album) }
-        .contextMenu {
-            Button("Play") { play() }
-            Button("Add to Queue") { if let s = m.library.store { m.library.onAdd?(s.tracks(releaseID: album.id), false) } }
-            RailPinButton(entry: .album(id: album.id, name: album.title))
-        }
+        .contextMenu { AlbumMenu(album: album) }
     }
 
     private func play() { if let s = m.library.store { m.library.onReplace?(s.tracks(releaseID: album.id)) } }
+}
+
+/// The right-click menu of an album, wherever its cover is shown.
+struct AlbumMenu: View {
+    @EnvironmentObject var m: PlayerModel
+    let album: ReleaseDTO
+    private func tracks() -> [TrackDTO] { m.library.store?.tracks(releaseID: album.id) ?? [] }
+    var body: some View {
+        Button("Play") { m.library.onReplace?(tracks()) }
+        Button("Play Next") { m.playNext(tracks()) }
+        Button("Add to Queue") { m.library.onAdd?(tracks(), false) }
+        Menu("Add to Playlist") { PlaylistChoiceItems { tracks() } }
+        RailPinButton(entry: .album(id: album.id, name: album.title))
+    }
 }
 
 struct AlbumDetail: View {
@@ -706,6 +721,7 @@ struct AlbumDetail: View {
                 .buttonStyle(PlayKeyStyle(size: 52)).help("Play").accessibilityLabel("Play")
             Button { m.library.onReplace?(tracks.shuffled()) } label: { Image(systemName: "shuffle") }.buttonStyle(RoundIconStyle(size: 44)).help("Shuffle").accessibilityLabel("Shuffle")
             Button { m.library.onAdd?(tracks, false) } label: { Image(systemName: "text.badge.plus") }.buttonStyle(RoundIconStyle(size: 44)).help("Add to queue").accessibilityLabel("Add to queue")
+            AddAllToPlaylist(tracks: tracks, round: true)
             Spacer(minLength: 0)
         }
     }
@@ -760,6 +776,8 @@ struct SongList: View {
     /// The letter groups are expensive for a big library: computed once per list, not on every redraw (the player state redraws this view often).
     @StateObject private var groups = Box<(key: Int, value: [(letter: String, items: [TrackDTO])])?>(nil)
     @StateObject private var width = Box<CGFloat>(1000)
+    @StateObject private var dragged = Box<String?>(nil)
+    @EnvironmentObject private var c: CollectionsModel
 
     /// The chosen columns are for the Songs page (the list with a header); albums, playlists and results keep their own.
     private var columns: [SongColumn] { sortHeader ? SongColumn.fitting(m.layout.shownColumns, width: width.v) : (numbered || !showArtist ? [] : SongColumn.standard) }
@@ -792,7 +810,13 @@ struct SongList: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { w in if sortHeader { width.v = w } }
     }
 
-    private func row(_ t: TrackDTO, shown i: Int, at known: Int?, playingPath: String?, _ columns: [SongColumn]) -> some View {
+    @ViewBuilder private func row(_ t: TrackDTO, shown i: Int, at known: Int?, playingPath: String?, _ columns: [SongColumn]) -> some View {
+        let song = plainRow(t, shown: i, at: known, playingPath: playingPath, columns)
+        if let id = playlistID { song.reorders(t.id, dragged: dragged) { from in withAnimation(Motion.glide) { c.move(from, onto: t.id, in: id) } } }
+        else { song }
+    }
+
+    private func plainRow(_ t: TrackDTO, shown i: Int, at known: Int?, playingPath: String?, _ columns: [SongColumn]) -> some View {
         // the position in the whole list is only needed when something is clicked
         func index() -> Int { known ?? tracks.firstIndex { $0.id == t.id } ?? i }
         return SongRow(track: t, index: i + 1, showArtist: showArtist, numbered: numbered, playing: playingPath == t.path, columns: columns) { m.play(tracks: tracks, at: index()) }
@@ -824,6 +848,7 @@ struct SongList: View {
                 if let key = c.sort { col(c == .added ? "Added" : (c == .size ? "Size" : c.title), key, width: c.width, trailing: c.trailing) }
                 else { Color.clear.frame(width: c.width, height: 1) }
             }
+            Color.clear.frame(width: TrackButtons.width, height: 1)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Rule(strength: 0.6) }
@@ -861,6 +886,7 @@ struct SongRow: View {
                 cell(.quality)
                 cell(.time)
             }
+            TrackButtons(path: track.path, track: track)
         }
         .padding(.horizontal, 12).frame(height: Look.current.density.rowHeight)
         .background {

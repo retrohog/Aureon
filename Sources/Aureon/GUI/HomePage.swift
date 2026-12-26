@@ -21,7 +21,9 @@ struct HomePage: View {
         }
         .underChrome(chrome, inset: inset)
         .background(alignment: .top) {
-            LinearGradient(colors: [m.hero.palette.accent.color.opacity(m.layout.coverTint ? 0.22 : 0), .clear], startPoint: .top, endPoint: .bottom).frame(height: 300).allowsHitTesting(false)
+            // the Paper page has no edge of its own, so its tint starts from nothing
+            let tint = m.hero.palette.accent.color.opacity(m.layout.coverTint ? (m.theme.hasCapsuleBar ? 0.12 : 0.22) : 0)
+            LinearGradient(colors: m.theme.hasCapsuleBar ? [.clear, tint, .clear] : [tint, .clear], startPoint: .top, endPoint: .bottom).frame(height: 300).allowsHitTesting(false)
         }
         .onAppear { home.load(l.store, tracks: l.stats.tracks) }
         .onChangeCompat(of: l.stats.tracks) { _, n in home.load(l.store, tracks: n) }
@@ -156,7 +158,7 @@ struct QuickTile: View {
             }
         }
         .frame(height: 56)
-        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(hover.v ? Brand.ink.opacity(0.12) : Brand.panel2))
+        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(hover.v ? Brand.ink.opacity(0.12) : Brand.tile))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { m.tab = .albums; m.library.selectedID = album.id }

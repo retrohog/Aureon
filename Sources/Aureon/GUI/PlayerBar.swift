@@ -4,8 +4,8 @@ import SwiftUI
 /// middle of the window, and lyrics, queue, output, sleep timer and volume on the right. It sits on the window's colour, with no frame.
 struct PlayerBar: View {
     @EnvironmentObject var m: PlayerModel
-    static var height: CGFloat { Theme.current.hasFrontPanel ? ReceiverPlan.height : Metrics.playerBarHeight }
-    static let bottomInset: CGFloat = 0
+    static var height: CGFloat { Theme.current.hasFrontPanel ? ReceiverPlan.height : Theme.current.hasCapsuleBar ? CapsuleBar.height : Metrics.playerBarHeight }
+    static var bottomInset: CGFloat { Theme.current.hasCapsuleBar ? CapsuleBar.below : 0 }
     /// The space the bar takes at the bottom of the window, for panels that have to stop above it.
     static var reserved: CGFloat { height + bottomInset }
 
@@ -46,7 +46,7 @@ struct PlayerBar: View {
     }
 
     var body: some View {
-        if m.theme.hasFrontPanel { ReceiverBar() } else { bar }
+        if m.theme.hasFrontPanel { ReceiverBar() } else if m.theme.hasCapsuleBar { CapsuleBar() } else { bar }
     }
 
     private var bar: some View {
@@ -116,6 +116,9 @@ struct NowPlayingSummary: View {
     var showsHeart = true
     var showsAdd = true
     var coverSide = PlayerBar.coverSide
+    /// The cover as the label of a record.
+    var record = false
+    @Environment(\.barInk) private var bar
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -124,8 +127,8 @@ struct NowPlayingSummary: View {
         let item = m.focusItem
         HStack(spacing: 12) {
             Button { stage.open(m, reduceMotion: reduceMotion) } label: {
-                CoverView(image: m.hero.image ?? item?.thumb, palette: m.hero.palette, corner: 8, symbol: item?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
-                    .stageMatched(.cover)
+                let art = CoverView(image: m.hero.image ?? item?.thumb, palette: m.hero.palette, corner: record ? 0 : 8, symbol: item?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
+                Group { if record { RecordCover { art } } else { art.stageMatched(.cover) } }
                     .frame(width: coverSide, height: coverSide)
             }
             .buttonStyle(.plain).disabled(item == nil).help("Open Now Playing")
@@ -144,9 +147,9 @@ struct NowPlayingSummary: View {
         let d = m.focusDisplay, item = m.focusItem
         let scale = CGFloat(Look.current.textScale)
         return VStack(alignment: .leading, spacing: 2) {
-            Text(d?.title ?? "Not playing").font(Typo.face(15.5 * scale, Typo.sansWeight(.semibold))).foregroundStyle(HWPanel.readout)
+            Text(d?.title ?? "Not playing").font(Typo.face(15.5 * scale, Typo.sansWeight(.semibold))).foregroundStyle(bar?.ink ?? HWPanel.readout)
             Text(d.map { $0.artist.isEmpty ? (item?.album ?? "") : $0.artist } ?? "Add music or tune a station")
-                .font(Typo.face(13.5 * scale, Typo.sansWeight(.regular))).foregroundStyle(HWPanel.readoutDim)
+                .font(Typo.face(13.5 * scale, Typo.sansWeight(.regular))).foregroundStyle(bar?.soft ?? HWPanel.readoutDim)
         }
         .lineLimit(1).truncationMode(.tail)
     }
@@ -159,13 +162,15 @@ struct BarTime: View {
     let remaining: Bool
     /// Now Playing puts the text on the outer edge of its box, so the times end where the column does.
     var outer = false
+    @Environment(\.barInk) private var bar
 
     var body: some View {
+        let strong = bar?.ink ?? HWPanel.readout, dim = bar?.soft ?? HWPanel.readoutDim
         let live = m.status.sourceInfo?.isLive == true && m.isActive
         let dur = max(progress.duration, 0.001), pos = m.scrub ?? progress.position
         Group {
-            if live { Text(remaining ? "" : "ON AIR").foregroundStyle(HWPanel.readoutDim) }
-            else { Text(remaining ? (m.layout.bar.timeLeft ? "-" + clock(max(0, dur - pos)) : clock(dur)) : clock(pos)).foregroundStyle(remaining ? HWPanel.readoutDim : HWPanel.readout) }
+            if live { Text(remaining ? "" : "ON AIR").foregroundStyle(dim) }
+            else { Text(remaining ? (m.layout.bar.timeLeft ? "-" + clock(max(0, dur - pos)) : clock(dur)) : clock(pos)).foregroundStyle(remaining ? dim : strong) }
         }
         .font(Typo.sans(12.5, .medium)).monospacedDigit().fixedSize().frame(minWidth: 36, alignment: remaining != outer ? .leading : .trailing)
         .accessibilityHidden(true)

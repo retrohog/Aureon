@@ -356,23 +356,34 @@ extension PulseTests {
             let r = start(values)
             expect(r.family == family && r.mode == mode && r.pureBlack == black, "\(what): \(r)")
         }
-        check([:], "receiver", .dark, "a fresh install is Receiver, dark")
-        check(["aureon.appearance": "light"], "receiver", .light, "and keeps a mode that was saved")
-        check([PlayerModel.familyKey: "graphite", "aureon.appearance": "system"], "receiver", .system, "the old standard becomes the new one, once")
-        check(["aureon.appearance": "dark", "aureon.darkTheme": "graphite"], "receiver", .dark, "also from the earlier builds")
+        check([:], "cream", .system, "a fresh install is Paper and follows the system")
+        check(["aureon.appearance": "light"], "cream", .light, "and keeps a mode that was saved")
+        check([PlayerModel.familyKey: "graphite", "aureon.appearance": "system"], "graphite", .system, "a saved family is kept")
+        check(["aureon.appearance": "dark", "aureon.darkTheme": "graphite"], "graphite", .dark, "also from the earlier builds")
         check(["aureon.appearance": "dark", "aureon.darkTheme": "amoled"], "amoled", .dark, "AMOLED is the AMOLED theme")
         for f in ["midnight", "forest", "plum", "cocoa"] { check(["aureon.appearance": "dark", "aureon.darkTheme": f], f, .dark, "\(f) keeps its name") }
-        check(["aureon.appearance": "light", "aureon.lightTheme": "stone", "aureon.darkTheme": "plum"], "receiver", .light, "Stone was Graphite, light")
+        check(["aureon.appearance": "light", "aureon.lightTheme": "stone", "aureon.darkTheme": "plum"], "graphite", .light, "Stone was Graphite, light")
         check(["aureon.appearance": "light", "aureon.lightTheme": "sage"], "forest", .light, "Sage is Forest, light")
         check(["aureon.appearance": "light", "aureon.lightTheme": "paper"], "cocoa", .light, "Paper is Cocoa, light")
         check(["aureon.appearance": "system", "aureon.darkTheme": "plum", "aureon.lightTheme": "sage"], "plum", .system, "Auto keeps the dark choice's family")
         check(["aureon.theme": "nord"], "midnight", .dark, "the first versions' ids are carried over")
         check([PlayerModel.familyKey: "cocoa", "aureon.appearance": "system", "aureon.darkTheme": "plum"], "cocoa", .system, "a saved family wins over old keys")
-        check([PlayerModel.familyKey: "nonsense"], "receiver", .dark, "an unknown family falls back")
+        check([PlayerModel.familyKey: "nonsense"], "cream", .system, "an unknown family falls back")
+        // the new look replaces whatever was chosen before it, once
         let name = "aureon.test.themes.\(UUID().uuidString)", d = UserDefaults(suiteName: name)!
         defer { d.removePersistentDomain(forName: name) }
-        d.set("graphite", forKey: PlayerModel.familyKey); d.set(true, forKey: PlayerModel.receiverKey)
-        expect(PlayerModel.startingTheme(defaults: d, environmentTheme: nil).family == "graphite", "Graphite chosen since then stays")
+        d.set("midnight", forKey: PlayerModel.familyKey); d.set("dark", forKey: "aureon.appearance")
+        var layout = WindowLayout(); layout.shownSidebar = .icons; layout.shownSidebar = .hidden; layout.counts = false; layout.save(d)
+        var look = LookSettings(); look.accentHex = "3FA7FF"; look.textScale = 1.2; look.save(d)
+        d.set(try? JSONEncoder().encode([Tab.albums.rawValue: ViewOptions(sort: .year)]), forKey: "aureon.viewOptions")
+        NewLook.apply(to: d)
+        let start2 = PlayerModel.startingTheme(defaults: d, environmentTheme: nil), after = WindowLayout.load(d), kept = LookSettings.load(d, environment: [:])
+        expect(start2 == ("cream", .system, false), "an update opens in the new look and follows the system: \(start2)")
+        expect(after.shownSidebar == .wide && !after.counts && kept.accentHex == nil && kept.textScale == 1.2, "with the wide sidebar and its own accent; other choices stay")
+        let albums = d.data(forKey: "aureon.viewOptions").flatMap { try? JSONDecoder().decode([String: ViewOptions].self, from: $0) }?[Tab.albums.rawValue]
+        expect(albums?.shelf == true && albums?.sort == .year && ViewOptions.defaults(for: .albums).shelf == true, "albums stand on the shelf, in the order that was chosen")
+        d.set("graphite", forKey: PlayerModel.familyKey); NewLook.apply(to: d)
+        expect(PlayerModel.startingTheme(defaults: d, environmentTheme: nil).family == "graphite", "a theme chosen since then stays")
         // the environment can name a theme for screenshots
         expect(PlayerModel.startingTheme(defaults: UserDefaults(suiteName: "aureon.test.themes.env")!, environmentTheme: Theme.named("plum.light")) == ("plum", .light, false), "AUREON_THEME names a family and mode")
         UserDefaults.standard.removePersistentDomain(forName: "aureon.test.themes.env")

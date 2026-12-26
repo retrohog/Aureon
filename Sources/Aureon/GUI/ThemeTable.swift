@@ -36,6 +36,9 @@ enum ThemeTable {
     static let families: [FamilySpec] = [
         FamilySpec(id: "amoled", name: "AMOLED", blurb: "True black, for OLED screens. Dark only",
                    dark: t(0x000000, 0x0A0A0C, 0x121215, 0x1A1A1E, 0x26262B, 0xF5F5F7, 0xADB1B8, 0x898C92, 0x96C9FE, 0x06070A), light: nil),
+        FamilySpec(id: "cream", name: "Paper", blurb: "Warm cream by day, soft black by night, coral keys",
+                   dark: t(0x1A1A1F, 0x1A1A1F, 0x2E2E35, 0x38373D, 0x38373D, 0xFBF4E6, 0xBDB4A4, 0x9A9284, 0xFF8259, 0x1B1C22),
+                   light: t(0xFAF3E6, 0xFAF3E6, 0xF1E5CE, 0xE8DBC2, 0xE8DBC2, 0x1B1C22, 0x5F5747, 0x746A56, 0xDB5732, 0x0A0A0A)),
         FamilySpec(id: "graphite", name: "Graphite", blurb: "Neutral charcoal with a clear blue",
                    dark: t(0x0D1014, 0x161A1F, 0x1E2227, 0x282C31, 0x34383E, 0xEDEEF1, 0xAFB1B5, 0x84868B, 0x89C3FE, 0x141619),
                    light: t(0xF4F7FB, 0xEEF0F4, 0xE5E8EC, 0xDCDEE2, 0xCBCED2, 0x181B1F, 0x4A4D53, 0x60636A, 0x0065B0, 0xF4F9FE)),

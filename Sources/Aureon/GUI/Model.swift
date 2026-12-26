@@ -264,8 +264,8 @@ final class PlayerModel: ObservableObject {
     static func backdropKey(_ t: Theme) -> String { t.isLight ? t.family + ".light" : t.family }
     func savedBackdrop(for family: String) -> BackdropMode {
         if let e = ProcessInfo.processInfo.environment["AUREON_BACKDROP"], let m = BackdropMode(rawValue: e) { return m }
-        // the night themes open on the sky; the day themes on the quiet wash
-        return defaults.string(forKey: "aureon.backdrop." + family).flatMap(BackdropMode.init(rawValue:)) ?? (family.hasSuffix(".light") || family == "receiver" ? .soft : .starlight)
+        // the night themes open on the sky, the day themes on the quiet wash, and Paper on its plain colour: its page and window are one
+        return defaults.string(forKey: "aureon.backdrop." + family).flatMap(BackdropMode.init(rawValue:)) ?? (family.hasPrefix("cream") ? .off : family.hasSuffix(".light") || family == "receiver" ? .soft : .starlight)
     }
     /// How strong the Album backdrop is (Subtle / Rich / Vivid). One choice for every theme.
     @Published var backdropIntensity: BackdropIntensity = {
@@ -311,25 +311,22 @@ final class PlayerModel: ObservableObject {
     private func followSystem() { if appearance == .system, theme.isLight != systemIsLight() { resolveTheme(persist: false) } }
 
     /// Where the colour family is remembered (the key "aureon.themeFamily" belongs to older versions and held a different kind of id).
-    static let familyKey = "aureon.pulse.family"
-    /// Set once the family that is saved was chosen (or given) since Receiver became the standard one.
-    static let receiverKey = "aureon.receiver.standard"
+    nonisolated static let familyKey = "aureon.pulse.family"
 
     /// The family, mode and pure black switch to start with. A saved Pulse choice wins; a choice from the earlier nine-theme builds is carried over (Graphite
     /// stays Graphite, AMOLED is Graphite on pure black, Stone is Graphite in Light, Sage is Forest in Light, Paper is Cocoa in Light, the other dark themes
-    /// keep their name); with nothing saved it is Receiver, Dark. Graphite was saved for everyone who never chose, so it becomes Receiver once.
+    /// keep their name); with nothing saved it is Paper and follows the system. (`NewLook` has already replaced a choice from before the look changed.)
     static func startingTheme(defaults d: UserDefaults, environmentTheme: Theme?) -> (family: String, mode: AppearanceMode, pureBlack: Bool) {
         if let t = environmentTheme { return (t.family, t.isLight ? .light : .dark, t.pureBlack) }
         let saved = d.string(forKey: "aureon.appearance").flatMap(AppearanceMode.init(rawValue:))
-        func standard(_ f: String) -> String { f == "graphite" && !d.bool(forKey: receiverKey) ? Theme.standardFamily : f }
-        if let f = d.string(forKey: familyKey), Theme.families.contains(where: { $0.id == f }) { return (standard(f), saved ?? .dark, false) }
+        if let f = d.string(forKey: familyKey), Theme.families.contains(where: { $0.id == f }) { return (f, saved ?? .dark, false) }
         let darkID = d.string(forKey: "aureon.darkTheme") ?? d.string(forKey: "aureon.theme")
         let lightID = d.string(forKey: "aureon.lightTheme")
-        guard darkID != nil || lightID != nil else { return (Theme.standardFamily, saved ?? .dark, false) }
+        guard darkID != nil || lightID != nil else { return (Theme.standardFamily, saved ?? .system, false) }
         let mode = saved ?? .dark
         // the half that was showing decides the family: the light choice when the appearance was Light, the dark one otherwise
         let from = Theme.migrated(id: mode == .light ? (lightID ?? darkID) : (darkID ?? lightID), light: mode == .light)
-        return (standard(from.family), mode, from.pureBlack && mode != .light)
+        return (from.family, mode, from.pureBlack && mode != .light)
     }
 
     func resolveTheme(persist: Bool = true) {
@@ -342,7 +339,6 @@ final class PlayerModel: ObservableObject {
         if Self.backdropKey(theme) != previous { restoringBackdrop = true; backdrop = savedBackdrop(for: Self.backdropKey(theme)); restoringBackdrop = false }
         if persist, ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil {
             defaults.set(themeFamily, forKey: Self.familyKey); defaults.set(appearance.rawValue, forKey: "aureon.appearance")
-            if ProcessInfo.processInfo.environment["AUREON_TESTING"] == nil { defaults.set(true, forKey: Self.receiverKey) }
         }
     }
     let navigator = Navigator(start: Place(tab: .player))
@@ -809,6 +805,15 @@ final class PlayerModel: ObservableObject {
     func remove(ids: Set<UUID>) { player.remove(ids: ids); items.removeAll { ids.contains($0.id) } }
     func remove(at offsets: IndexSet) { remove(ids: Set(offsets.map { items[$0].id })) }
     func move(from: IndexSet, to: Int) { player.move(from: from, to: to); items.move(fromOffsets: from, toOffset: to) }
+    /// Puts a song where another one is; the ones between make room.
+    func moveInQueue(_ id: UUID, onto target: UUID) {
+        guard id != target, let from = items.firstIndex(where: { $0.id == id }), let to = items.firstIndex(where: { $0.id == target }) else { return }
+        move(from: IndexSet(integer: from), to: to > from ? to + 1 : to)
+    }
+    func moveInQueue(_ id: UUID, by step: Int) {
+        guard let i = items.firstIndex(where: { $0.id == id }), items.indices.contains(i + step) else { return }
+        moveInQueue(id, onto: items[i + step].id)
+    }
 
     /// Reads tags and the embedded cover with Aureon's own parsers (AVFoundation fills gaps), then looks for a cover online when the file has none.
     private func loadMetadata(_ id: UUID) async {
