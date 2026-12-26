@@ -374,7 +374,7 @@ struct SplashTests {
         expect(!SplashPolicy.enabled(environment: ["AUREON_SNAPSHOT": "/tmp/x.png"], setting: true), "never in a snapshot")
         expect(!SplashPolicy.enabled(environment: ["AUREON_TESTING": "1"], setting: true), "never in tests")
         expect(!SplashPolicy.enabled(environment: [:], setting: false), "the Settings switch")
-        expect(SplashPolicy.duration >= 2.4 && SplashPolicy.duration <= 2.8 && SplashPolicy.hardCap == 4 && SplashPolicy.dissolve >= 0.4 && SplashPolicy.dissolve <= 0.5, "about 2.6 s, capped at 4 s, 0.4 to 0.5 s dissolve")
+        expect(SplashPolicy.duration == 3.2 && SplashPolicy.hardCap == 4.5 && SplashPolicy.dissolve >= 0.4 && SplashPolicy.dissolve <= 0.5, "3.2 s, capped at 4.5 s, 0.4 to 0.5 s dissolve")
         expect(SplashPolicy.reducedHold == 0.6, "Reduce Motion holds the finished mark 0.6 s")
     }
 
@@ -386,153 +386,73 @@ struct SplashTests {
         f.startupDone = true
         expect(f.shouldFinish(elapsed: 2.4), "both done")
         var slow = SplashFinish(); slow.animationDone = true
-        expect(!slow.shouldFinish(elapsed: 3.9) && slow.shouldFinish(elapsed: 4.0), "a start-up that never ends cannot hold it past 4 s")
+        expect(!slow.shouldFinish(elapsed: 4.4) && slow.shouldFinish(elapsed: 4.5), "a start-up that never ends cannot hold it past 4.5 s")
         var early = SplashFinish(); early.startupDone = true
         expect(!early.shouldFinish(elapsed: 1), "quick start-up still lets the animation play")
         var skipped = SplashFinish(); skipped.skipped = true
         expect(skipped.shouldFinish(elapsed: 0.1), "a click or key")
     }
 
+    private func layers(_ l: CALayer) -> [CALayer] { [l] + (l.sublayers ?? []).flatMap(layers) }
+    private func layer(_ scene: SplashScene, _ name: String) -> CALayer? { layers(scene.root).first { $0.name == name } }
+    private func number(_ scene: SplashScene, _ name: String, _ keyPath: String, _ time: Double) -> Double {
+        guard let l = layer(scene, name), let t = scene.tracks.first(where: { $0.layer === l && $0.keyPath == keyPath }) else { return .nan }
+        return (t.value(time) as? NSNumber)?.doubleValue ?? .nan
+    }
+
     func theSceneStartsEmptyAndEndsWithTheName() {
-        let scene = SplashScene()
-        scene.apply(at: 0)
-        let group = scene.root.sublayers!.first { $0.name == "mark" }!
-        let word = scene.tracks.first { $0.layer is CATextLayer && $0.keyPath == "opacity" }!.layer
-        expect(group.opacity == 0 && word.opacity == 0, "starts with nothing on screen")
-        scene.apply(at: SplashPolicy.duration)
-        expect(word.opacity == 1 && group.opacity == 1, "the mark and the name at the end")
+        let scene = SplashScene(light: true, covers: [])
+        let strokes = ["a.loop", "a.stem"] + CableMark.letters.flatMap { l in l.strokes.indices.map { "letter.\(Int(l.start)).\($0)" } }
+        expect(strokes.allSatisfy { layer(scene, $0) != nil }, "every stroke of the name has its layer")
+        expect(strokes.allSatisfy { number(scene, $0, "opacity", 0) == 0 } && number(scene, "plug", "opacity", 0) == 0, "starts with no cable on screen")
+        expect(strokes.allSatisfy { number(scene, $0, "opacity", SplashPolicy.duration) == 1 && number(scene, $0, "strokeEnd", SplashPolicy.duration) > 0.999 }, "the whole name is written at the end")
+        expect(number(scene, "sweep", "opacity", SplashPolicy.duration) == 0 && number(scene, "sparks", "opacity", SplashPolicy.duration) == 0, "and nothing else is left over it")
         expect(scene.image(at: 1.3, scale: 1) != nil && scene.image(at: 2.1, scale: 1)?.width == 520, "a real picture at any moment")
         scene.tearDown()
         expect(scene.root.sublayers?.isEmpty ?? true && scene.tracks.isEmpty, "everything let go")
     }
 
-    private func layer(_ scene: SplashScene, _ name: String) -> CALayer? { scene.root.sublayers?.first { $0.name == "mark" }?.sublayers?.first { $0.name == name } }
-    private func track(_ scene: SplashScene, _ name: String, _ keyPath: String) -> SplashScene.Track? {
-        guard let l = layer(scene, name) else { return nil }
-        return scene.tracks.first { $0.layer === l && $0.keyPath == keyPath }
-    }
-    private func number(_ t: SplashScene.Track?, _ time: Double) -> Double { (t?.value(time) as? NSNumber)?.doubleValue ?? .nan }
-
-    func theLogoNeverMovesAndTheRingIsLayeredAroundThePlanet() {
-        let scene = SplashScene()
-        let group = scene.root.sublayers!.first { $0.name == "mark" }!
-        var seen: Set<String> = []
-        for t in stride(from: 0.0, through: SplashPolicy.duration, by: 0.1) {
-            scene.apply(at: t)
-            seen.insert("\(group.position.x),\(group.position.y)|\(group.transform.m11),\(group.transform.m22)")
-        }
-        expect(seen.count == 1 && group.position.x == SplashScene.planetX, "the planet's position and size never change: \(seen)")
-        expect(!scene.tracks.contains { $0.layer === group && $0.keyPath != "opacity" }, "the mark only fades in: nothing moves or turns it")
-        expect(!scene.tracks.contains { $0.keyPath == "transform" }, "nothing is rotated")
-        // the layers, bottom to top: the back of the ring is under the planet, the front over it
-        let names = group.sublayers!.map { $0.name ?? "" }
-        func index(_ n: String) -> Int { names.firstIndex(of: n) ?? -1 }
-        let planet = index("planet")
-        expect(planet > 0, "the planet is there")
-        for back in ["ring.back.A.gold", "ring.back.C.gold", "ring.bitmap.back", "head.back", "ring.glow"] { expect(index(back) >= 0 && index(back) < planet, "\(back) is under the planet") }
-        for front in ["ring.front.B.gold", "ring.front.line.1", "ring.bitmap.front", "head.front"] { expect(index(front) > planet, "\(front) is over the planet") }
-        expect(layer(scene, "planet")?.opacity == 1 && layer(scene, "planet")?.contents != nil, "the planet is a whole, opaque picture")
+    func thePlugGoesIntoTheDac() {
+        let click = SplashScene.click
+        // the pin's tip is 75.6 past the plug's start; the DAC's edge is 33 past it once plugged in
+        func gap(_ t: Double) -> Double { SplashScene.boxX(t) - (SplashScene.cableOffset(t) + SplashScene.plugX(t) + 4 + 126 * CableMark.plugScale) }
+        expect(gap(0.75) > 15 && gap(SplashScene.pullBack.1) > gap(0.75), "it waits in front of the socket, then pulls back")
+        expect(gap(click + 0.4) < -35, "and the pin is inside afterwards: \(gap(click + 0.4))")
+        expect(abs(SplashScene.cableOffset(click)) < 0.01 && abs(SplashScene.cableOffset(click - 0.0001)) < 0.1, "no jump at the click")
+        for t in stride(from: click + 0.6, through: SplashPolicy.duration, by: 0.1) { expect(abs(SplashScene.boxX(t) - SplashScene.plugX(t) - 37) < 0.3 && abs(SplashScene.cableOffset(t)) < 0.1, "the DAC stays plugged in while the name is written: t=\(t)") }
+        expect(SplashScene.plugX(0) == CableMark.aEnd && SplashScene.plugX(SplashPolicy.duration) == CableMark.nameEnd, "the plug travels from the a to the end of the name")
     }
 
-    func theRingDrawsItselfIntoAClosedLoop() {
-        let scene = SplashScene()
-        let A = track(scene, "ring.back.A.gold", "strokeEnd") ?? scene.tracks.first { ($0.layer as? CAShapeLayer)?.name == "ring.back.A" && $0.keyPath == "strokeEnd" }
-        func end(_ n: String, _ t: Double) -> Double {
-            number(scene.tracks.first { ($0.layer as? CAShapeLayer)?.name == n && $0.keyPath == "strokeEnd" }, t)
-        }
-        _ = A
-        expect(end("ring.back.A", 0.4) == 0 && end("ring.front.B", 0.4) == 0 && end("ring.back.C", 0.4) == 0, "nothing is drawn at first")
-        for n in ["ring.back.A", "ring.front.B", "ring.back.C"] { expect(end(n, SplashScene.ringDraw.1) == 1 && end(n, SplashPolicy.duration) == 1, "\(n) is complete when the loop closes") }
-        // the pieces draw in turn round the planet: back right, front, back left
-        for t in stride(from: 0.4, through: 1.3, by: 0.02) {
-            if end("ring.front.B", t) > 0 { expect(end("ring.back.A", t) == 1, "the front is drawn after the back right: t=\(t)") }
-            if end("ring.back.C", t) > 0 { expect(end("ring.front.B", t) == 1, "the back left follows the front: t=\(t)") }
-        }
-        // one closed loop: each piece ends where the next begins, and the last ends where the first began
-        let r = (418.0, 103.0, 0.0)
-        func pt(_ phi: Double) -> CGPoint { SplashScene.ringPoint(phi: phi, rx: r.0, ry: r.1, cy: r.2) }
-        func same(_ a: CGPoint, _ b: CGPoint) -> Bool { hypot(a.x - b.x, a.y - b.y) < 0.001 }
-        for (g, h) in [(Double.pi / 2, Double.pi / 2), (3 * Double.pi / 2, 3 * Double.pi / 2), (2 * Double.pi, 0.0)] { expect(same(pt(g), pt(h)), "the pieces meet at \(g)") }
-        let boxes = ["ring.back.A", "ring.front.B", "ring.back.C"].map { n in (scene.tracks.compactMap { $0.layer as? CAShapeLayer }.first { $0.name == n }!.path!.boundingBoxOfPath) }
-        let full = boxes.dropFirst().reduce(boxes[0]) { $0.union($1) }
-        expect(abs(full.width - 2 * 418 * 0.235 * cos(15 * .pi / 180)) < 12 && full.height > 40, "together they go all the way round: \(full)")
-        // it starts hidden, behind the planet, and comes out at the planet's edge
-        let centre = SplashScene.layerPoint(CGPoint(x: 512, y: 566)), radius = 238 * SplashScene.unit
-        let start = SplashScene.headPosition(0)
-        expect(hypot(start.x - centre.x, start.y - centre.y) < radius - 4, "the stroke begins inside the planet's disc, where the planet covers it")
-        let tip = SplashScene.layerPoint(pt(.pi / 2))
-        expect(hypot(tip.x - centre.x, tip.y - centre.y) > radius + 20, "and reaches the open sky past the edge before it crosses the front")
-        // the ring's lines follow with a short stagger
-        let l1 = number(scene.tracks.first { ($0.layer as? CAShapeLayer)?.name == "ring.front.line.1" && $0.keyPath == "strokeEnd" }, 0.8)
-        let l3 = number(scene.tracks.first { ($0.layer as? CAShapeLayer)?.name == "ring.front.line.3" && $0.keyPath == "strokeEnd" }, 0.8)
-        expect(l1 >= l3 && l1 > 0, "the fine lines are drawn a little after the band")
+    func theDacWakesOnTheClick() {
+        let scene = SplashScene(light: false, covers: [])
+        let click = SplashScene.click
+        expect(number(scene, "strip", "opacity", click) == 0 && number(scene, "strip", "opacity", click + 0.2) == 1, "its screen is dark before the click")
+        expect(number(scene, "knob", "transform.rotation.z", click) < 0 && number(scene, "knob", "transform.rotation.z", 2) > 1, "the knob turns up")
+        expect(SplashScene.coverPosition(click, count: 10) == 0 && SplashScene.coverPosition(SplashPolicy.duration, count: 10) == 9, "the screen runs from the first cover to the last")
+        var last = 0.0
+        for t in stride(from: click, through: SplashPolicy.duration, by: 0.02) { let p = SplashScene.coverPosition(t, count: 10); expect(p >= last - 1e-9, "never backwards"); last = p }
     }
 
-    private func bytes(_ img: CGImage) -> [UInt8] {
-        var raw = [UInt8](repeating: 0, count: img.width * img.height * 4)
-        raw.withUnsafeMutableBytes { buf in
-            let ctx = CGContext(data: buf.baseAddress, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: img.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
-        }
-        return raw
-    }
-    /// How many pixels inside the planet's disc (less a 4-point margin) differ between two pictures.
-    private func differencesInDisc(_ a: CGImage, _ b: CGImage) -> Int {
-        let pa = bytes(a), pb = bytes(b), w = a.width, h = a.height
-        let cx = SplashScene.planetX, cy = Double(h) - Double(h) / 2, radius = 238 * SplashScene.unit - 4
-        var count = 0
-        for y in 0..<h {
-            for x in 0..<w where hypot(Double(x) + 0.5 - cx, Double(y) + 0.5 - cy) < radius {
-                let i = (y * w + x) * 4
-                if abs(Int(pa[i]) - Int(pb[i])) > 2 || abs(Int(pa[i + 1]) - Int(pb[i + 1])) > 2 || abs(Int(pa[i + 2]) - Int(pb[i + 2])) > 2 { count += 1 }
-            }
-        }
-        return count
-    }
-
-    func noRingShowsInsideThePlanetWhileItIsBehind() {
-        let scene = SplashScene()
-        guard let reference = scene.image(at: 0.5, scale: 1) else { expect(false, "renders"); return }
-        // the back piece is drawn: it must never show over the planet's face (the front piece has not started)
-        let frontStarts = stride(from: 0.4, through: 1.3, by: 0.01).first { number(scene.tracks.first { ($0.layer as? CAShapeLayer)?.name == "ring.front.B" && $0.keyPath == "strokeEnd" }, $0) > 0 } ?? 0.7
-        var checked = 0
-        for t in stride(from: 0.5, to: frontStarts - 0.01, by: 0.05) {
-            guard let img = scene.image(at: t, scale: 1) else { continue }
-            expect(differencesInDisc(reference, img) == 0, "t=\(t): the ring shows through the planet (\(differencesInDisc(reference, img)) pixels)")
-            checked += 1
-        }
-        expect(checked >= 2, "frames checked: \(checked)")
-        // the front piece appears over the face only once it has been drawn there
-        if let early = scene.image(at: frontStarts - 0.02, scale: 1), let late = scene.image(at: 1.2, scale: 1) {
-            expect(differencesInDisc(reference, early) == 0 && differencesInDisc(reference, late) > 150, "the front arc crosses the face at the end, not at the start")
-            // and the closing back piece (the left side, behind) does not show either: from the front arc's completion to the end of the loop the face is unchanged
-            if let a = scene.image(at: 1.12, scale: 1), let b = scene.image(at: 1.27, scale: 1) {
-                let doneB = number(scene.tracks.first { ($0.layer as? CAShapeLayer)?.name == "ring.front.B" && $0.keyPath == "strokeEnd" }, 1.12)
-                expect(doneB == 1 && differencesInDisc(a, b) == 0, "while the left back piece is drawn, nothing changes on the planet's face")
-            }
+    func everythingStaysInView() {
+        for (light, t) in [(true, 0.75), (true, 1.2), (false, 2.1), (true, SplashPolicy.duration)] {
+            let scene = SplashScene(light: light, covers: [])
+            guard let m = scene.tracks.first(where: { $0.layer === scene.stage && $0.keyPath == "transform" })?.value(t) as? NSValue else { expect(false, "the camera"); return }
+            let c = m.caTransform3DValue
+            func x(_ u: Double) -> Double { u * Double(c.m11) + Double(c.m41) }
+            expect(x(SplashScene.cableOffset(t) - 2.5) >= 0 && x(SplashScene.boxX(t) + Double(SplashScene.boxSize.width)) <= 520, "t=\(t): the a and the DAC are both whole")
         }
     }
 
-    func theStarAndTheNameKeepTheirMoments() {
-        let scene = SplashScene()
-        let starLayer = scene.root.sublayers!.first { $0.contents != nil && $0.bounds.width < 100 && $0.name == nil }!
-        let star = scene.tracks.first { $0.layer === starLayer && $0.keyPath == "position" }!
-        let starOpacity = scene.tracks.first { $0.layer === starLayer && $0.keyPath == "opacity" }!
-        let word = scene.tracks.first { $0.layer is CATextLayer && $0.keyPath == "opacity" }!
-        func x(_ t: Double) -> Double { Double((star.value(t) as! NSValue).pointValue.x) }
-        func o(_ t: Double, _ tr: SplashScene.Track) -> Double { (tr.value(t) as! NSNumber).doubleValue }
-        let closes = SplashScene.ringDraw.1
-        expect(o(closes - 0.05, starOpacity) == 0 && o(closes, starOpacity) == 0, "the star does not appear before the loop is closed")
-        expect(SplashScene.starFlight.0 >= closes && o(SplashScene.starFlight.0 + 0.1, starOpacity) > 0.9, "it leaves the ring just after the loop closes")
-        let tip = SplashScene.scenePoint(SplashScene.ringPoint(phi: .pi / 2, rx: 418, ry: 103, cy: 0))
-        expect(abs(x(SplashScene.starFlight.0) - Double(tip.x)) < 1, "from the ring's right end")
-        expect(x(1.45) < x(1.6) && x(1.6) < x(1.8) && x(1.8) <= x(1.9), "it shoots off to the right")
-        expect(abs(x(2.0) - x(1.9)) < 0.01 && x(1.9) > SplashScene.wordX + 180, "and has arrived, beyond the name")
-        expect(o(1.55, word) == 0 && o(1.95, word) == 1 && o(2.3, word) == 1, "the name pops out after the star leaves")
-        let wipe = scene.tracks.first { $0.layer is CAGradientLayer && $0.keyPath == "transform.scale.x" && $0.layer.name == nil }!
-        func w(_ t: Double) -> Double { (wipe.value(t) as! NSNumber).doubleValue }
-        expect(w(1.6) == 0 && w(1.95) > 0.3 && w(1.95) < 0.95 && w(2.3) >= 1, "the mask wipes it open along the trail")
-        expect(SplashScene.starFlight == (1.4, 1.9) && SplashScene.ringDraw == (0.4, 1.3) && SplashScene.wordReveal == (1.6, 2.3) && SplashScene.planetIn == (0.0, 0.5), "the timeline")
+    func itOpensInTheLookOfTheWindow() {
+        let name = "aureon.splash.test.\(UUID().uuidString)"
+        guard let d = UserDefaults(suiteName: name) else { expect(false, "defaults"); return }
+        defer { d.removePersistentDomain(forName: name) }
+        expect(SplashPolicy.isLight(defaults: d, systemIsLight: true) && !SplashPolicy.isLight(defaults: d, systemIsLight: false), "a first launch follows the Mac")
+        d.set(NewLook.version, forKey: NewLook.key); d.set(Theme.standardFamily, forKey: PlayerModel.familyKey)
+        d.set(AppearanceMode.dark.rawValue, forKey: "aureon.appearance")
+        expect(!SplashPolicy.isLight(defaults: d, systemIsLight: true), "Dark stays dark on a light Mac")
+        d.set(AppearanceMode.light.rawValue, forKey: "aureon.appearance")
+        expect(SplashPolicy.isLight(defaults: d, systemIsLight: false), "and Light stays light")
     }
 
     func runsAndLeavesNothing() {
@@ -619,7 +539,7 @@ struct SplashTests {
 
 func splashTests() -> [(String, TestFn)] {
     return [("ui.splashFlags", { MainActor.assumeIsolated { SplashTests().flagsAndSettingTurnItOff() } }), ("ui.splashFinish", { MainActor.assumeIsolated { SplashTests().endsWhenBothAreDoneOrAtTheCap() } }),
-            ("ui.splashScene", { MainActor.assumeIsolated { SplashTests().theSceneStartsEmptyAndEndsWithTheName() } }), ("ui.splashPlanetRing", { MainActor.assumeIsolated { SplashTests().theLogoNeverMovesAndTheRingIsLayeredAroundThePlanet() } }), ("ui.splashLoop", { MainActor.assumeIsolated { SplashTests().theRingDrawsItselfIntoAClosedLoop() } }), ("ui.splashBehind", { MainActor.assumeIsolated { SplashTests().noRingShowsInsideThePlanetWhileItIsBehind() } }), ("ui.splashTiming", { MainActor.assumeIsolated { SplashTests().theStarAndTheNameKeepTheirMoments() } }), ("ui.splashRun", { MainActor.assumeIsolated { SplashTests().runsAndLeavesNothing() } }),
+            ("ui.splashScene", { MainActor.assumeIsolated { SplashTests().theSceneStartsEmptyAndEndsWithTheName() } }), ("ui.splashPlug", { MainActor.assumeIsolated { SplashTests().thePlugGoesIntoTheDac() } }), ("ui.splashWake", { MainActor.assumeIsolated { SplashTests().theDacWakesOnTheClick() } }), ("ui.splashView", { MainActor.assumeIsolated { SplashTests().everythingStaysInView() } }), ("ui.splashLook", { MainActor.assumeIsolated { SplashTests().itOpensInTheLookOfTheWindow() } }), ("ui.splashRun", { MainActor.assumeIsolated { SplashTests().runsAndLeavesNothing() } }),
             ("ui.splashCap", { MainActor.assumeIsolated { SplashTests().theCapEndsItWhateverTheStartupDoes() } }), ("ui.splashSkip", { MainActor.assumeIsolated { SplashTests().aClickOrKeySkipsIt() } }),
             ("ui.splashReduceMotion", { MainActor.assumeIsolated { SplashTests().reduceMotionHoldsTheMarkAndFades() } }), ("ui.splashNoQuit", { MainActor.assumeIsolated { SplashTests().theSplashClosingNeverQuitsTheApp() } }), ("ui.splashAppWindow", { MainActor.assumeIsolated { SplashTests().theAppWindowIsRequestedWhenNoneOpened() } })]
 }

@@ -278,7 +278,7 @@ A two-deck console on one mixer clock.
 - **Queue panel.** Queue, History (songs played since the app opened) and Output (the device, its rate and the steps from file to speaker).
 - **Quick control panel (⌥⌘D).** Output device list with one-click switching, and exclusive access, volume, gapless / crossfade, levelling, upsampling, equaliser, shuffle and repeat, plus Level speakers and More sound settings.
 - **Sound settings** in five tabs (Output, Conversion, Levels, Headphones & room, Playback), with a bit-perfect strip on top and OFF | ON switches.
-- **Launch animation** (planet, a ring that draws itself closed, a star, the name); skipped by a click or key, optional in Settings, never delays start-up.
+- **Launch animation** (a cable writes the a, plugs into a DAC that shows covers from the library, and writes the rest of the name); skipped by a click or key, optional in Settings, never delays start-up.
 - **Page transitions.** A quick fade in place (or none); nothing slides or zooms.
 - **Waveform scrubber.** The scrubber shows the track's waveform, computed once, cached on disk, and borrowed from the DJ analysis when it exists. The played part keeps at least 4.5:1 contrast against its background (3:1 against the unplayed part) on every theme and backdrop, and a short gold marker shows every seek.
 - **Scroll-wheel on sliders.** Sliders respond to the scroll wheel and trackpad, and custom controls pass scrolling on to the page when they cannot use it. The volume slider changes with **⌥ + scroll** by default (a plain scroll over the bar scrolls the page), in steps of 1 % with no single event above 3 %; Settings can turn it off or limit it to the handle.

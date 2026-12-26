@@ -53,28 +53,15 @@ final class IdleTracker: ObservableObject {
     func rest() { withAnimation(Motion.carpet) { awake = false } }
 }
 
-/// The planet mark: a small world with its orbit, drawn with fine strokes. The only ornament of the interface.
-struct PlanetMark: View {
+/// The mark: the a written by a headphone cable, with its plug. The only ornament of the interface.
+struct MarkView: View {
     var size: CGFloat = 24
     var body: some View {
         Canvas { ctx, sz in
-            let c = CGPoint(x: sz.width / 2, y: sz.height / 2), r = min(sz.width, sz.height) * 0.27
-            let gold = Brand.accentText
-            // the far half of the orbit passes behind the planet, the near half in front
-            let orbit = CGRect(x: c.x - sz.width * 0.46, y: c.y - sz.height * 0.14, width: sz.width * 0.92, height: sz.height * 0.28)
-            var ring = Path(ellipseIn: orbit)
-            ring = ring.applying(CGAffineTransform(translationX: -c.x, y: -c.y).rotated(by: -.pi / 9).translatedBy(x: c.x, y: c.y))
-            ctx.stroke(ring, with: .color(gold.opacity(0.55)), lineWidth: 0.75)
-            let disc = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-            ctx.fill(disc, with: .color(Brand.canvas))
-            ctx.fill(disc, with: .color(gold.opacity(0.14)))
-            ctx.stroke(disc, with: .color(gold), lineWidth: 1)
-            // a fine meridian across the planet, and the moon on the orbit
-            var meridian = Path(); meridian.addArc(center: c, radius: r, startAngle: .degrees(-100), endAngle: .degrees(100), clockwise: false)
-            meridian = meridian.applying(CGAffineTransform(translationX: -c.x, y: -c.y).scaledBy(x: 0.45, y: 1).translatedBy(x: c.x, y: c.y))
-            ctx.stroke(meridian, with: .color(gold.opacity(0.6)), lineWidth: 0.5)
-            let moon = CGPoint(x: c.x + sz.width * 0.40, y: c.y - sz.height * 0.14)
-            ctx.fill(Path(ellipseIn: CGRect(x: moon.x - 1.6, y: moon.y - 1.6, width: 3.2, height: 3.2)), with: .color(gold))
+            let m = CableMark.fitted(in: CGRect(origin: .zero, size: sz))
+            ctx.stroke(Path(m.cable), with: .color(Brand.ink), style: StrokeStyle(lineWidth: m.width, lineCap: .round, lineJoin: .round))
+            ctx.fill(Path(m.grip), with: .color(CableMark.orange.color))
+            ctx.fill(Path(m.pin), with: .color(CableMark.gold.color))
         }
         .frame(width: size, height: size)
         .accessibilityLabel("Aureon")
@@ -126,7 +113,7 @@ struct PulseTopBar: View {
         ZStack {
             HStack(spacing: 0) {
                 Color.clear.frame(width: 92, height: 1)          // room for the window buttons (placed by `WindowChrome`, ending at 78) and clear space after them
-                PlanetMark(size: 28).help("Aureon")
+                MarkView(size: 32).help("Aureon")
                 if !fullWindow { SidebarButton().padding(.leading, 8) }
                 NavButtons().padding(.leading, fullWindow ? 12 : 4)
                 Spacer(minLength: 0)

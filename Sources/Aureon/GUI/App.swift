@@ -233,7 +233,7 @@ extension DemoData {
     _ = NSApplication.shared
     if ProcessInfo.processInfo.environment["AUREON_SPLASH_SHOT"] == "sheet" {
         // twelve frames across the whole animation, as one contact sheet
-        let times = [0.3, 0.5, 0.65, 0.8, 1.0, 1.2, 1.35, 1.5, 1.7, 1.9, 2.2, 2.6]
+        let times = [0.3, 0.6, 0.92, 1.08, 1.14, 1.3, 1.6, 1.9, 2.2, 2.5, 2.8, 3.2]
         let scene = SplashScene()
         let cols = 4, rows = 3, w = 520, h = 320
         if let ctx = CGContext(data: nil, width: cols * w, height: rows * h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {

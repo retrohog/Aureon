@@ -95,6 +95,12 @@ final class ArtCache: @unchecked Sendable {
     func thumbnail(_ hash: String) -> CGImage? { decode(file(hash, "t.jpg"), maxPixel: Self.thumbPixels) }
     func large(_ hash: String) -> CGImage? { decode(file(hash, "l.jpg"), maxPixel: Self.largePixels) }
 
+    /// Up to `count` covers of the library, any of them, for the launch animation.
+    func sample(_ count: Int, maxPixel: Int) -> [CGImage] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: imgDir.path)) ?? []
+        return names.filter { $0.hasSuffix(".t.jpg") }.shuffled().prefix(count).compactMap { decode(imgDir.appendingPathComponent($0), maxPixel: maxPixel) }
+    }
+
     private func decode(_ url: URL, maxPixel: Int) -> CGImage? {
         guard let d = try? Data(contentsOf: url) else { return nil }
         return ImageTools.cgImage(d, maxPixel: maxPixel)

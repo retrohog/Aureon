@@ -1,48 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Aureon app icon: a black record on cream paper, with a coral ringed planet as its label. Full-bleed source; make_icon.swift adds the rounded tile. -->
+  <!-- Aureon app icon: a headphone cable writes the letter a, on white paper. Full-bleed source; make_icon.swift adds the rounded tile. -->
   <defs>
-    <linearGradient id="paper" x1="0" y1="0" x2="0.6" y2="1">
-      <stop offset="0" stop-color="#fdf6e8"/>
-      <stop offset="1" stop-color="#f0dfc0"/>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ece8df"/>
     </linearGradient>
-    <radialGradient id="vinyl" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#33343c"/>
-      <stop offset="1" stop-color="#15161b"/>
-    </radialGradient>
-    <radialGradient id="planet" cx="0.33" cy="0.27" r="0.9">
-      <stop offset="0" stop-color="#ffd9c2"/>
-      <stop offset="0.45" stop-color="#ff8259"/>
-      <stop offset="1" stop-color="#c93a2a"/>
-    </radialGradient>
-    <linearGradient id="ringBack" gradientUnits="userSpaceOnUse" x1="0" y1="-90" x2="0" y2="0">
-      <stop offset="0" stop-color="#cbb893"/>
-      <stop offset="0.45" stop-color="#cbb893"/>
-      <stop offset="1" stop-color="#fff8ea"/>
-    </linearGradient>
-    <clipPath id="front"><rect x="-600" y="-1" width="1200" height="400"/></clipPath>
-    <clipPath id="onPlanet"><circle cx="512" cy="512" r="160"/></clipPath>
-    <filter id="soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="8"/></filter>
-    <path id="ring" fill-rule="evenodd"
-      d="M-280 0A280 90 0 1 0 280 0A280 90 0 1 0 -280 0Z
-         M-207 0A207 49 0 1 0 207 0A207 49 0 1 0 -207 0Z"/>
   </defs>
   <rect width="1024" height="1024" fill="url(#paper)"/>
-  <circle cx="512" cy="512" r="396" fill="url(#vinyl)"/>
-  <g fill="none" stroke="#80838f" stroke-opacity="0.5" stroke-width="5">
-    <circle cx="512" cy="512" r="301"/>
-    <circle cx="512" cy="512" r="329"/>
-    <circle cx="512" cy="512" r="357"/>
-  </g>
-  <path d="M512 512L252 213A396 396 0 0 1 377 140Z" fill="#fff" opacity="0.13"/>
-  <path d="M512 512L772 811A396 396 0 0 1 647 884Z" fill="#fff" opacity="0.1"/>
-  <g transform="translate(512 512) rotate(-20)"><use href="#ring" fill="url(#ringBack)"/></g>
-  <circle cx="512" cy="512" r="160" fill="url(#planet)"/>
-  <!-- the dark edge and shadow of the ring show only where it crosses the planet -->
-  <g clip-path="url(#onPlanet)">
-    <g transform="translate(512 512) rotate(-20)" clip-path="url(#front)">
-      <use href="#ring" fill="#17181d" opacity="0.55" transform="translate(0 21)" filter="url(#soft)"/>
-      <use href="#ring" fill="#17181d" stroke="#17181d" stroke-width="19"/>
+  <g transform="translate(512 512) scale(2.048) translate(-25 -16) scale(.98)">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="-58" cy="20" r="104" stroke="#1b1b22" stroke-width="50"/>
+      <path d="M46 -96V84Q46 128 92 128H112" stroke="#1b1b22" stroke-width="50"/>
+      <path d="M-150 -14A98 98 0 0 1 -58 -80" stroke="#ffffff" stroke-opacity=".28" stroke-width="9"/>
     </g>
+    <rect x="98" y="94" width="58" height="68" rx="14" fill="#ff5a36"/>
+    <path d="M156 112H190V144H156ZM194 112H206V144H194ZM210 112H222Q238 116 238 128T222 144H210Z" fill="#e0a21f"/>
   </g>
-  <g transform="translate(512 512) rotate(-20)" clip-path="url(#front)"><use href="#ring" fill="#fff8ea"/></g>
 </svg>

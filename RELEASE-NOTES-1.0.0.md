@@ -46,7 +46,7 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 ## A new look
 
-Aureon opens in Paper: warm cream pages, a dark player bar and a coral accent, taken from the new icon. It follows your Mac between light and dark. Every other theme is where it was: Settings, Appearance, Colour.
+Aureon opens in Paper: warm cream pages, a dark player bar and a coral accent, like the plug in the new icon. It follows your Mac between light and dark. Every other theme is where it was: Settings, Appearance, Colour.
 
 **The setup comes up once for everyone**, also when you update. Pick a theme, your music folder, your output and your sidebar, or skip it. Your music, playlists and settings stay as they are.
 
@@ -89,7 +89,9 @@ In a narrow window the volume button now opens the slider when there is no room 
 
 ## A new icon
 
-A black record on cream paper, with the planet as its label.
+A headphone cable that writes the letter a, with its plug at the end. The same mark is in the window and in the menu bar.
+
+The launch animation is new too: the cable plugs into a DAC, its screen runs through covers from your own library, and the cable writes the rest of the name. A click or a key skips it, and it can be switched off in Settings, Appearance.
 
 <br/>
 

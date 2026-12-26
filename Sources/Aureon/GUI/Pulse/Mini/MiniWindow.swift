@@ -264,14 +264,12 @@ final class MiniPlayerController: NSObject, NSWindowDelegate, NSPopoverDelegate 
 
     /// The mark drawn as a template image, so the system colours it for the menu bar.
     static let logo: NSImage = {
-        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
-            NSColor.black.setStroke(); NSColor.black.setFill()
-            let c = NSPoint(x: r.midX, y: r.midY)
-            let planet = NSBezierPath(ovalIn: NSRect(x: c.x - 4.6, y: c.y - 4.6, width: 9.2, height: 9.2)); planet.lineWidth = 1.4; planet.stroke()
-            let orbit = NSBezierPath(ovalIn: NSRect(x: c.x - 8.2, y: c.y - 2.4, width: 16.4, height: 4.8)); orbit.lineWidth = 0.9
-            var t = AffineTransform(translationByX: c.x, byY: c.y); t.rotate(byDegrees: 20); t.translate(x: -c.x, y: -c.y)
-            orbit.transform(using: t); orbit.stroke()
-            NSBezierPath(ovalIn: NSRect(x: c.x + 5.3, y: c.y + 2.2, width: 2.6, height: 2.6)).fill()
+        let img = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { r in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let m = CableMark.fitted(in: r)
+            ctx.setLineCap(.round); ctx.setLineJoin(.round); ctx.setLineWidth(m.width)
+            ctx.addPath(m.cable); ctx.strokePath()
+            ctx.addPath(m.grip); ctx.addPath(m.pin); ctx.fillPath()
             return true
         }
         img.isTemplate = true
