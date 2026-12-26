@@ -83,10 +83,9 @@ private struct RailColumn: View {
         return VStack(alignment: .leading, spacing: 2) {
             plain(.destination(.home), on: selected)
             RailItem(entry: RailEntry(kind: .page, ref: Tab.player.rawValue), title: "Now Playing", on: false, album: nil, wide: true) { withAnimation(Motion.page) { m.go(.tab(.player)) } }
-            heading("Library")
+            HStack(alignment: .bottom, spacing: 0) { heading("Library"); Spacer(minLength: 4); editButton.padding(.trailing, 6) }
             ForEach(fixed) { plain($0, on: selected) }
-            HStack(alignment: .bottom, spacing: 0) { heading("Your pins"); Spacer(minLength: 4); editButton.padding(.trailing, 6) }
-            if pins.isEmpty { Text("Playlists, albums and artists you pin are listed here.").font(Typo.sans(12)).foregroundStyle(Brand.inkTertiary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.bottom, 4) }
+            if !pins.isEmpty { heading("Your pins") }
             ForEach(pins) { row($0, in: pins, on: $0.id == selected) }
             if !more.isEmpty { heading("More"); ForEach(more) { row($0, in: more, on: $0.id == selected) } }
         }
