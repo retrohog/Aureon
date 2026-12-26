@@ -367,4 +367,4 @@ Soulseek is a network run by its users. What you download or share there is your
 - **Notch player.** The song around the notch at the top of the screen, opening to cover, lyric line, seek bar and controls under the pointer; a small pill on a screen without a notch. On by default; it can be switched off in Settings, under Mini player. A glow along its lower edge (Edge light, Song line or Halo) follows the bass in the colours of the cover, orange or white.
 - **Update card.** When a newer version has been published, a card at the top right offers Download, See what's new, Skip this version or Later. Aureon installs nothing itself.
 
-**Verification.** None of these five has yet been verified on a Mac.
+**Verification.** These five have been run on an Apple Silicon Mac only, not on an Intel Mac or on macOS 13.

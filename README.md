@@ -215,7 +215,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 
 #### Not verified on real hardware or accounts
 
-- **Karaoke, your year in music, playlist import, the notch player and the update card** have not yet been verified on a Mac.
+- **Karaoke, your year in music, playlist import, the notch player and the update card** have been run on an Apple Silicon Mac only, not on an Intel Mac or on macOS 13.
 - **Integer mode and DoP are untested against a real USB DAC.** The built-in headphone output offers float formats only; `hwdebug` shows what your hardware accepts. DSD512 output and the MIDI presets are in the same position.
 - **The privileged helper has never been registered or run as root** (it needs a signed build and your approval).
 - **Casting and multi-room are verified against software speakers**, not real ones. AirPlay uses the system's route picker, so exclusive mode, rate switching and bit-perfect output do not apply.
