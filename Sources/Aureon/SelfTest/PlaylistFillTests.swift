@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreData)
+import SQLite3
+#endif
 
 private final class FakeFillNet: FillNetwork {
     var online = true, paused = false
@@ -194,6 +197,24 @@ private func fillPersists() {
     expect(store.playlistFills() == [p.id: Data("a".utf8)], "kept on the playlist")
     store.deletePlaylist(id: p.id)
     expect(store.playlistFills().isEmpty, "and gone with it")
+
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aureon-fill-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("Library.sqlite")
+    do {
+        guard let disk = try? LibraryStore(url: url), let made = disk.createPlaylist(name: "Kept") else { expect(false, "store on disk"); return }
+        disk.setPlaylistFill(id: made.id, Data("b".utf8))
+    }
+    guard let again = try? LibraryStore(url: url), let kept = again.playlists().first else { expect(false, "reopened"); return }
+    expect(again.playlistFills() == [kept.id: Data("b".utf8)], "still waiting after a restart")
+    var db: OpaquePointer?, q: OpaquePointer?, columns = Set<String>()
+    if sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK {
+        sqlite3_prepare_v2(db, "SELECT name FROM pragma_table_info('ZPLAYLIST')", -1, &q, nil)
+        while sqlite3_step(q) == SQLITE_ROW { if let c = sqlite3_column_text(q, 0) { columns.insert(String(cString: c)) } }
+        sqlite3_finalize(q)
+    }
+    sqlite3_close(db)
+    expect(columns == ["Z_PK", "Z_ENT", "Z_OPT", "ZUID", "ZNAME", "ZCREATEDAT", "ZUPDATEDAT"], "the table is the one 1.0 reads: \(columns.sorted())")
     #endif
 }
 

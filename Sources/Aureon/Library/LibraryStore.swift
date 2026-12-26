@@ -13,6 +13,10 @@ final class LibraryStore: @unchecked Sendable {
     /// Rows for paths that are liked or in a playlist without being library tracks (podcast episodes). Set before use.
     var outside: (String) -> TrackDTO? = { PodcastPath.isPodcast($0) ? PodcastShelf.shared.track($0) : nil }
     private var rev: Int64 = 0
+    /// The songs imports still wait for, by playlist. Beside the library and not in its model: an older version opening the library
+    /// takes unknown columns out, and every playlist query of a newer one still running then fails.
+    private var fills: [String: Data] = [:]
+    private let fillsFile: URL?
     private var seqCounter: Int64 = 0       // unique, gap-free cursor over the change log (a batch shares one revision but every row has its own seq)
 
     // MARK: model
@@ -48,8 +52,7 @@ final class LibraryStore: @unchecked Sendable {
         let work = ent("Work", [("uid", s, false), ("key", s, false), ("title", s, false), ("catalogNumber", s, true), ("musicalKey", s, true), ("mbWorkID", s, true)])
         let movement = ent("Movement", [("uid", s, false), ("number", i, true), ("total", i, true), ("title", s, true)])
         let genre = ent("Genre", [("name", s, false)])
-        let playlist = ent("Playlist", [("uid", s, false), ("name", s, false), ("createdAt", d, true), ("updatedAt", d, true),
-                                        ("fill", .binaryDataAttributeType, true)])          // the songs an import still waits for
+        let playlist = ent("Playlist", [("uid", s, false), ("name", s, false), ("createdAt", d, true), ("updatedAt", d, true)])
         let entry = ent("PlaylistEntry", [("order", i, true), ("addedAt", d, true), ("path", s, true)])
         // likes of things that are not library tracks (podcast episodes), by path
         let outsideLike = ent("OutsideLike", [("path", s, false), ("likedAt", d, true)])
@@ -80,6 +83,8 @@ final class LibraryStore: @unchecked Sendable {
 
     /// `url == nil` keeps the library in memory (tests, previews). `indexed: false` opens it the way versions before 0.7 did.
     init(url: URL? = nil, indexed: Bool = true) throws {
+        fillsFile = url.map { $0.deletingPathExtension().appendingPathExtension("imports.json") }
+        fills = fillsFile.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:]
         let coord = NSPersistentStoreCoordinator(managedObjectModel: indexed ? Self.model : Self.makeModel(indexed: false))
         if let url {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -763,17 +768,23 @@ extension LibraryStore {
 
     func deletePlaylist(id: String) {
         ctx.performAndWait { if let p = one("Playlist", "uid == %@", id) { ctx.delete(p); try? ctx.save() } }
+        setPlaylistFill(id: id, nil)
     }
 
-    /// Kept on the playlist itself, so deleting the playlist takes the waiting songs with it.
+    /// Only of playlists that still exist: another copy of the app may have deleted one.
     func playlistFills() -> [String: Data] {
         ctx.performAndWait {
-            Dictionary(fetch("Playlist", NSPredicate(format: "fill != nil")).compactMap { p in str(p, "uid").flatMap { id in (p.value(forKey: "fill") as? Data).map { (id, $0) } } }, uniquingKeysWith: { a, _ in a })
+            let ids = Set(fetch("Playlist").compactMap { str($0, "uid") })
+            return fills.filter { ids.contains($0.key) }
         }
     }
 
     func setPlaylistFill(id: String, _ data: Data?) {
-        ctx.performAndWait { if let p = one("Playlist", "uid == %@", id) { set(p, "fill", data); try? ctx.save() } }
+        ctx.performAndWait {
+            guard fills[id] != data else { return }
+            fills[id] = data
+            if let fillsFile { try? JSONEncoder().encode(fills).write(to: fillsFile, options: .atomic) }
+        }
     }
 
     private func orderedEntries(_ p: NSManagedObject) -> [NSManagedObject] {
