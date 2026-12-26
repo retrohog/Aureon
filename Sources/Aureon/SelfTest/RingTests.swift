@@ -41,6 +41,7 @@ struct RingTests {
             expect(ring.write(chunk, frames: 5) == 5 && ring.read(into: &out, frames: 5) == 5)
             expect(out == chunk)
         }
+        peekCopiesWithoutConsuming()
     }
 
     func truncateDropsOnlyTheTail() {
@@ -67,6 +68,19 @@ struct RingTests {
         _ = ring.read(into: &out, frames: 600)
         expect(!ring.truncate(to: 500))
         expect(ring.availableToRead == 400)       // nothing changed
+    }
+
+    func peekCopiesWithoutConsuming() {
+        let ring = RingBuffer(frames: 8, channels: 2)
+        var out = [Int32](repeating: 0, count: 16)
+        let a: [Int32] = (0..<10).map { Int32($0) }, b: [Int32] = (10..<22).map { Int32($0) }
+        _ = ring.write(a, frames: 5)
+        _ = ring.read(into: &out, frames: 5)
+        _ = ring.write(b, frames: 6)                // frames 5 ..< 11, across the end of the buffer
+        expect(ring.peek(at: 6, into: &out, frames: 8) == 5 && Array(out[0..<10]) == Array(b[2...]))
+        expect(ring.peek(at: 4, into: &out, frames: 2) == 0, "already consumed")
+        expect(ring.peek(at: 11, into: &out, frames: 2) == 0, "not written yet")
+        expect(ring.totalConsumed == 5 && ring.totalWritten == 11)
     }
 
     func flushDiscardsEverything() {

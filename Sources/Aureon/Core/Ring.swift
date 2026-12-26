@@ -75,6 +75,17 @@ final class RingBuffer: @unchecked Sendable {
         return n
     }
 
+    /// Producer side: copies written, not yet consumed frames from absolute position `frame` without consuming them. Only the
+    /// producer writes, so they cannot change underneath it.
+    func peek(at frame: Int, into dst: UnsafeMutablePointer<Int32>, frames: Int) -> Int {
+        let n = min(frames, written.load(ordering: .relaxed) - frame)
+        guard n > 0, frame >= totalConsumed else { return 0 }
+        let start = frame % capacity, first = min(n, capacity - start)
+        dst.update(from: data + start * channels, count: first * channels)
+        if n > first { (dst + first * channels).update(from: data, count: (n - first) * channels) }
+        return n
+    }
+
     /// Producer side: discards everything buffered. Returns once the consumer executed it (or after a timeout).
     func flush(timeoutMs: Int = 400) {
         flushRequested.store(true, ordering: .releasing)

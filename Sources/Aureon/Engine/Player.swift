@@ -299,7 +299,7 @@ final class Player: @unchecked Sendable {
         var source: FrameSource; var raw: StreamInfo; var stages: [String]; var gainDB: Double?; var live: LiveMetadata? = nil; var neural = false
         /// Index in `stages` of the resampler's line, and the rates it converts between, so the line can be rewritten when the filter is changed.
         var filterLine: Int? = nil; var filterRates: (from: Double, to: Double) = (0, 0)
-        /// Whether the vocals level was not 1 when this was opened, and whether the stage could be put in.
+        /// Whether the vocals stage was wanted when this was opened, and whether the stage could be put in.
         var vocalsAsked = false, vocals = false
         /// Whether a kept voice was there for this song when it was opened.
         var voiceKept = false
@@ -412,7 +412,7 @@ final class Player: @unchecked Sendable {
         }
         var neural = false
         var filterLine: Int?, filterRates = (from: 0.0, to: 0.0)
-        let vocalsAsked = vocals.level != 1
+        let vocalsAsked = vocals.asked
         var vocalsIn = false, voiceKept = false
         if plan.isDoP {
             if s.upsampling.mode != .off || s.replayGain.mode != .off || s.polarityInverted {
@@ -603,6 +603,7 @@ final class Player: @unchecked Sendable {
         var seenSettings = snap.settingsVersion, seenQueue = snap.version, seenPlugins = snap.pluginsVersion
         var seenUpscaler = upscaler.generation
         var seenVocals = vocals.generation
+        var splicedAt = Date.distantPast
         dsp.setPlugins(snap.plugins)
         let rates = sink.supportedRates
         let clock = DoPClock()
@@ -654,6 +655,9 @@ final class Player: @unchecked Sendable {
         let chunk = 8192
         let scratch = UnsafeMutablePointer<Int32>.allocate(capacity: chunk * fmt.channels)
         defer { scratch.deallocate() }
+        let fade = min(chunk, max(1, Int(fmt.sampleRate * 0.02)))       // the join of old and new audio in spliceHeard
+        let faded = UnsafeMutablePointer<Int32>.allocate(capacity: fade * fmt.channels)
+        defer { faded.deallocate() }
         var offered = 0, offeredFrames = 0
         var lastUpdate = Date.distantPast, lastHeard: UUID? = nil
         // transitions
@@ -696,6 +700,57 @@ final class Player: @unchecked Sendable {
             exhausted = false; endOfGroup = false; groupNext = nil; tailID = b.entryID
             bounds.append(Boundary(ringFrame: ring.totalWritten, entryID: b.entryID, offset: t, opened: b.opened, info: b.info))
             clock.phase = ring.totalWritten      // DoP markers keep alternating: the dropped, already stamped frames never reached the DAC
+        }
+
+        /// Replaces the buffered audio of the audible track from a point just ahead of what is heard, without a gap. Where that cannot
+        /// be done it is `seekHeard`. `opened` is a freshly built chain for entry `id`.
+        func spliceHeard(with opened: Opened? = nil, of id: UUID? = nil) throws {
+            var (b, pos) = heard()
+            let fresh = id == b.entryID ? opened : nil
+            if let o = fresh { src = o.source; srcID = b.entryID }
+            func splice() throws -> Bool {
+                guard !b.info.isLive, !fmt.isDoP, mixing == nil, b.mix == nil, !userPaused, !refilling, prefilled, varispeed?.scratchOn != true else { return false }
+                if src == nil || srcID != b.entryID {
+                    guard let e = entry(b.entryID) else { return false }
+                    src = try openTrack(e, settings: cfg, rates: rates, clock: clock, loadRAMNow: false).source
+                    srcID = b.entryID
+                }
+                guard let s = src else { return false }
+                let least = Int(max(0.1, perf.prefillSeconds(rate: fmt.sampleRate)) * fmt.sampleRate)
+                for margin in [least, least * 2] {               // a slow seek can outlast the first margin
+                    (b, pos) = heard()
+                    let now = ring.totalConsumed                 // read once: the cut and the track position must agree
+                    let cut = now + margin, target = b.offset + cut - b.ringFrame
+                    let end = bounds.count > 1 ? min(bounds[1].ringFrame, ring.totalWritten) : ring.totalWritten
+                    guard srcID == b.entryID, b.mix == nil, cut + fade <= end, target < Int(b.info.totalFrames) else { return false }
+                    s.seek(to: Int64(target))
+                    offered = 0; offeredFrames = 0
+                    while offeredFrames < fade {
+                        let n = s.read(into: scratch + offeredFrames * fmt.channels, frames: chunk - offeredFrames)
+                        if n == 0 { break }
+                        offeredFrames += n
+                    }
+                    guard offeredFrames > 0 else { return false }
+                    let n = ring.peek(at: cut, into: faded, frames: min(fade, offeredFrames))
+                    if n == 0 { continue }
+                    for f in 0..<n {
+                        let w = Double(f) / Double(n)
+                        for c in 0..<fmt.channels {
+                            let i = f * fmt.channels + c, old = Double(faded[i])
+                            scratch[i] = Int32(clamping: Int64((old + (Double(scratch[i]) - old) * w).rounded()))
+                        }
+                    }
+                    if !ring.truncate(to: cut) { continue }
+                    srcPos = target + offeredFrames; resetTransition()
+                    exhausted = false; endOfGroup = false; groupNext = nil; tailID = b.entryID
+                    bounds.removeAll { $0.ringFrame >= cut }
+                    clock.phase = ring.totalWritten
+                    return true
+                }
+                return false
+            }
+            if try !splice() { try seekHeard(to: pos) }
+            if let o = fresh, bounds[bounds.count - 1].entryID == id { bounds[bounds.count - 1].opened = o }
         }
 
         func neighbour(of id: UUID, _ delta: Int) -> QueueEntry? {
@@ -871,21 +926,20 @@ final class Player: @unchecked Sendable {
             // Vocals: switching the stage in or out rebuilds the chain; moving the level replaces the buffered audio so it is heard at once.
             // A live stream cannot be wound back: it reconnects to switch, and a moved level is heard once the buffer has played.
             let vocalGen = vocals.generation
-            if vocalGen != seenVocals {
+            if vocalGen != seenVocals, Date().timeIntervalSince(splicedAt) >= 0.05 {
                 seenVocals = vocalGen
-                let (b, pos) = heard()
-                let on = vocals.level != 1
+                let b = heard().0
+                let on = vocals.asked
                 let kept = on && entry(b.entryID).map { preparedVoice($0.path) != nil } == true
                 if !fmt.isDoP, on != b.opened.vocalsAsked || kept != b.opened.voiceKept {
                     if b.info.isLive { return .continueAt(b.entryID, seconds: 0) }
                     if let e = entry(b.entryID) {
                         let probe = try openTrack(e, settings: cfg, rates: rates, clock: clock, loadRAMNow: false)
-                        src = probe.source; srcID = b.entryID
-                        try seekHeard(to: pos)
-                        bounds[bounds.count - 1].opened = probe
+                        try spliceHeard(with: probe, of: b.entryID); splicedAt = Date()
                         pendingFilterFlush = false
                     }
-                } else if b.opened.vocals && !b.info.isLive { try seekHeard(to: pos) }
+                } else if b.opened.vocals && !b.info.isLive { try spliceHeard(); splicedAt = Date() }
+                if heard().0.entryID != b.entryID { seenVocals = vocalGen - 1 }       // the next song began meanwhile: look at it too
             }
 
             // hosted plugins

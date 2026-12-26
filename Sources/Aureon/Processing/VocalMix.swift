@@ -4,7 +4,7 @@ import Foundation
 /// Written by the interface and read by the decode thread, never by the audio thread.
 final class VocalControl: @unchecked Sendable {
     private let lock = NSLock()
-    private var value: Float = 1, changes = 0
+    private var value: Float = 1, changes = 0, kept = false
     var level: Float {
         get { lock.lock(); defer { lock.unlock() }; return value }
         set {
@@ -13,6 +13,13 @@ final class VocalControl: @unchecked Sendable {
             lock.lock(); if v != value { value = v; changes += 1 }; lock.unlock()
         }
     }
+    /// Keeps the vocals stage in the chain even at level 1, so the voice can come and go without rebuilding it.
+    var stays: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return kept }
+        set { lock.lock(); if newValue != kept { kept = newValue; changes += 1 }; lock.unlock() }
+    }
+    /// Whether the vocals stage is wanted at all.
+    var asked: Bool { lock.lock(); defer { lock.unlock() }; return value != 1 || kept }
     /// The player looks again at what it can mix with: a voice has been prepared, or removed.
     func reopen() { lock.lock(); changes += 1; lock.unlock() }
     var generation: Int { lock.lock(); defer { lock.unlock() }; return changes }

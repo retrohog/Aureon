@@ -33,6 +33,37 @@ private final class VocalTestIsolator {
     }
 }
 
+#if canImport(AudioToolbox)
+/// Takes audio in real time and, like a device, plays silence for whatever is not there (stereo at 44.1 kHz).
+private final class DeviceLikeSink: AudioSink, @unchecked Sendable {
+    let deviceName = "Device-like sink"
+    let supportedRates: [Double] = []
+    private let lock = NSLock(), on = Atomic<Bool>(true), exited = DispatchSemaphore(value: 0)
+    private var out: [Int32] = [], running = false
+    var samples: [Int32] { lock.lock(); defer { lock.unlock() }; return out }
+    var frameCount: Int { lock.lock(); defer { lock.unlock() }; return out.count / 2 }
+    func configure(for info: StreamInfo, options: PlayerOptions) -> SinkReport { SinkReport(lines: [], bitPerfect: true) }
+    func start(renderer: Renderer) throws {
+        running = true
+        Thread { [self] in
+            var buf = [Int32](repeating: 0, count: 2048), began = false
+            while on.load(ordering: .relaxed) {
+                let n = buf.withUnsafeMutableBufferPointer { renderer.render(into: $0.baseAddress!, frames: 1024) }
+                began = began || n > 0
+                if began {
+                    for i in (n * 2)..<2048 { buf[i] = 0 }
+                    lock.lock(); out += buf; lock.unlock()
+                    usleep(23_220)
+                } else { usleep(300) }
+            }
+            exited.signal()
+        }.start()
+    }
+    func stop() { if running { running = false; on.store(false, ordering: .relaxed); exited.wait() } }
+    func shutdown() {}
+}
+#endif
+
 struct VocalTests {
     static let song: [Int32] = (0..<20_000).map { Int32(($0 * 7919) % 8_000_000 - 4_000_000) << 8 }
 
@@ -104,6 +135,32 @@ struct VocalTests {
         expect(!p.status.vocalsActive && p.status.transparentStream)
     }
 
+    /// The voice switched in and out while playing: the output is the file, with no silence and nothing missing or twice.
+    func switchingIsGapless() {
+        let dir = tempDir("vocals-switch")
+        let url = writeWAV(dir.appendingPathComponent("v.wav"), rate: 44_100, bits: 24, frames: 53_000) { f, c in (f * 997 + c * 31) % 4_000_000 - 2_000_000 }
+        let cache = VoiceCache(directory: dir.appendingPathComponent("kept"), version: { "1" })
+        let w = try! cache.writer(path: url.path, rate: 44_100)!
+        try! w.append((0..<106_000).map { Float($0 % 200) / 1000 - 0.1 })
+        try! w.commit(columns: (0..<VoiceRemoval.columnCount).map { _ in VoiceRemoval.Column(voice: 0.5, music: 0.5) })
+        let sink = DeviceLikeSink()
+        var o = PlayerOptions(); o.sinkFactory = { _ in sink }
+        let p = Player()
+        p.preparedVoice = { cache.track(path: $0) }
+        p.vocals.stays = true
+        expect(p.vocals.asked && p.vocals.level == 1)
+        p.setQueue([url.path]); p.start(options: o)
+        for (k, at) in [6_000, 14_000, 22_000, 30_000, 38_000].enumerated() {
+            let end = Date().addingTimeInterval(5)
+            while sink.frameCount < at && Date() < end { usleep(2_000) }
+            if k < 4 { p.vocals.stays = k % 2 == 1 } else { p.vocals.reopen() }      // the last one keeps the stage and only moves it
+        }
+        expect(p.waitUntilFinished(timeout: 15))
+        let file = readAll(try! LosslessFile(path: url.path)), out = sink.samples
+        expect(Array(out.prefix(file.count)) == file && out.dropFirst(file.count).allSatisfy { $0 == 0 },
+               "differs at sample \(zip(out, file).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? -1)")
+    }
+
     func systemSeparationKeepsSilence() {
         let control = VocalControl(); control.level = 0
         guard let s = VocalSource.make(VocalTestSong([Int32](repeating: 0, count: 88_200)), control: control) else {
@@ -120,7 +177,7 @@ func vocalTests() -> [(String, TestFn)] {
     var t: [(String, TestFn)] = [("vocals.gains", v.gainsFollowTheLevel), ("vocals.ramp", v.changesAreRamped), ("vocals.aligned", v.sourceStaysInStep),
                                  ("vocals.failure", v.failedSeparationLeavesTheSong), ("vocals.declined", v.unsuitableStreamsAreDeclined)]
 #if canImport(AudioToolbox)
-    t += [("vocals.offIsExact", v.offIsBitExact), ("vocals.systemUnit", v.systemSeparationKeepsSilence)]
+    t += [("vocals.offIsExact", v.offIsBitExact), ("vocals.gapless", v.switchingIsGapless), ("vocals.systemUnit", v.systemSeparationKeepsSilence)]
 #endif
     return t
 }
