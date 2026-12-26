@@ -54,12 +54,35 @@ struct ReleaseInfo: Equatable {
               o["draft"] as? Bool != true, o["prerelease"] as? Bool != true,
               let page = safePage(o["html_url"] as? String) ?? latestPage else { return nil }
         let body = (o["body"] as? String ?? "").replacingOccurrences(of: "\r\n", with: "\n")
-        let clean = String(String.UnicodeScalarView(body.unicodeScalars.prefix(notesLimit).filter { $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control }))
+        let clean = String(String.UnicodeScalarView(plainText(body).unicodeScalars.prefix(notesLimit).filter { $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control }))
         var assets: [String: URL] = [:]
         for a in o["assets"] as? [[String: Any]] ?? [] {
             if let name = a["name"] as? String, let url = safeDownload(a["browser_download_url"] as? String) { assets[name] = url }
         }
         return ReleaseInfo(version: tag, notes: clean.trimmingCharacters(in: .whitespacesAndNewlines), page: page, assets: assets)
+    }
+
+    /// Release notes as readable text: they are written in Markdown and HTML, and the card shows neither.
+    static func plainText(_ body: String) -> String {
+        // The body can be up to 1 MB and is not ours to trust, so it is cut first and no pattern may backtrack.
+        var text = String(String.UnicodeScalarView(body.unicodeScalars.prefix(100_000)))
+        let rules: [(String, String)] = [
+            (#"<!--(?:[^-]++|-(?!->))*+(?:-->)?"#, ""),
+            (#"<[A-Za-z/!][^<>]*+>"#, ""),
+            (#"!\[[^\[\]]*+\]\([^()\n]*+\)"#, ""),
+            (#"\[([^\[\]]*+)\]\([^()\n]*+\)"#, "$1"),
+            (#"(?m)^[ \t]*+#{1,6}+[ \t]++"#, ""),
+            (#"(?m)^([ \t]*+)[-*][ \t]++"#, "$1• "),
+            (#"\*\*|`"#, ""),
+            ("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&"),
+            // the look-behind stops a long run of spaces being scanned again from each of its positions
+            (#"(?m)(?<![ \t])[ \t]++$"#, ""),
+            (#"\n{3,}+"#, "\n\n"),
+        ]
+        for (pattern, replacement) in rules {
+            text = text.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+        }
+        return text
     }
 
     /// The disk image for this Mac. A copy running translated gets the universal one, which runs either way.

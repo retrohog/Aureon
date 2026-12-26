@@ -84,6 +84,28 @@ private func releasesAreRead() {
     expect(ReleaseInfo.parse(data(#"{"tag_name":"v1.0","prerelease":true}"#)) == nil)
     let long = ReleaseInfo.parse(data("{\"tag_name\":\"v1.0\",\"body\":\"" + String(repeating: "a", count: 9000) + "\"}"))
     expect(long?.notes.count == ReleaseInfo.notesLimit)
+    func notes(_ body: String) -> String? {
+        (try? JSONSerialization.data(withJSONObject: ["tag_name": "v1.0", "body": body])).flatMap(ReleaseInfo.parse)?.notes
+    }
+    let picture = #"<img src="https://example.com/a.svg" alt="A picture" />"#
+    let marked = """
+    <p align="center"><a href="https://example.com">\(picture)</a>&nbsp;\(picture)<br /></p>
+
+    <!-- hidden -->
+    ## What's new
+
+    <details>
+    <summary><b>Shelf</b></summary>
+
+    - **A to Z** jumps to a `letter`, see [the guide](https://example.com/guide).
+    ![shot](https://example.com/shot.png)
+    </details>
+
+    Cats &amp; dogs, &amp;lt; stays, under < 400 in some_file_name.
+    """
+    expect(notes(marked) == "What's new\n\nShelf\n\n• A to Z jumps to a letter, see the guide.\n\nCats & dogs, &lt; stays, under < 400 in some_file_name.")
+    expect(notes(String(repeating: picture, count: 5000 / picture.count + 1) + "\n\nText") == "Text")
+    expect(notes("<p>\(picture)&nbsp;\(picture)</p>\n\n![shot](https://example.com/shot.png)") == "")
 }
 
 private func theRightDownloadIsPicked() {
