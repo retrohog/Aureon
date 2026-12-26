@@ -34,6 +34,8 @@ public struct SlskConfig {
     /// The longest wait between two tries of the same download.
     public var retryCap: TimeInterval = 120
     public var peerTimeout: TimeInterval = 10
+    /// A search that has had answers ends once no new one came for this long.
+    public var searchQuiet: TimeInterval = 10
     /// Called with the finished `.part` file before it is moved into place; false refuses it ("not a readable audio file").
     public var verifyFile: (@Sendable (URL) -> Bool)?
     public init(downloadsDir: URL, incompleteDir: URL) { self.downloadsDir = downloadsDir; self.incompleteDir = incompleteDir }
@@ -178,6 +180,9 @@ public final class SlskClient: @unchecked Sendable {
     // searches
     private var searchToken: UInt32 = 0
     private var searchUntil = Date.distantPast
+    private var searchID = 0
+    private var lastAnswer: Date?
+    private var findUntil = Date.distantPast                    // answers to searches for other sources are still read
     private var wasSearching = false
     private var responses: [SlskSearchResponse] = []
     private var rowCount = 0
@@ -245,20 +250,26 @@ public final class SlskClient: @unchecked Sendable {
     // MARK: public control
 
     public func connect() { q.async { self.wantOnline = true; self.backoff = self.config.reconnectBase; self.openServer() } }
-    public func disconnect() { q.async { self.wantOnline = false; self.attempt += 1; self.opening = false; self.server?.close(); self.server = nil; self.addressQueries.removeAll(); self.dropRouterPort(); self.setState(.offline) } }
+    public func disconnect() { q.async { self.wantOnline = false; self.attempt += 1; self.opening = false; self.server?.close(); self.server = nil; self.addressQueries.removeAll(); self.dropRouterPort(); self.searchUntil = .distantPast; self.setState(.offline) } }
     public func snapshotNow() -> SlskSnapshot { q.sync { self.makeSnapshot() } }
 
-    /// `refresh` keeps the results on show; each person's old ones go when their new ones arrive.
-    public func search(_ query: String, refresh: Bool = false) {
+    /// `keep` holds on to the results so far and only adds files not seen yet. `id` comes back in the snapshot.
+    public func search(_ query: String, keep: Bool = false, id: Int = 0) {
         q.async {
             let t = self.token()
-            self.searchToken = t; self.searchUntil = Date().addingTimeInterval(45)
-            if !refresh { self.responses = []; self.rowCount = 0 }
+            self.searchToken = t; self.searchID = id; self.lastAnswer = nil
+            self.searchUntil = self.state.isOnline ? Date().addingTimeInterval(45) : .distantPast
+            if !keep { self.responses = []; self.rowCount = 0 }
             self.resultsVersion += 1
             self.sendServer(SlskMessages.fileSearch(token: t, query: query), "FileSearch \"\(query)\" token \(t)")
             self.diag.searchesSent += 1
             self.dirty = true
         }
+    }
+
+    /// Ends the search: later answers are neither read nor added.
+    public func stopSearch(id: Int = 0) {
+        q.async { if self.searchID == id { self.searchUntil = .distantPast; self.dirty = true } }
     }
 
     public func download(user: String, path: String, size: UInt64) {
@@ -440,6 +451,7 @@ public final class SlskClient: @unchecked Sendable {
 
     private func serverClosed(_ why: String) {
         server = nil; addressQueries.removeAll()                // the answers will not come any more
+        searchUntil = .distantPast
         guard wantOnline else { return }
         setState(.failed(why))
         let delay = backoff; backoff = min(60, backoff * 2)
@@ -648,6 +660,8 @@ public final class SlskClient: @unchecked Sendable {
         let user = p.user ?? "?"
         switch f.code {
         case SlskCode.fileSearchResponse:
+            // unpacking an answer nobody waits for would cost time for nothing
+            guard Date() < searchUntil || Date() < findUntil else { return }
             let token = searchToken
             decodeQueue.async {
                 guard let r = SlskSearchResponse.parse(f) else {
@@ -722,16 +736,13 @@ public final class SlskClient: @unchecked Sendable {
     private func take(_ r: SlskSearchResponse, current: UInt32) {
         if let d = finding[r.token] { d.found += sources(of: d.info, in: [r]); return }
         guard r.token == searchToken, Date() < searchUntil, !store.isBanned(r.user) else { return }
-        // after a refresh the same people answer again
-        responses.removeAll { old in
-            guard old.user == r.user, old.token != r.token else { return false }
-            rowCount -= old.files.count; return true
-        }
-        guard rowCount < Self.rowCap else { return }
-        resultsVersion += 1
+        lastAnswer = Date(); resultsVersion += 1; dirty = true
+        // the same people answer again when a search is repeated
+        var have = Set(responses.lazy.filter { $0.user == r.user }.flatMap(\.files).map(\.path))
         var r = r
-        if rowCount + r.files.count > Self.rowCap { r.files = Array(r.files.prefix(Self.rowCap - rowCount)) }
-        rowCount += r.files.count; responses.append(r); dirty = true
+        r.files = Array(r.files.filter { have.insert($0.path).inserted }.prefix(max(0, Self.rowCap - rowCount)))
+        guard !r.files.isEmpty else { return }
+        rowCount += r.files.count; responses.append(r)
     }
 
     // MARK: downloads
@@ -921,7 +932,7 @@ public final class SlskClient: @unchecked Sendable {
         guard d.asked.count < 6, Date().timeIntervalSince(lastFind) > config.searchGap, Date().timeIntervalSince(d.searchedAt ?? .distantPast) > 600 else { return }
         let words = Self.searchWords(d.info.path)
         guard !words.isEmpty else { return }
-        lastFind = Date(); d.searchedAt = Date()
+        lastFind = Date(); d.searchedAt = Date(); findUntil = Date().addingTimeInterval(60)
         let t = token(); finding[t] = d
         sendServer(SlskMessages.fileSearch(token: t, query: words), "Looking for others with \(d.info.name), token \(t)")
         for wait in [4.0, 15] { q.asyncAfter(deadline: .now() + min(wait, config.slowAfter)) { self.lookElsewhere(d) } }
@@ -1180,6 +1191,7 @@ public final class SlskClient: @unchecked Sendable {
         if down != downSpeed || up != upSpeed { dirty = true }
         downSpeed = down; upSpeed = up
         if state.isOnline, Date().timeIntervalSince(lastPing) > 300 { lastPing = Date(); server?.send(SlskMessages.ping) }
+        if let a = lastAnswer, Date() < searchUntil, Date().timeIntervalSince(a) > config.searchQuiet { searchUntil = .distantPast }
         let searching = Date() < searchUntil
         if searching != wasSearching { wasSearching = searching; dirty = true }
         if dirty { dirty = false; onSnapshot?(makeSnapshot()) }
@@ -1190,7 +1202,7 @@ public final class SlskClient: @unchecked Sendable {
         s.state = state; s.listenPort = listenPort
         s.downloads = downloads.map(\.info); s.uploads = uploads.map(\.info)
         s.downSpeed = downSpeed; s.upSpeed = upSpeed
-        s.results = responses; s.resultCount = rowCount; s.resultsVersion = resultsVersion; s.searching = Date() < searchUntil
+        s.results = responses; s.resultCount = rowCount; s.resultsVersion = resultsVersion; s.searching = Date() < searchUntil; s.searchID = searchID
         s.rooms = rooms.values.sorted { $0.name < $1.name }; s.messages = messages; s.browsed = browsed
         diag.peerLinks = peers.count; s.diag = diag
         s.protectionPause = Date() < pausedUntil && pausedUntil != .distantFuture

@@ -41,7 +41,7 @@ struct SoulseekPage: View {
         case .connecting: "Connecting…"
         case .loggingIn: "Signing in…"
         case .online: "Connected as \(s.username)"
-        case .failed(let r): "Not connected: \(r)"
+        case .failed(let r): "Not connected: \(SlskFormat.failure(r))"
         }
     }
 }
@@ -81,10 +81,11 @@ private struct SlskSearchView: View {
             SlskViewBar()
             if let e = s.lastError { Note(text: e, color: Brand.caution) }
             else if let n = s.notice { HStack { Note(text: n); Button("Open Transfers") { s.page = .transfers }.buttonStyle(SlskSoft()) } }
-            // the page itself scrolls; only a bounded number of lines is drawn, and the rest comes on request
+            // the page itself scrolls; a search stops at 100 files and the rest comes on request
             if empty { SlskEmptyNote() }
             else if s.view == .songs { SlskSongList() }
             else { SlskFolderList() }
+            SlskLoadMore()
         }
     }
 }
@@ -92,7 +93,7 @@ private struct SlskSearchView: View {
 private struct SlskEmptyNote: View {
     @ObservedObject private var s = SoulseekModel.shared
     var body: some View {
-        if s.snapshot.searching { Note(text: "Results arrive from other people's computers; they trickle in for about 45 seconds.") }
+        if s.searching { Note(text: "Results arrive from other people's computers; they trickle in for about 45 seconds.") }
         else if s.snapshot.diag.searchesSent > 0 && s.snapshot.resultCount == 0 {
             HStack { Note(text: "No replies yet. Check the Connection page to see how far the search got."); Button("Open Connection") { s.page = .connection }.buttonStyle(SlskSoft()) }
         } else if s.snapshot.resultCount > 0 { Note(text: "Nothing matches the filters above. Turn one off to see the \(s.snapshot.resultCount) files found.") }
@@ -159,9 +160,9 @@ private struct SlskViewBar: View {
 
     private var ascending: Bool { s.sort.ascending != s.sortReversed }
     private var count: String {
-        if s.snapshot.searching { return "Searching… \(s.snapshot.resultCount) files" }
-        let shown = s.view == .songs ? "\(s.songs.count) songs" : "\(s.rows.count) folders"
-        return "\(s.snapshot.resultCount) files · \(shown)"
+        let files = "\(s.shownCount) file\(s.shownCount == 1 ? "" : "s") shown"
+        if s.searching { return "Searching… " + files }
+        return s.view == .songs ? files : "\(files) · \(s.rows.count) folder\(s.rows.count == 1 ? "" : "s")"
     }
 
     var body: some View {
@@ -180,27 +181,25 @@ private struct SlskViewBar: View {
             .buttonStyle(.plain).disabled(!s.canRefreshSearch).opacity(s.canRefreshSearch ? 1 : 0.4)
             .help("Search again: who is online and free right now").accessibilityLabel("Refresh the results")
             Spacer(minLength: 8)
+            if s.searching { ProgressView().controlSize(.small); Button("Stop") { s.stopSearch() }.buttonStyle(SlskSoft()) }
             Text(count).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
         }
     }
 }
 
-private struct SlskMoreButton: View {
-    let total: Int
+private struct SlskLoadMore: View {
     @ObservedObject private var s = SoulseekModel.shared
     var body: some View {
-        if total > s.shownRows {
-            Button("Show \(min(SoulseekModel.rowStep, total - s.shownRows)) more of \(total - s.shownRows)") { s.shownRows += SoulseekModel.rowStep }.buttonStyle(SlskSoft()).padding(.top, 6)
-        }
+        if s.noMore { Note(text: "No more files found") }
+        else if s.canLoadMore { Button("Load 100 more") { s.loadMore() }.buttonStyle(SlskSoft()).padding(.top, 6) }
     }
 }
 
 private struct SlskSongList: View {
     @ObservedObject private var s = SoulseekModel.shared
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach(s.songs.prefix(s.shownRows)) { SlskSongRow(song: $0) }
-            SlskMoreButton(total: s.songs.count)
+        LazyVStack(spacing: 6) {
+            ForEach(s.songs) { SlskSongRow(song: $0) }
         }
     }
 }
@@ -208,9 +207,8 @@ private struct SlskSongList: View {
 private struct SlskFolderList: View {
     @ObservedObject private var s = SoulseekModel.shared
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach(s.rows.prefix(s.shownRows)) { SlskRowView(row: $0) }
-            SlskMoreButton(total: s.rows.count)
+        LazyVStack(spacing: 6) {
+            ForEach(s.rows) { SlskRowView(row: $0) }
         }
     }
 }
@@ -500,6 +498,7 @@ struct SlskConnectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Card(title: "Account", subtitle: "Your Soulseek name and password. The password is kept in the keychain.") {
+                Note(text: "A new name and password creates the account. There is no separate registration.")
                 TextField("User name", text: $s.username).textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 36).background(Capsule().fill(Brand.panel))
                 SecureField("Password", text: $password).textFieldStyle(.plain).padding(.horizontal, 14).frame(height: 36).background(Capsule().fill(Brand.panel)).onSubmit { s.connect(password: password.isEmpty ? nil : password) }
                 HStack(spacing: 8) {
@@ -535,7 +534,7 @@ struct SlskConnectionView: View {
         HStack { Text(t).foregroundStyle(Brand.inkSecondary); Spacer(); Text(v).foregroundStyle(ok ? Brand.ink : Brand.caution).monospacedDigit() }.font(Typo.sans(13))
     }
     private var statusText: String {
-        switch s.state { case .offline: "Not connected"; case .connecting: "Connecting…"; case .loggingIn: "Signing in…"; case .online: "Connected, listening on port \(s.snapshot.listenPort)"; case .failed(let r): "Failed: \(r)" }
+        switch s.state { case .offline: "Not connected"; case .connecting: "Connecting…"; case .loggingIn: "Signing in…"; case .online: "Connected, listening on port \(s.snapshot.listenPort)"; case .failed(let r): "Failed: \(SlskFormat.failure(r))" }
     }
 }
 

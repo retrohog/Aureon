@@ -163,6 +163,17 @@ private final class FakeUploader: @unchecked Sendable {
 
 private func bytes(_ n: Int, seed: UInt8 = 7) -> Data { Data((0..<n).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ Int(seed)) }) }
 
+/// Like `wait`, but lets the model's work on the main thread run.
+private func pump(_ t: Double = 10, _ cond: () -> Bool) -> Bool {
+    let end = Date().addingTimeInterval(t)
+    while Date() < end { if cond() { return true }; RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+    return cond()
+}
+
+private func songFiles(_ names: Range<Int>, ext: String = "flac") -> [SlskFileResult] {
+    names.map { SlskFileResult(path: "S\\A\\B\\\($0).\(ext)", size: 1000, ext: ext, bitrate: nil, duration: nil, sampleRate: 44100, bitDepth: 16, vbr: false) }
+}
+
 private struct Rig {
     let dir: URL, server: FakeServer, client: SlskClient, downloads: URL, incomplete: URL
     var store: SlskStore { client.store }
@@ -883,16 +894,105 @@ extension SoulseekTests {
         expect(wait { rig.client.snapshotNow().resultCount == 1 })
         let before = rig.client.snapshotNow()
         who.value = "bob"
-        rig.client.search("song", refresh: true)
+        rig.client.search("song", keep: true)
         expect(rig.client.snapshotNow().resultCount == 1, "the list stays while the new answers come in")
         expect(wait { rig.client.snapshotNow().resultCount == 2 }, "bob joins the list")
         who.value = "alice"
-        rig.client.search("song", refresh: true)
+        rig.client.search("song", keep: true)
         expect(wait { rig.client.snapshotNow().resultsVersion >= before.resultsVersion + 4 }, "alice answers again")
         expect(rig.client.snapshotNow().resultCount == 2, "and is not listed twice")
         rig.client.refreshDownloads()
         expect(wait(10) { rig.client.snapshotNow().downloads.first?.state == .finished }, "refused again, it goes to bob: \(rig.client.snapshotNow().downloads.map(\.state))")
         expect(rig.client.snapshotNow().downloads.first?.user == "bob")
+    }
+
+    /// A model driving a client that talks to the fake server, and the tokens of the searches it sent.
+    @MainActor private func searchRig() -> (rig: Rig, model: SoulseekModel, tokens: SBox<[UInt32]>) {
+        let rig = Rig(), model = SoulseekModel(), tokens = SBox<[UInt32]>([])
+        rig.client.config.searchQuiet = 1
+        rig.server.onSearch.value = { t, _ in tokens.mutate { $0.append(t) } }
+        model.view = .songs; model.sort = .name; model.sortReversed = false
+        model.use(rig.client)
+        rig.client.connect()
+        expect(pump { model.isConnected }, "the model sees the sign-in")
+        return (rig, model, tokens)
+    }
+
+    private func send(_ rig: Rig, _ loop: SlskLoop, _ token: UInt32, _ user: String, _ files: [SlskFileResult]) {
+        let r = SlskSearchResponse(user: user, token: token, files: files, freeSlot: true, speed: 5, queueLength: 0)
+        _ = loop.connect(host: "127.0.0.1", port: rig.client.listeningPort, label: user) { l in
+            l.onConnect = { [unowned l] in l.send(SlskMessages.peerInit(user: user, type: "P", token: 0)); l.send(SlskSearchResponse.encode(r)) }
+        }
+    }
+
+    @MainActor func searchStopsAtAHundredAndLoadsMore() {
+        let (rig, s, tokens) = searchRig(); defer { rig.close() }
+        let loop = SlskLoop(); loop.start(); defer { loop.stop() }
+        s.query = "song"; s.search()
+        expect(pump { tokens.value.count == 1 })
+        send(rig, loop, tokens.value[0], "alice", songFiles(0..<250))
+        expect(pump { s.songs.count == 100 && !s.searching && !rig.client.snapshotNow().searching }, "stops at 100: \(s.songs.count)")
+        expect(s.shownCount == 100 && s.canLoadMore && !s.noMore, "the button is there")
+        let read = rig.client.snapshotNow().diag.responsesRead
+        send(rig, loop, tokens.value[0], "late", songFiles(0..<30))
+        _ = pump(0.5) { false }
+        expect(rig.client.snapshotNow().diag.responsesRead == read && rig.client.snapshotNow().resultCount == 250 && s.songs.count == 100, "an answer after the stop is not even read")
+
+        s.filters.format = .mp3
+        expect(pump { s.songs.isEmpty && s.shownCount == 0 }, "a filter works on what has come in")
+        expect(s.canLoadMore && !s.searching && tokens.value.count == 1, "and starts no search by itself")
+        s.filters.format = .all
+        expect(pump { s.songs.count == 100 })
+
+        let first = s.songs.map(\.id)
+        s.loadMore()
+        expect(pump { s.songs.count == 200 }, "the next 100 are those already here: \(s.songs.count)")
+        expect(Array(s.songs.map(\.id).prefix(100)) == first && tokens.value.count == 1, "below the first ones, with no new search")
+
+        s.loadMore()
+        expect(pump { tokens.value.count == 2 && s.songs.count == 250 }, "what is left shows and the network is asked again")
+        expect(s.searching, "and it waits for answers")
+        send(rig, loop, tokens.value[1], "alice", songFiles(0..<270))
+        expect(pump { s.songs.count == 270 && !s.searching }, "only the new files are added: \(s.songs.count)")
+        expect(Set(s.songs.map(\.id)).count == 270 && s.canLoadMore && !s.noMore, "nothing twice")
+
+        s.loadMore()
+        expect(pump { tokens.value.count == 3 })
+        send(rig, loop, tokens.value[2], "alice", songFiles(0..<270))
+        expect(pump { s.noMore }, "nothing new is said so")
+        expect(s.songs.count == 270)
+
+        s.query = "other"; s.search()
+        expect(s.songs.isEmpty && s.shownCount == 0 && !s.noMore && !s.canLoadMore, "a new search starts clean")
+        expect(pump { tokens.value.count == 4 && s.searching })
+        send(rig, loop, tokens.value[3], "bob", songFiles(0..<3))
+        expect(pump { s.songs.count == 3 && !s.searching }, "fewer than 100 ends after a quiet spell")
+        expect(s.canLoadMore, "and can be asked again")
+
+        s.query = "third"; s.search()
+        expect(pump { tokens.value.count == 5 && s.searching })
+        s.stopSearch()
+        expect(!s.searching && pump { !rig.client.snapshotNow().searching }, "Stop ends it")
+        s.query = "fourth"; s.search()
+        expect(pump { s.searching })
+        s.disconnect()
+        expect(!s.searching && pump { !rig.client.snapshotNow().searching }, "so does disconnecting")
+    }
+
+    func folderViewKeepsFoldersWhole() {
+        func files(_ folder: String) -> [SlskFileResult] {
+            (0..<60).map { SlskFileResult(path: "S\\\(folder)\\\($0).flac", size: 1000, ext: "flac", bitrate: nil, duration: nil, sampleRate: 44100, bitDepth: 16, vbr: false) }
+        }
+        let r = SlskSearchResponse(user: "a", token: 1, files: files("one") + files("two") + files("three"), freeSlot: true, speed: 5, queueLength: 0)
+        let folders = SlskRows.batches([r], filters: SlskFilters(), songsOnly: false, marks: [], limit: 100)
+        expect(folders.count == 120 && SlskRows.build(folders.batches[0], filters: SlskFilters()).count == 2, "the folder the 100th file is in comes whole: \(folders.count)")
+        expect(SlskRows.batches([r], filters: SlskFilters(), songsOnly: true, marks: [], limit: 100).count == 100, "songs stop at exactly 100")
+    }
+
+    func loginRefusalsReadAsSentences() {
+        expect(SlskFormat.failure("INVALIDPASS") == "Wrong password, or this name is already taken by someone else.")
+        expect(SlskFormat.failure("INVALIDUSERNAME") == "This name is not allowed. Try another one.")
+        expect(SlskFormat.failure("Server full") == "Server full", "other words stay the server's")
     }
 
     /// How fast the client itself can take a file in, so that a slow download is never its doing.
@@ -917,5 +1017,6 @@ func soulseekTests() -> [(String, TestFn)] {
             ("slsk.relay", t.searchResultsViaRelayedConnect), ("slsk.crowd", t.manyPeersAnswerAtOnce), ("slsk.download", t.downloadResumeAbortAndSize), ("slsk.downloadLinks", t.downloadsFinishWhenTheLinkArrivesInOtherWays), ("slsk.unreachable", t.peerUnreachable), ("slsk.slots", t.queuedDownloadsDoNotBlockOthers), ("slsk.again", t.cancelledDownloadsCanBeAskedForAgain), ("slsk.cancelAll", t.cancelAllRemovesUnfinishedAndKeepsFinished),
             ("slsk.upload", t.uploadsMirrorTheShareList), ("slsk.log", t.protocolLogIsReadable), ("slsk.store", t.storeKeepsQueueAndLists), ("slsk.protection", t.playbackProtectionPausesTransfers), ("slsk.rows", t.rowsGroupFilterAndStayFast), ("slsk.off", t.soulseekIsOffUntilTurnedOn),  ("slsk.expand", { MainActor.assumeIsolated { t.expandingResultsStaysResponsive() } }),
             ("slsk.fullTable", t.fullLinkTableMakesRoom), ("slsk.ghosts", t.unreachableUsersDoNotHoldUpOthers), ("slsk.deadRoutes", t.bothRoutesDeadFailsAtOnce), ("slsk.portMap", t.routerIsLeftAloneOnLoopback),
-            ("slsk.slowSenders", t.slowSendersDoNotHoldUpOthers), ("slsk.faster", t.slowDownloadMovesToSomeoneFaster), ("slsk.queued", t.queuedDownloadFindsSomeoneElse), ("slsk.refresh", t.refusedDownloadMovesOnAndRefreshRetries), ("slsk.speed", t.downloadsRunAtFullSpeed)]
+            ("slsk.slowSenders", t.slowSendersDoNotHoldUpOthers), ("slsk.faster", t.slowDownloadMovesToSomeoneFaster), ("slsk.queued", t.queuedDownloadFindsSomeoneElse), ("slsk.refresh", t.refusedDownloadMovesOnAndRefreshRetries), ("slsk.speed", t.downloadsRunAtFullSpeed),
+            ("slsk.more", { MainActor.assumeIsolated { t.searchStopsAtAHundredAndLoadsMore() } }), ("slsk.folders", t.folderViewKeepsFoldersWhole), ("slsk.loginTexts", t.loginRefusalsReadAsSentences)]
 }

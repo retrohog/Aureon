@@ -77,6 +77,7 @@ public struct SlskSnapshot: Equatable {
     public var resultCount = 0
     public var resultsVersion = 0     // changes with every new result, also when the count does not
     public var searching = false
+    public var searchID = 0           // the number the caller gave the search these results belong to
     public var rooms: [SlskRoomState] = []
     public var messages: [String: [String]] = [:]
     public var browsed: [String: [SlskFileResult]] = [:]

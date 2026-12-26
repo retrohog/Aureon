@@ -188,6 +188,43 @@ private struct SlskSortKey {
 }
 
 enum SlskRows {
+    /// The first `limit` files the filters let through, in the order they arrived, cut into one batch per "Load 100 more" (`marks`: where each began).
+    /// The folder view never cuts a folder in one answer short, so it may count a few files over.
+    static func batches(_ responses: [SlskSearchResponse], filters: SlskFilters, songsOnly: Bool, marks: [Int], limit: Int) -> (batches: [[SlskSearchResponse]], count: Int) {
+        var out: [[SlskSearchResponse]] = [[]]
+        var seen = Set<String>()
+        var count = 0, rest = marks[...]
+        for r in responses {
+            if count >= limit { break }
+            if filters.freeSlotsOnly && !r.freeSlot { continue }
+            var part = r; part.files = []
+            var folders = Set<String>()
+            for raw in r.files {
+                let f = SlskAudio.filled(raw)
+                if count >= limit && (songsOnly || !folders.contains(f.folder)) { continue }
+                if (songsOnly && !SlskAudio.isAudio(f)) || !filters.allows(f) || !seen.insert(r.user + "|" + f.path).inserted { continue }
+                while let m = rest.first, count >= m {
+                    if !part.files.isEmpty { out[out.count - 1].append(part); part.files = [] }
+                    out.append([]); rest = rest.dropFirst()
+                }
+                part.files.append(f); count += 1
+                if !songsOnly { folders.insert(f.folder) }
+            }
+            if !part.files.isEmpty { out[out.count - 1].append(part) }
+        }
+        return (out, count)
+    }
+
+    /// Batches of folder rows one after the other; a folder that got more files later stays where it was.
+    static func joined(_ batches: [[SlskRow]]) -> [SlskRow] {
+        var out: [SlskRow] = [], index: [String: Int] = [:]
+        for row in batches.joined() {
+            if let i = index[row.id] { out[i].files += row.files }
+            else { index[row.id] = out.count; out.append(row) }
+        }
+        return out
+    }
+
     /// Groups responses by user and folder, applies the filters and sorts. Capped, so a huge search stays light.
     static func build(_ responses: [SlskSearchResponse], filters: SlskFilters, cap: Int = 5000, sort: SlskSort = .best, reversed: Bool = false) -> [SlskRow] {
         var rows: [SlskRow] = []
@@ -322,17 +359,24 @@ final class SoulseekModel: ObservableObject {
     @Published private(set) var snapshot = SlskSnapshot()
     @Published private(set) var rows: [SlskRow] = []
     @Published private(set) var songs: [SlskSong] = []
-    @Published var filters = SlskFilters() { didSet { rebuildRows() } }
-    @Published var view: SlskView { didSet { d.set(view.rawValue, forKey: "aureon.slsk.view"); shownRows = Self.rowStep; rebuildRows() } }
-    @Published var sort: SlskSort { didSet { d.set(sort.rawValue, forKey: "aureon.slsk.sort"); rebuildRows() } }
-    @Published var sortReversed: Bool { didSet { d.set(sortReversed, forKey: "aureon.slsk.sortReversed"); rebuildRows() } }
+    @Published var filters = SlskFilters() { didSet { regroup() } }
+    @Published var view: SlskView { didSet { d.set(view.rawValue, forKey: "aureon.slsk.view"); regroup() } }
+    @Published var sort: SlskSort { didSet { d.set(sort.rawValue, forKey: "aureon.slsk.sort"); regroup() } }
+    @Published var sortReversed: Bool { didSet { d.set(sortReversed, forKey: "aureon.slsk.sortReversed"); regroup() } }
     @Published var query = ""
     /// The result groups that are open (kept here so a rebuilt list keeps them open, and so a test can open them).
     @Published var expanded: Set<String> = []
-    /// How many result groups the page draws, and how many files of an open group (more on request): a huge result set never means a huge page.
-    @Published var shownRows = 50
+    /// How many files of an open group the page draws (more on request).
     @Published var shownFiles: [String: Int] = [:]
-    static let rowStep = 50, fileStep = 25
+    static let step = 100, fileStep = 25
+    /// How many files the lists show.
+    @Published private(set) var shownCount = 0
+    private var limit = SoulseekModel.step
+    /// The count at each "Load 100 more", so what it brings goes below what was there.
+    private var marks: [Int] = []
+    private var stopped = false
+    /// The number of the latest search sent, and of the one that started the list on show.
+    private var searchID = 0, freshID = 0
     @Published var panelOpen = false
     @Published var page: SoulseekPageID = .search
     @Published var browseUser = ""
@@ -395,7 +439,7 @@ final class SoulseekModel: ObservableObject {
         }
         s.results = responses; s.resultCount = users * folders * files
         view = .folders; sort = .best; sortReversed = false      // the timing test opens folder groups
-        snapshot = s; showAll(responses); expanded = []; page = .search
+        snapshot = s; limit = .max; showAll(responses); expanded = []; page = .search
     }
 
     /// A made-up state for pictures (`AUREON_SLSK_FIXTURE`): invented users and files, never the network.
@@ -426,6 +470,7 @@ final class SoulseekModel: ObservableObject {
         rowTask?.cancel()
         rows = SlskRows.build(responses, filters: SlskFilters())
         songs = SlskRows.songs(responses, filters: SlskFilters(), query: searched)
+        shownCount = view == .songs ? songs.count : rows.reduce(0) { $0 + $1.files.count }
     }
 
     /// Called once with the models the page works with. Connects at launch when the listener asked for it.
@@ -459,7 +504,7 @@ final class SoulseekModel: ObservableObject {
         if !SlskKeychain.password(for: username).isEmpty { connect() }
     }
 
-    func disconnect() { pressedDisconnect = true; client?.disconnect(); client?.pauseAll(false) }
+    func disconnect() { pressedDisconnect = true; stopped = true; marks = []; client?.disconnect(); client?.pauseAll(false) }
 
     /// The same port every time, picked once.
     private func listeningPort() -> UInt16 {
@@ -489,11 +534,16 @@ final class SoulseekModel: ObservableObject {
         let s = SlskStore(url: folder.appendingPathComponent("Soulseek.sqlite"))
         store = s; blocked = Set(s.bans())
         let c = SlskClient(config: cfg, store: s)
-        c.onSnapshot = { [weak self] snap in Task { @MainActor in self?.take(snap) } }
+        use(c)
         c.onDownloaded = { [weak self] info, url in Task { @MainActor in self?.downloaded(info, url) } }
         c.startPublishing(); c.restoreQueue()
-        client = c
         return c
+    }
+
+    /// Also how the self tests hand in a client that talks to their own server.
+    func use(_ c: SlskClient) {
+        client = c
+        c.onSnapshot = { [weak self] snap in Task { @MainActor in self?.take(snap) } }
     }
 
     private func take(_ snap: SlskSnapshot) {
@@ -511,21 +561,54 @@ final class SoulseekModel: ObservableObject {
         else if !on, let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
     }
 
+    /// What has arrived for the list on show; a snapshot from before the latest new search holds another list.
+    private var held: [SlskSearchResponse] { snapshot.searchID >= freshID ? snapshot.results : [] }
+
+    /// A change of filter, view or order works on everything shown at once, so the batches no longer apply.
+    private func regroup() { marks = []; rebuildRows() }
+
     private func rebuildRows() {
         rowTask?.cancel()
-        let responses = snapshot.results, f = filters, words = searched, order = sort, reversed = sortReversed
-        let bySong = view == .songs
+        let responses = held, f = filters, words = searched, order = sort, reversed = sortReversed
+        let bySong = view == .songs, cuts = marks, most = limit
         rowTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let picked = SlskRows.batches(responses, filters: f, songsOnly: bySong, marks: cuts, limit: most)
             if bySong {
-                let r = SlskRows.songs(responses, filters: f, query: words, sort: order, reversed: reversed)
-                if Task.isCancelled { return }
-                await MainActor.run { self?.songs = r }
+                let r = picked.batches.flatMap { SlskRows.songs($0, filters: f, query: words, sort: order, reversed: reversed) }
+                await MainActor.run { if !Task.isCancelled { self?.songs = r; self?.show(picked.count) } }
             } else {
-                let r = SlskRows.build(responses, filters: f, sort: order, reversed: reversed)
-                if Task.isCancelled { return }
-                await MainActor.run { self?.rows = r }
+                let r = SlskRows.joined(picked.batches.map { SlskRows.build($0, filters: f, sort: order, reversed: reversed) })
+                await MainActor.run { if !Task.isCancelled { self?.rows = r; self?.show(picked.count) } }
             }
         }
+    }
+
+    private func show(_ count: Int) {
+        shownCount = count
+        if count >= limit, snapshot.searching, snapshot.searchID == searchID { stopSearch() }
+    }
+
+    /// More answers are still wanted and may still come.
+    var searching: Bool {
+        isConnected && !stopped && !searched.isEmpty && shownCount < limit && (snapshot.searchID < searchID || snapshot.searching)
+    }
+    /// The last "Load 100 more" ended without anything new.
+    var noMore: Bool { if let m = marks.last { return isConnected && !searching && shownCount <= m }; return false }
+    var canLoadMore: Bool {
+        !searched.isEmpty && !searching && !held.isEmpty && (isConnected || snapshot.resultCount > shownCount)
+    }
+
+    func stopSearch() { stopped = true; client?.stopSearch(id: searchID) }
+
+    /// Shows the next 100: first what has already arrived, and asks the network again when that is not enough.
+    func loadMore() {
+        marks.append(shownCount); limit = shownCount + Self.step
+        shownCount = SlskRows.batches(held, filters: filters, songsOnly: view == .songs, marks: [], limit: limit).count
+        if shownCount < limit, isConnected {
+            stopped = false; searchID += 1
+            client?.search(searched, keep: true, id: searchID)
+        }
+        rebuildRows()
     }
 
     // MARK: actions
@@ -539,13 +622,18 @@ final class SoulseekModel: ObservableObject {
     func search() {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
+        start(q)
+    }
+    private func start(_ q: String) {
         rowTask?.cancel()
-        searched = q; lastResults = -1; rows = []; songs = []; expanded = []; shownRows = Self.rowStep; shownFiles = [:]
-        client?.search(q)
+        searched = q; lastResults = -1; rows = []; songs = []; expanded = []; shownFiles = [:]
+        marks = []; limit = Self.step; shownCount = 0; stopped = false
+        searchID += 1; freshID = searchID
+        client?.search(q, id: searchID)
     }
     var canRefreshSearch: Bool { isConnected && !searched.isEmpty }
-    /// Asks the network the same question again. The list stays, and changes as people answer.
-    func refreshSearch() { if canRefreshSearch { client?.search(searched, refresh: true) } }
+    /// Asks the network the same question again, from the start: who is online and free right now.
+    func refreshSearch() { if canRefreshSearch { start(searched) } }
     /// Asks again for one download, or for everything that waits or failed, and looks for others who have the same files.
     func refreshDownloads(_ id: Int? = nil) {
         guard isConnected else { connectIfReady(); return }
@@ -661,6 +749,14 @@ enum SoulseekPageID: String, CaseIterable, Identifiable {
 }
 
 enum SlskFormat {
+    /// The server refuses a sign-in with a code; anything else is already in words.
+    static func failure(_ reason: String) -> String {
+        switch reason {
+        case "INVALIDPASS": "Wrong password, or this name is already taken by someone else."
+        case "INVALIDUSERNAME": "This name is not allowed. Try another one."
+        default: reason
+        }
+    }
     static func bytes(_ n: UInt64) -> String {
         let mb = Double(n) / 1_048_576
         return mb >= 1024 ? String(format: "%.2f GB", mb / 1024) : (mb >= 1 ? String(format: "%.1f MB", mb) : String(format: "%.0f KB", Double(n) / 1024))
