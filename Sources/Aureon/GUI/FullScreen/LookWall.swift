@@ -5,7 +5,7 @@ import QuartzCore
 
 // Cover wall: the library's covers drifting past, each lit by its own part of the music, with the playing cover in front.
 
-private struct WallCover: @unchecked Sendable {
+private struct WallPicture: @unchecked Sendable {
     var album: String
     var image: CGImage
 }
@@ -15,7 +15,7 @@ private struct WallCover: @unchecked Sendable {
 private final class WallCovers: ObservableObject {
     static let shared = WallCovers()
 
-    @Published private(set) var covers: [WallCover] = []
+    @Published private(set) var covers: [WallPicture] = []
     private var task: Task<Void, Never>?
     private var watching: AnyCancellable?
 
@@ -43,8 +43,8 @@ private final class WallCovers: ObservableObject {
     }
 
     /// From the cover cache or the files; nothing is fetched online.
-    private nonisolated static func read(store: LibraryStore, fetcher: ArtworkFetcher, cache: ArtCache) async -> [WallCover] {
-        var found: [WallCover] = []
+    private nonisolated static func read(store: LibraryStore, fetcher: ArtworkFetcher, cache: ArtCache) async -> [WallPicture] {
+        var found: [WallPicture] = []
         var seen = Set<String>()
         for release in store.releases(limit: 500).shuffled().prefix(200) {
             // one more than the wall holds, to stand in for the playing album
@@ -55,7 +55,7 @@ private final class WallCovers: ObservableObject {
             let square = CGRect(x: (full.width - side) / 2, y: (full.height - side) / 2, width: side, height: side)
             guard let image = full.cropping(to: square), let bytes = image.dataProvider?.data else { continue }
             // two releases with one picture count once
-            if seen.insert(ArtCache.sha(bytes as Data)).inserted { found.append(WallCover(album: release.title.lowercased(), image: image)) }
+            if seen.insert(ArtCache.sha(bytes as Data)).inserted { found.append(WallPicture(album: release.title.lowercased(), image: image)) }
         }
         return found
     }
@@ -93,7 +93,7 @@ private let wallGround = Color(red: 0.043, green: 0.039, blue: 0.055)
 /// The rows end here; below it is left for the song's name.
 private let wallHigh = 760.0
 
-private struct WallTile {
+private struct WallSquare {
     var image: CGImage
     var x, y, v, ring: Double
 }
@@ -166,7 +166,7 @@ struct LookWall: View {
         }
     }
 
-    private func tiles(_ g: GraphicsContext, rings: [WallRing], wall: [Int], covers: [WallCover], width: Double) {
+    private func tiles(_ g: GraphicsContext, rings: [WallRing], wall: [Int], covers: [WallPicture], width: Double) {
         let sound = state.v.sound
         let rows = FullScreenWall.rows(wall.count)
         let step: Double = rows == 1 ? 300 : wallHigh / Double(rows)
@@ -177,7 +177,7 @@ struct LookWall: View {
         let offset: Double = s.time * 7
         let first = Int(floor(-offset / step)) - Int(width / step / 2) - 1
         let last = first + Int(ceil(width / step)) * 2 + 3
-        var list: [WallTile] = []
+        var list: [WallSquare] = []
         for row in 0..<rows {
             for col in first...last {
                 let rowY: Double = top + Double(row) * step + step / 2
@@ -200,7 +200,7 @@ struct LookWall: View {
                     let d: Double = (far - ring.radius) / 110
                     lift = max(lift, ring.power * exp(-d * d))
                 }
-                list.append(WallTile(image: covers[wall[which]].image, x: x, y: y, v: v, ring: lift))
+                list.append(WallSquare(image: covers[wall[which]].image, x: x, y: y, v: v, ring: lift))
             }
         }
         // loud ones stand over their neighbours

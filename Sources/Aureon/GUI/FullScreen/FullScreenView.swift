@@ -46,7 +46,12 @@ final class FullScreenSignal {
             l = Double(frame.meters.vuL); r = Double(frame.meters.vuR)
         } else if madeUp {
             let t = now.truncatingRemainder(dividingBy: 600)
-            target = (0..<48).map { 0.3 + 0.16 * sin(t * 1.7 + Double($0) * 0.45) + 0.1 * sin(t * 0.9 - Double($0) * 0.2) }
+            target = (0..<48).map { i -> Double in
+                let x = Double(i)
+                let wave: Double = 0.16 * sin(t * 1.7 + x * 0.45)
+                let slow: Double = 0.1 * sin(t * 0.9 - x * 0.2)
+                return 0.3 + wave + slow
+            }
             l = -7 + 3 * sin(t * 2.1); r = -7 + 3 * sin(t * 1.8 + 1)
         }
         let bass = target.prefix(12).reduce(0, +) / 12
