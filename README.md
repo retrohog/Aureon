@@ -97,7 +97,9 @@ switch them on; when they are off they are out of the path, not set to neutral.
 <tr><td width="25%" valign="top"><b>Quality tag</b></td><td>A Hi-Res, Lossless, Lossy, DSD or Live chip on the cover, the format as a stamp, and a line of Exclusive, Signal path, Processing and Info. Hi-Res only appears for files that really are above CD quality.</td></tr>
 <tr><td width="25%" valign="top"><b>Extra panels</b></td><td>Optional cards filled from your own data, at most two at a time, with a master switch and one per card.</td></tr>
 <tr><td width="25%" valign="top"><b>Lyrics</b></td><td>Large, time-synced lines in every layout, from a <code>.lrc</code> file, the file's tags or LRCLIB, with their size and ±2 s timing in Settings.</td></tr>
-<tr><td width="25%" valign="top"><b>Mini player</b></td><td>Four forms: a bar, a strip, a card and a menu bar popover, kept wholly on a screen and remembered for each display.</td></tr>
+<tr><td width="25%" valign="top"><b>Karaoke</b></td><td>Large words over the colours of the cover, filling as they are sung, in a view that can fill the window. Pull a cable to take the voice out or leave only the voice, on stereo songs at 44.1 or 48 kHz (not DSD, hi-res or surround files).</td></tr>
+<tr><td width="25%" valign="top"><b>Mini player</b></td><td>Four forms: a bar, a strip, a card and a menu bar popover, kept wholly on a screen and remembered for each display. The notch player is set up on the same Settings page.</td></tr>
+<tr><td width="25%" valign="top"><b>Notch player</b></td><td>The song around the notch at the top of the screen, opening to the cover, lyric line, seek bar and controls under the pointer; a small pill on a screen without a notch. A glow along its lower edge (Edge light, Song line or Halo) follows the bass, in the colours of the cover, orange or white. On by default; switch it off in <b>Settings → Mini player</b>.</td></tr>
 <tr><td width="25%" valign="top"><b>Home</b></td><td>Follows the part of the day, with quick picks and shelves chosen on your Mac from what you play.</td></tr>
 <tr><td width="25%" valign="top"><b>Queue</b></td><td>Queue, History and Output tabs. Drag songs into order.</td></tr>
 <tr><td width="25%" valign="top"><b>Memory</b></td><td>Reopens with your queue, song and place in it, page, window place on each display, output, theme and layout.</td></tr>
@@ -141,6 +143,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 <tr><td width="25%" valign="top"><b>Is it really hi-res?</b></td><td>Estimates from a file's spectrum whether it was made from a CD or a lossy file.</td></tr>
 <tr><td width="25%" valign="top"><b>Best version</b></td><td>Compares the copies you own by dynamic range, loudness and real resolution.</td></tr>
 <tr><td width="25%" valign="top"><b>Listening report</b></td><td>Your year in hours, artists, albums and formats, counted on your Mac.</td></tr>
+<tr><td width="25%" valign="top"><b>Your year in music</b></td><td>The year as a cable that rises in the months you listened most, with a few covers and the stories that stand out, saved as a picture if you like. Open it from the report, with ⌘K, or from Home in December and January once there is enough to tell.</td></tr>
 <tr><td width="25%" valign="top"><b>Discogs</b></td><td>Pressings, labels and credits of the playing album, with your own token.</td></tr>
 </table>
 
@@ -181,6 +184,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 <table>
 <tr><td width="25%" valign="top"><b>Rip and convert</b></td><td>Secure CD ripping with AccurateRip and MusicBrainz; batch transcoding to AAC, Apple Lossless or FLAC.</td></tr>
 <tr><td width="25%" valign="top"><b>Scrobbling and presence</b></td><td>Last.fm, ListenBrainz and Discord Rich Presence, with an offline retry queue. Secrets live in the Keychain.</td></tr>
+<tr><td width="25%" valign="top"><b>Update card</b></td><td>When a newer version is out, a card offers Download, See what's new, Skip this version or Later. Aureon does not install it by itself.</td></tr>
 <tr><td width="25%" valign="top"><b>Headless and remote</b></td><td><code>Aureon daemon</code> serves JSON-RPC over WebSocket with Bonjour discovery and pairing, for a companion app.</td></tr>
 <tr><td width="25%" valign="top"><b>Shortcuts and keys</b></td><td>Media keys, the macOS Now Playing panel, global shortcuts, a sleep timer, and <code>aureon://</code> links for the Shortcuts app.</td></tr>
 <tr><td width="25%" valign="top"><b>Diagnostics</b></td><td><code>Aureon hwdebug</code> tests exclusive mode, integer formats, rate switching and callback health on your DAC.</td></tr>
@@ -211,6 +215,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 
 #### Not verified on real hardware or accounts
 
+- **Karaoke, your year in music, playlist import, the notch player and the update card** have not yet been verified on a Mac.
 - **Integer mode and DoP are untested against a real USB DAC.** The built-in headphone output offers float formats only; `hwdebug` shows what your hardware accepts. DSD512 output and the MIDI presets are in the same position.
 - **The privileged helper has never been registered or run as root** (it needs a signed build and your approval).
 - **Casting and multi-room are verified against software speakers**, not real ones. AirPlay uses the system's route picker, so exclusive mode, rate switching and bit-perfect output do not apply.
