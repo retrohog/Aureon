@@ -36,7 +36,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 - **Notch player** around the MacBook's notch, with a soft glow; switch it off in Settings, Mini player
 - **Update card** when a newer version is out
 
-[Everything in 1.0](RELEASE-NOTES-1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).
+[Everything in 1.0](RELEASE-NOTES-1.0.0.md).
 
 <a name="install"></a>
 
