@@ -93,7 +93,7 @@ final class LibraryModel: ObservableObject {
 
     func reload() {
         guard let store else { return }
-        let cat = category, q = search
+        let cat = category, q = search, order = songMemo?.options
         reloadTask?.cancel()
         reloadTask = Task.detached {
             if !q.isEmpty { try? await Task.sleep(nanoseconds: 150_000_000) }          // a word typed quickly is looked up once
@@ -117,10 +117,12 @@ final class LibraryModel: ObservableObject {
             }
             let finalSongs = songs
             if Task.isCancelled { return }
+            let sorted = cat == .songs ? order.map { LibraryOrdering.songs(finalSongs, $0) } : nil
             let counts = store.stats()
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 self.rows = result; self.songs = finalSongs; self.stats = counts
+                if let order, let sorted { self.songMemo = (self.songsVersion, order, sorted) }
             }
         }
     }

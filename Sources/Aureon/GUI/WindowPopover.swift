@@ -117,13 +117,15 @@ private struct WindowPopoverModifier<PopContent: View>: ViewModifier {
     let popContent: () -> PopContent
     @Environment(\.windowPopovers) private var center
     @State private var id = UUID()
-    @State private var anchor: CGRect = .zero
+    /// Kept outside the view's state: the frame changes on every step of a scroll, and each row of a song list has a popover.
+    private final class Anchor { var frame = CGRect.zero }
+    @State private var anchor = Anchor()
 
     func body(content: Content) -> some View {
         if let center {
             content
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(WindowPopovers.space)) }) { f in
-                    anchor = f
+                    anchor.frame = f
                     if isPresented { center.move(id, anchor: f) }
                 }
                 .onChangeCompat(of: isPresented) { _, now in if now { present(center) } else { center.close(id) } }
@@ -136,7 +138,7 @@ private struct WindowPopoverModifier<PopContent: View>: ViewModifier {
 
     private func present(_ center: WindowPopovers) {
         let binding = $isPresented
-        center.present(.init(id: id, anchor: anchor, edge: edge, content: AnyView(popContent()), dismiss: { binding.wrappedValue = false }))
+        center.present(.init(id: id, anchor: anchor.frame, edge: edge, content: AnyView(popContent()), dismiss: { binding.wrappedValue = false }))
     }
 }
 

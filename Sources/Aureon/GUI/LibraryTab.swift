@@ -823,8 +823,11 @@ struct SongList: View {
                     }
                 } else {
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                        waiting(i)
-                        row(t, shown: i, at: i, playingPath: nowPath, cols)
+                        // one view for each song: when the number varies, the lazy stack has to build every row to count them
+                        VStack(spacing: 0) {
+                            waiting(i)
+                            row(t, shown: i, at: i, playingPath: nowPath, cols)
+                        }
                     }
                     waiting(tracks.count)
                 }

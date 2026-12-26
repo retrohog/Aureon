@@ -285,7 +285,8 @@ enum LibraryOrdering {
         var out: [(letter: String, items: [T])] = []
         for it in items {
             let l = letter(title(it))
-            if let last = out.last, last.letter == l { out[out.count - 1].items.append(it) } else { out.append((l, [it])) }
+            // "#" comes up twice, before A and after Z (other scripts), and two groups with one name confuse the list
+            if let i = out.lastIndex(where: { $0.letter == l }) { out[i].items.append(it) } else { out.append((l, [it])) }
         }
         return out
     }
