@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/retrohog/Aureon/v1.0.0/Docs/images/0.7/shelf.jpg" alt="Aureon 1.0: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
+<img src="https://raw.githubusercontent.com/retrohog/Aureon/v1.0.0/Docs/images/1.0/shelf.webp" alt="Aureon 1.0: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
 
 <br/><br/>
 

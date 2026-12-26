@@ -5,14 +5,14 @@
 <br/><br/>
 
 <a href="https://github.com/retrohog/Aureon/releases/latest"><img src="assets/readme/btn-download.svg" alt="Download for Mac" height="48" /></a>&nbsp;
-<a href="RELEASE-NOTES-0.6.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 0.6" height="48" /></a>&nbsp;
+<a href="RELEASE-NOTES-1.0.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.0" height="48" /></a>&nbsp;
 <a href="https://buymeacoffee.com/retrohog0327"><img src="assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
 
 <img src="assets/readme/facts.svg" alt="macOS 13 or later. Apple Silicon and Intel. Built with Swift. Free, MIT licence." width="620" />
 
 <br/><br/>
 
-<img src="Docs/images/0.7/shelf.jpg" alt="Aureon: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
+<img src="Docs/images/1.0/shelf.webp" alt="Aureon: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
 
 </div>
 
@@ -21,11 +21,11 @@ their own sample rate and bit depth into 32-bit integers, a lock-free ring buffe
 signal-path view shows every stage in the chain. Upsampling, EQ, crossfeed, room correction and DSD are there when you
 switch them on; when they are off they are out of the path, not set to neutral.
 
-> **Status: early (0.6).** What could not be verified without special hardware, accounts or signing is listed under
+> **Version 1.0.** What could not be verified without special hardware, accounts or signing is listed under
 > [Known issues](#known-issues) and [Not verified](#not-verified-on-real-hardware-or-accounts).
 >
-> **Platforms:** 0.6.0 runs on **Apple Silicon and Intel Macs, macOS 13 Ventura or later**. The Windows version follows
-> separately. The app is not notarised yet, so the first launch needs right-click → **Open**.
+> **Platforms:** **Apple Silicon and Intel Macs, macOS 13 Ventura or later**. The app is not notarised yet, so the first
+> launch needs right-click → **Open**.
 
 <br/>
 
@@ -36,6 +36,8 @@ switch them on; when they are off they are out of the path, not set to neutral.
 <p align="center">
 <img src="assets/readme/c-bits.svg" alt="Bit-perfect by default. FLAC, ALAC, WAV, AIFF and WavPack at their own rate and depth, gapless, with exclusive mode." width="49%" />
 <img src="assets/readme/c-path.svg" alt="Signal path you can see. Every stage is shown, and the first one that changes a sample is marked." width="49%" />
+<img src="assets/readme/c-shelf.svg" alt="Your albums on a shelf. Every album is a coloured spine. Pull one out for its cover and songs." width="49%" />
+<img src="assets/readme/c-receiver.svg" alt="Themes with character. Paper follows your Mac between light and dark. Receiver turns the player into a hi-fi." width="49%" />
 <img src="assets/readme/c-sound.svg" alt="Sound shaping, if you want it. Upsampling, DSD output, EQ, headphone profiles, crossfeed, room correction and dither." width="49%" />
 <img src="assets/readme/c-layouts.svg" alt="Nine Now Playing layouts. Geek mode, VU meters, a turntable you can scratch, Cover flow, Poster and four more." width="49%" />
 <img src="assets/readme/c-slsk.svg" alt="Soulseek, built in. Search, download and share from inside the player. Off until you switch it on." width="49%" />
@@ -46,80 +48,32 @@ switch them on; when they are off they are out of the path, not set to neutral.
 
 <a name="whats-new"></a>
 
-<h3><img src="assets/readme/h-new.svg" alt="New in 0.6" width="100%" /></h3>
-
-<img src="Docs/images/0.6/banner.svg" alt="Aureon 0.6" width="100%" />
+<h3><img src="assets/readme/h-new.svg" alt="New in 1.0" width="100%" /></h3>
 
 <table>
 <tr>
-<td valign="top" width="64"><img src="assets/readme/i-vu.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Geek mode and VU meters</b><br/>Two new Now Playing layouts. Geek mode is the default, with the format, the path to the DAC, levels and buffers next to the cover.</td>
-<td valign="top" width="64"><img src="assets/readme/i-dac.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Your DACs</b><br/>A profile for each output, a page that shows what the DAC can do, and Aureon returns to a DAC when you plug it in again.</td>
+<td valign="top" width="64"><img src="assets/readme/i-shelf.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Albums on a shelf</b><br/>A third view of your albums. Click a spine and it slides out with its cover, its songs and a Play button.</td>
+<td valign="top" width="64"><img src="assets/readme/i-custom.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Customise the window</b><br/>Move or hide the sidebar, arrange Home, choose the buttons of the player bar and the song columns, and save layouts.</td>
 </tr>
 <tr>
-<td valign="top" width="64"><img src="assets/readme/i-lab.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>The Lab</b><br/>Prove that a digital path is bit-perfect, compare two DACs blind, and correct your room with a microphone.</td>
-<td valign="top" width="64"><img src="assets/readme/i-know.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Know your music</b><br/>A check for fake hi-res files, a best version finder, a listening report and Discogs pressings.</td>
+<td valign="top" width="64"><img src="assets/readme/i-knob.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Paper and Receiver</b><br/>Paper is the new look, light by day and dark at night. Receiver has a tuning dial, needle meters and a volume knob.</td>
+<td valign="top" width="64"><img src="assets/readme/i-plug.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>New icon and launch</b><br/>A headphone cable that writes the letter a. At launch it plugs into a DAC that shows your own covers.</td>
 </tr>
 <tr>
-<td valign="top" width="64"><img src="assets/readme/i-library.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Library</b><br/>Smart playlists, M3U import and export, CUE sheets, WavPack and Opus.</td>
-<td valign="top" width="64"><img src="assets/readme/i-servers.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Servers and network</b><br/>Jellyfin and Plex, streaming the file itself to a network DAC, and Aureon as a network player.</td>
+<td valign="top" width="64"><img src="assets/readme/i-slsk.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Faster Soulseek</b><br/>Slow senders no longer hold up the list, and a download that waits moves to someone faster by itself.</td>
+<td valign="top" width="64"><img src="assets/readme/i-dac.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Outputs that follow</b><br/>Change the output in Aureon or on the Mac and both agree at once, also while a song is opening.</td>
 </tr>
 <tr>
-<td valign="top" width="64"><img src="assets/readme/i-phone.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Phone remote</b><br/>Control Aureon from any phone's browser on your Wi-Fi. Off until you switch it on.</td>
-<td valign="top" width="64"><img src="assets/readme/i-moon.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Everyday</b><br/>Media keys, global shortcuts, a sleep timer, two EQs side by side, and links for the Shortcuts app.</td>
+<td valign="top" width="64"><img src="assets/readme/i-song.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Buttons on every song</b><br/>Play next, add to the queue, add to a playlist and like, on every page.</td>
+<td valign="top" width="64"><img src="assets/readme/i-queue.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>A tidier queue</b><br/>Drag to reorder. The panel lines up with the page and gives the space back when it closes.</td>
 </tr>
 <tr>
-<td valign="top" width="64"><img src="assets/readme/i-rail.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Your side rail</b><br/>Pin playlists, albums, artists, stations and pages, in your own order. It scrolls when it gets long.</td>
-<td valign="top" width="64"><img src="assets/readme/i-pod.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Podcasts</b><br/>Episodes play while they download. Follow shows, like and save episodes, queue them, and carry on where you left off.</td>
-</tr>
-<tr>
-<td valign="top" width="64"><img src="assets/readme/i-slsk.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Soulseek</b><br/>Downloads start sooner, results come by song, and Soulseek has its own place on the side rail.</td>
-<td valign="top" width="64"><img src="assets/readme/i-start.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>First launch</b><br/>A short setup for theme, music folder, output and layout. It comes up once.</td>
+<td valign="top" width="64"><img src="assets/readme/i-fast.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Quicker</b><br/>Large libraries open and search faster, and long download lists scroll smoothly.</td>
+<td valign="top" width="64"><img src="assets/readme/i-update.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Knows about updates</b><br/>Aureon looks for a new version each time it opens. A short setup comes up once.</td>
 </tr>
 </table>
 
-<table>
-<tr>
-<td width="50%"><img src="Docs/images/0.6/player-bar.jpg" alt="The library with the new one-line player bar" /><br/><sub><b>A slimmer player bar.</b> One line, with the seek bar along its top edge.</sub></td>
-<td width="50%"><img src="Docs/images/0.6/sound-page.jpg" alt="The Sound page with one line of tabs" /><br/><sub><b>A calmer Sound page.</b> One line of tabs, one switcher, even rows.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="Docs/images/0.6/setup-theme.jpg" alt="First launch: choosing a theme next to a wall of album covers" /><br/><sub><b>A setup for the first launch.</b> Theme, music folder, output and layout, once.</sub></td>
-<td width="50%"><img src="Docs/images/0.6/setup-side-rail.jpg" alt="First launch: choosing what sits on the side rail" /><br/><sub><b>Your own side rail.</b> Pick the pages you use, then pin playlists, albums and stations.</sub></td>
-</tr>
-</table>
-
-<sub>Pictures of the new design. Details can differ a little in the finished app.</sub>
-
-The full list is in the [release notes](RELEASE-NOTES-0.6.0.md).
-
-<img src="Docs/images/0.6/windows.svg" alt="Aureon is coming to Windows" width="100%" />
-
-**The same planet, a new window.** With 0.6 out, work turns to a Windows version: a native Windows 11 app with its own look, not a copy of the Mac one squeezed into a window. It starts with the part that matters most, sending your music to the DAC untouched. There is no date yet.
-
-<details>
-<summary><b>Earlier versions: 0.5.1 and 0.5.0</b></summary>
-
-#### 0.5.1
-
-A maintenance update: steadier casting and multi-room, a more dependable Soulseek client, and playback that waits for you on another output when you unplug one. See the [release notes](RELEASE-NOTES-0.5.1.md).
-
-#### 0.5.0
-
-<table>
-<tr><td width="25%" valign="top"><b>Runs on macOS 13</b></td><td>The minimum is now macOS 13 Ventura, down from 15, so older Intel and Apple Silicon Macs are covered.</td></tr>
-<tr><td width="25%" valign="top"><b>Soulseek</b></td><td>A native client with search, downloads, uploads, browse, chat rooms, private messages and a wishlist. Sharing is off by default, and finished downloads join your library when you want them to.</td></tr>
-<tr><td width="25%" valign="top"><b>Quality tag</b></td><td>A Hi-Res, Lossless or Lossy chip on the cover, the format as a boxed stamp (for example FLAC 24/96), and a quiet line of Exclusive, Signal path, Processing and Info.</td></tr>
-<tr><td width="25%" valign="top"><b>New layouts</b></td><td>Cover flow, Poster and Turntable are new. The Turntable is playable: drag the record to scratch, with the sound following your hand. Chillax shows up to fifteen queued songs.</td></tr>
-<tr><td width="25%" valign="top"><b>Search</b></td><td>A new search with suggestions, filters and a genre grid built from your own covers.</td></tr>
-<tr><td width="25%" valign="top"><b>DJ console</b></td><td>Redesigned in the style of professional DJ software.</td></tr>
-<tr><td width="25%" valign="top"><b>Chunky controls</b></td><td>New transport buttons that are easier to see and hit, in every layout and the mini player.</td></tr>
-<tr><td width="25%" valign="top"><b>Extra panels</b></td><td>Optional cards on Now Playing, such as listening stats and loudness, with a switch for each.</td></tr>
-<tr><td width="25%" valign="top"><b>Simpler</b></td><td>The Intelligence page, Smart DJ and the other model-based helpers are gone. Smart Shuffle is now Balanced Shuffle, based on tempo, key and energy.</td></tr>
-</table>
-
-The full list, with fixes, is in the [release notes](RELEASE-NOTES-0.5.0.md).
-
-</details>
+The full list, with every fix, is in the [release notes](RELEASE-NOTES-1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).
 
 <br/>
 
@@ -129,22 +83,16 @@ The full list, with fixes, is in the [release notes](RELEASE-NOTES-0.5.0.md).
 
 <table>
 <tr>
-<td width="50%"><img src="Docs/images/0.5/now-playing-cover-flow.png" alt="Now Playing in the Cover flow layout with the quality tag under the artist" /><br/><sub><b>Cover flow.</b> The current song in the middle, its neighbours either side, and the quality tag under the artist.</sub></td>
-<td width="50%"><img src="Docs/images/0.5/quality-tag-panel.png" alt="The format panel open under the quality tag" /><br/><sub><b>Quality tag.</b> Each part opens its details: the file, the signal path, processing and song info.</sub></td>
+<td width="50%"><img src="Docs/images/1.0/customise.webp" alt="Home with the Customise panel open" /><br/><sub><b>Customise.</b> Every change shows at once, and Undo takes it back.</sub></td>
+<td width="50%"><img src="Docs/images/1.0/receiver.webp" alt="The Receiver theme at night" /><br/><sub><b>Receiver.</b> The seek bar is a tuning dial and the volume is a knob.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="Docs/images/0.5/now-playing-turntable.png" alt="Now Playing in the Turntable layout" /><br/><sub><b>Turntable.</b> A playable deck. Drag the record and the sound follows.</sub></td>
-<td width="50%"><img src="Docs/images/0.5/now-playing-poster.png" alt="Now Playing in the Poster layout" /><br/><sub><b>Poster.</b> A large cover, the credits and what plays next.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="Docs/images/0.5/soulseek-search.png" alt="The Soulseek page with search results" /><br/><sub><b>Soulseek.</b> Search, filters and transfers on one page, with a Downloads button in the top bar.</sub></td>
-<td width="50%"><img src="Docs/images/0.5/search-genres.png" alt="Search with the genre grid" /><br/><sub><b>Search.</b> Suggestions as you type, and genres drawn from your own covers.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="Docs/images/0.5/dj-console.png" alt="The DJ console" /><br/><sub><b>DJ console.</b> Two decks, waveforms, effects and a library drawer, scaled to the window.</sub></td>
-<td width="50%"><img src="Docs/images/0.5/now-playing-light.png" alt="Now Playing on a light theme" /><br/><sub><b>Light themes.</b> Every colour has a dark and a light side, and the controls keep their contrast.</sub></td>
+<td width="50%"><img src="Docs/images/1.0/songs.webp" alt="The Songs page with the column menu open" /><br/><sub><b>Songs.</b> Pick the columns you want and drag them into order.</sub></td>
+<td width="50%"><img src="Docs/images/1.0/shelf-night.webp" alt="The album shelf in Paper after dark" /><br/><sub><b>Paper at night.</b> It follows your Mac between light and dark.</sub></td>
 </tr>
 </table>
+
+<sub>Pictures of the new design. Details can differ a little in the finished app.</sub>
 
 <br/>
 
@@ -200,8 +148,9 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 <br/>
 
 <table>
-<tr><td width="25%" valign="top"><b>Shell</b></td><td>A search bar (⌘K reaches every page and main action), the output chip, the Downloads button, the mini player button and Settings across the top, and a side rail you can edit: pages, playlists, albums, artists and stations, in your own order.</td></tr>
-<tr><td width="25%" valign="top"><b>Colours</b></td><td>A true-black <b>AMOLED</b> and twelve families, each with a dark and a light side. <b>Dark</b>, <b>Light</b> or <b>Auto</b>, <b>Pure black</b> for any dark side, one <b>Brightness</b> slider and any accent colour.</td></tr>
+<tr><td width="25%" valign="top"><b>Shell</b></td><td>A search bar (⌘K reaches every page and main action), the output chip, the Downloads button, the mini player button and Settings across the top, and a sidebar you can edit: wide or icons, left or right, with pages, playlists, albums, artists and stations in your own order.</td></tr>
+<tr><td width="25%" valign="top"><b>Customise</b></td><td>Arrange Home, the player bar, the sidebar, the top bar and the song columns, choose corners, spacing and accent, and save whole layouts.</td></tr>
+<tr><td width="25%" valign="top"><b>Colours</b></td><td><b>Paper</b> is the standard look. <b>Receiver</b>, a true-black <b>AMOLED</b> and eleven more families, each with a dark and a light side. <b>Dark</b>, <b>Light</b> or <b>Auto</b>, <b>Pure black</b> for any dark side, one <b>Brightness</b> slider and any accent colour.</td></tr>
 <tr><td width="25%" valign="top"><b>Backdrops</b></td><td>Flat, Soft, <b>Album</b> (colours from the playing cover) and <b>Starlight</b>.</td></tr>
 <tr><td width="25%" valign="top"><b>Type</b></td><td>Figtree, bundled with its licence, in Light, Regular or Medium, with a text size from 85 % to 130 %, and Compact or Comfortable density.</td></tr>
 <tr><td width="25%" valign="top"><b>Now Playing</b></td><td>Nine layouts with a preview of each in Settings: Geek mode (the default), VU meters, Cover flow, Poster, Turntable, Stage, Classic, Full-bleed and Chillax. The transport, seek bar, queue, volume and output chip stay in view at every window size.</td></tr>
@@ -210,7 +159,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 <tr><td width="25%" valign="top"><b>Lyrics</b></td><td>Large, time-synced lines in every layout, from a <code>.lrc</code> file, the file's tags or LRCLIB, with their size and ±2 s timing in Settings.</td></tr>
 <tr><td width="25%" valign="top"><b>Mini player</b></td><td>Four forms: a bar, a strip, a card and a menu bar popover, kept wholly on a screen and remembered for each display.</td></tr>
 <tr><td width="25%" valign="top"><b>Home</b></td><td>Follows the part of the day, with quick picks and shelves chosen on your Mac from what you play.</td></tr>
-<tr><td width="25%" valign="top"><b>Queue</b></td><td>Queue, History and Output tabs.</td></tr>
+<tr><td width="25%" valign="top"><b>Queue</b></td><td>Queue, History and Output tabs. Drag songs into order.</td></tr>
 <tr><td width="25%" valign="top"><b>Memory</b></td><td>Reopens with your queue, song and place in it, page, window place on each display, output, theme and layout.</td></tr>
 <tr><td width="25%" valign="top"><b>Search</b></td><td>Suggestions as you type, filters, a top result, recent searches and a genre grid built from your own covers.</td></tr>
 </table>
@@ -223,6 +172,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 
 <table>
 <tr><td width="25%" valign="top"><b>Client</b></td><td>A native client written for Aureon: search, downloads with resume, uploads, browsing other users, chat rooms, private messages, friends, blocking, a wishlist and a readable protocol log.</td></tr>
+<tr><td width="25%" valign="top"><b>Finds a faster sender</b></td><td>A download that waits or crawls is asked for from other people in the background, and whoever starts first sends it.</td></tr>
 <tr><td width="25%" valign="top"><b>Your files stay clean</b></td><td>Downloads arrive in a hidden folder and move into place only when complete. Finished albums join your library once, unchanged, so nothing is re-tagged or rewritten.</td></tr>
 <tr><td width="25%" valign="top"><b>Sharing is your choice</b></td><td>Sharing is off until you turn it on, and only the folders you tick are shared.</td></tr>
 <tr><td width="25%" valign="top"><b>Out of the way of playback</b></td><td>Transfers pause if the player stalls, while casting to a network speaker, or while a DJ deck is live.</td></tr>
@@ -238,6 +188,7 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 
 <table>
 <tr><td width="25%" valign="top"><b>Library</b></td><td>A Core Data library with classical-aware tags (composer, work, movement, conductor, ensemble, soloists), kept current by file-system events with no rescan at start-up.</td></tr>
+<tr><td width="25%" valign="top"><b>Albums</b></td><td>A shelf of coloured spines, a grid or a list, sorted and filtered by artist, year, genre, quality or date added.</td></tr>
 <tr><td width="25%" valign="top"><b>Folders</b></td><td>Browse the disk as it is, with no import. Safe with symbolic links.</td></tr>
 <tr><td width="25%" valign="top"><b>Tag editor</b></td><td>Atomic, bulk editing of FLAC, ALAC/AAC and MP3 tags, ReplayGain included. It never touches a file that is playing.</td></tr>
 <tr><td width="25%" valign="top"><b>Search</b></td><td>A small documented query language: <code>Genre: Jazz AND Year: 1955..1965 NOT Artist: "Miles Davis"</code>.</td></tr>
@@ -305,7 +256,7 @@ The complete list, with what each feature has been verified against, is in [Docs
 
 <h3><img src="assets/readme/h-install.svg" alt="Install" width="100%" /></h3>
 
-1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest) and drag **Aureon** to **Applications**: **Aureon-0.6.0.dmg** for Apple Silicon, or **Aureon-0.6.0-universal.dmg** for Intel Macs (it runs on both). Each has a matching `.pkg` installer.
+1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest) and drag **Aureon** to **Applications**: **Aureon-1.0.0.dmg** for Apple Silicon, or **Aureon-1.0.0-universal.dmg** for Intel Macs (it runs on both). Each has a matching `.pkg` installer.
 2. The app is not notarised yet. On first launch, right-click it and choose **Open**.
 3. Allow access to your music folders when macOS asks.
 
@@ -321,9 +272,9 @@ swift build -c release
 #### Which Macs
 
 <table>
-<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>Released: 0.6.0 (arm64 build)</td></tr>
-<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>Released: 0.6.0 (universal build). Not yet tested on Intel hardware</td></tr>
-<tr><td width="25%" valign="top"><b>Windows</b></td><td>Coming next: a native Windows 11 app. No date yet</td></tr>
+<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>1.0.0 (arm64 build)</td></tr>
+<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>1.0.0 (universal build). Not yet tested on Intel hardware</td></tr>
+<tr><td width="25%" valign="top"><b>Windows</b></td><td>In progress: a native Windows 11 app. No date yet</td></tr>
 </table>
 
 <br/>
@@ -332,7 +283,7 @@ swift build -c release
 
 <h3><img src="assets/readme/h-issues.svg" alt="Known issues" width="100%" /></h3>
 
-- **Casting and multi-room need time in real rooms.** 0.5.1 fixes a race that is the likely cause of the crashes seen in 0.5.0. If a zone still crashes for you, please open an issue.
+- **Casting and multi-room need time in real rooms.** If a zone crashes for you, please open an issue.
 - **The app is ad-hoc signed and not notarised.** The first launch needs right-click → **Open**, and macOS can ask again for access to your music folders after an update.
 
 ### Not verified on real hardware or accounts
