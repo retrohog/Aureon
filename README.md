@@ -5,7 +5,7 @@
 <br/><br/>
 
 <a href="https://github.com/retrohog/Aureon/releases/latest"><img src="assets/readme/btn-download.svg" alt="Download for Mac" height="48" /></a>&nbsp;
-<a href="RELEASE-NOTES-1.0.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.0" height="48" /></a>&nbsp;
+<a href="Docs/releases/1.0.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.0" height="48" /></a>&nbsp;
 <a href="https://buymeacoffee.com/retrohog0327"><img src="assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
 
 <br/><br/>
@@ -36,14 +36,14 @@ switch them on; when they are off they are out of the path, not set to neutral.
 - **Notch player** around the MacBook's notch, with a soft glow; switch it off in Settings, Mini player
 - **Update card** when a newer version is out
 
-[Everything in 1.0](RELEASE-NOTES-1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).
+[Everything in 1.0](Docs/releases/1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).
 
 <a name="install"></a>
 
 ## Install
 
 1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest): **Aureon-1.0.0.dmg** for Apple Silicon, **Aureon-1.0.0-universal.dmg** for Intel Macs.
-2. Drag **Aureon** to **Applications**. The first time, right-click it and choose **Open**, because the app is not notarised yet.
+2. Drag **Aureon** to **Applications**. The first time, double-click it and close the warning. On macOS 15 (Sequoia) or later, open **System Settings > Privacy & Security**, scroll down, press **Open Anyway** beside the message about Aureon, and confirm. On macOS 13 and 14, right-click it and choose **Open** instead. The app is not notarised yet.
 3. Allow access to your music folders when macOS asks.
 
 <a name="features"></a>
@@ -55,7 +55,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 <br/>
 
 <table>
-<tr><td width="25%" valign="top"><b>Lossless playback</b></td><td>FLAC, ALAC, WAV, AIFF and WavPack decode to 32-bit integers. Gapless between tracks of one format; the device clock follows each track.</td></tr>
+<tr><td width="25%" valign="top"><b>Lossless playback</b></td><td>FLAC, ALAC, WAV, AIFF and WavPack decode to 32-bit integers. Gapless between tracks of one format; the device clock follows each track. MP3 and AAC play too, marked as lossy.</td></tr>
 <tr><td width="25%" valign="top"><b>DSD</b></td><td>DSF and DFF play as <b>DoP</b> (bits untouched, markers continue across tracks) or convert to PCM. DSD up to 1024 decodes faster than real time.</td></tr>
 <tr><td width="25%" valign="top"><b>Transitions</b></td><td>Gapless by default. Choose <b>crossfade</b> (1–12 s) or transitions that skip silence, keep existing fades and match loudness. Albums stay gapless.</td></tr>
 <tr><td width="25%" valign="top"><b>Memory playback</b></td><td>Whole tracks load into RAM first, so playback does no disk reads.</td></tr>
@@ -89,7 +89,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 
 <table>
 <tr><td width="25%" valign="top"><b>Shell</b></td><td>A search bar (⌘K reaches every page and main action), the output chip, the Downloads button, the mini player button and Settings across the top, and a sidebar you can edit: wide or icons, left or right, with pages, playlists, albums, artists and stations in your own order.</td></tr>
-<tr><td width="25%" valign="top"><b>Customise</b></td><td>Arrange Home, the player bar, the sidebar, the top bar and the song columns, choose corners, spacing and accent, and save whole layouts.</td></tr>
+<tr><td width="25%" valign="top"><b>Customise</b></td><td>Arrange Home, the player bar (including the hi-fi front panel), the sidebar, the top bar and the song columns, choose corners, spacing and accent, and save whole layouts.</td></tr>
 <tr><td width="25%" valign="top"><b>Colours</b></td><td><b>Paper</b> is the standard look. <b>Receiver</b>, a true-black <b>AMOLED</b> and eleven more families, each with a dark and a light side. <b>Dark</b>, <b>Light</b> or <b>Auto</b>, <b>Pure black</b> for any dark side, one <b>Brightness</b> slider and any accent colour.</td></tr>
 <tr><td width="25%" valign="top"><b>Backdrops</b></td><td>Flat, Soft, <b>Album</b> (colours from the playing cover) and <b>Starlight</b>.</td></tr>
 <tr><td width="25%" valign="top"><b>Type</b></td><td>Figtree, bundled with its licence, in Light, Regular or Medium, with a text size from 85 % to 130 %, and Compact or Comfortable density.</td></tr>
@@ -113,7 +113,7 @@ switch them on; when they are off they are out of the path, not set to neutral.
 <br/>
 
 <table>
-<tr><td width="25%" valign="top"><b>Client</b></td><td>A native client written for Aureon: search, downloads with resume, uploads, browsing other users, chat rooms, private messages, friends, blocking, a wishlist and a readable protocol log.</td></tr>
+<tr><td width="25%" valign="top"><b>Client</b></td><td>A native client written for Aureon: search, downloads with resume, uploads, browsing other users, chat rooms, private messages, friends, blocking, a wishlist and a readable protocol log. A search stops at 100 files; press <b>Load 100 more</b> to go on.</td></tr>
 <tr><td width="25%" valign="top"><b>Finds a faster sender</b></td><td>A download that waits or crawls is asked for from other people in the background, and whoever starts first sends it.</td></tr>
 <tr><td width="25%" valign="top"><b>Your files stay clean</b></td><td>Downloads arrive in a hidden folder and move into place only when complete. Finished albums join your library once, unchanged, so nothing is re-tagged or rewritten.</td></tr>
 <tr><td width="25%" valign="top"><b>Sharing is your choice</b></td><td>Sharing is off until you turn it on, and only the folders you tick are shared.</td></tr>
@@ -211,7 +211,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 <br/>
 
 - **Casting and multi-room need time in real rooms.** If a zone crashes for you, please open an issue.
-- **The app is ad-hoc signed and not notarised.** The first launch needs right-click → **Open**, and macOS can ask again for access to your music folders after an update.
+- **The app is ad-hoc signed and not notarised.** The first launch needs **Open Anyway** in **System Settings > Privacy & Security** on macOS 15 or later (see [Install](#install)); on macOS 13 and 14, right-click → **Open** works. macOS can ask again for access to your music folders after an update.
 - **Playlist import from a link** reads the services' public pages and can stop working when they change them.
 
 #### Not verified on real hardware or accounts
@@ -240,7 +240,7 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 <table>
 <tr><td width="25%" valign="top"><b>Windows</b></td><td>A native Windows 11 version of the same design.</td></tr>
 <tr><td width="25%" valign="top"><b>Device changes in DJ mode</b></td><td>Handle an output unplugged while the DJ mixer is using it.</td></tr>
-<tr><td width="25%" valign="top"><b>Notarised releases</b></td><td>A signed, notarised app, so the first launch needs no right-click.</td></tr>
+<tr><td width="25%" valign="top"><b>Notarised releases</b></td><td>A signed, notarised app, so the first launch needs no extra steps in Privacy & Security.</td></tr>
 <tr><td width="25%" valign="top"><b>Mini player theme</b></td><td>A colour theme of its own for the mini player and the menu bar player.</td></tr>
 <tr><td width="25%" valign="top"><b>Beat-matched transitions</b></td><td>Tempo- and key-aware transitions between queued songs, using the DJ analysis.</td></tr>
 </table>

@@ -161,7 +161,7 @@ The engine is complete: a C++ overlap-add and watchdog core (`AureonNeuralCore`)
 ### Folders tab
 - **Browse the disk as it is**, with no import and no tags. Add any number of root folders; each listing is one prefetched directory read, so a folder of 50,000 files appears in a fraction of a second on a background queue.
 - **Safe with links.** Symbolic links are shown as what they point at and checked for loops; recursive "play this folder tree" follows linked folders once each by device and inode.
-- Shows playable audio, MP3 (listed and taggable), images and PDFs, with a filter box and a tree view that keeps its expansion state across refreshes.
+- Shows playable audio, images and PDFs, with a filter box and a tree view that keeps its expansion state across refreshes.
 - **Digital booklets.** PDFs next to an album (including in `Scans`, `Artwork`, `Booklet`, `Extras` folders) open in a booklet reader. Pages for each track are found from the PDF's own outline first, then from the page text, so a track lands on its own lyrics or notes page.
 
 ---
@@ -353,7 +353,7 @@ A native client for the Soulseek network, built into the player. It is off until
 - **Readable.** A protocol log on the Connection page, and a network check (listening port, peers reached, searches sent, results read) to help when a search finds nothing. Your password is kept in the Keychain and never written to the log.
 - **Top bar.** A Downloads button with a count and a speed readout (⌥⌘T opens it, ⌥⌘P pauses everything).
 
-Soulseek is a network run by its users. What you download or share there is your responsibility; see [SOULSEEK-NOTICE.md](SOULSEEK-NOTICE.md). Notes for porting the client to Windows are in [HANDOFF-SOULSEEK-WINDOWS.md](HANDOFF-SOULSEEK-WINDOWS.md).
+Soulseek is a network run by its users. What you download or share there is your responsibility; see [SOULSEEK-NOTICE.md](SOULSEEK-NOTICE.md). Notes for porting the client to Windows are in [porting/soulseek.md](porting/soulseek.md).
 
 **Verification.** Login, search, downloads, resume, uploads and sharing have been run against a simulated server on the loopback interface. They have not been checked at scale on the live network.
 

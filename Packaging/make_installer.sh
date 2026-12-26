@@ -29,8 +29,9 @@ cat > "$DMGDIR/READ ME FIRST.txt" <<TXT
 Aureon $VERSION
 
 1. Drag Aureon into Applications.
-2. The first time, right-click (or Control-click) Aureon and choose Open, then confirm. macOS asks because the app is not
-   notarised; after that it opens normally.
+2. The first time, double-click Aureon and close the warning. The app is not notarised, so on macOS 15 (Sequoia) or later
+   open System Settings > Privacy & Security, scroll down, press Open Anyway beside the message about Aureon, and confirm.
+   On macOS 13 and 14, right-click (or Control-click) Aureon and choose Open instead.
 3. When macOS asks for access to your music folders, say Allow. The choice is remembered across updates.
 TXT
 SUFFIX="${ARTIFACT_SUFFIX:-}"
