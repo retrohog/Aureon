@@ -63,7 +63,7 @@ struct OutputCard: View {
 
     private var deviceMenu: some View {
         Menu {
-            ForEach(m.devices) { d in Button(d.name) { m.deviceID = d.id } }
+            ForEach(m.devices) { d in Button(d.name) { m.chooseOutput(d.id) } }
         } label: {
             HStack(spacing: 8) {
                 Text(m.selectedDevice?.name ?? "No output").lineLimit(1)

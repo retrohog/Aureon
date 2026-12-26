@@ -83,24 +83,21 @@ final class QuickPanelModel: ObservableObject {
     @Published var cursor = 0
     private var watch: Task<Void, Never>?
 
-    /// Switches, and watches the next moment: if the stream reports a new error and the device is still the new one, goes back to the old and says so.
+    /// Switches, and watches the next moment: if the music did not start on the new device, goes back to the old and says so.
     func choose(_ info: OutputDeviceInfo, on m: PlayerModel) {
-        let old = m.selectedDevice
-        let errorsBefore = m.status.errors.count
-        switch QuickDevices.switchTo(info.id, on: m) {
-        case .gone:
-            message = "\(info.name) is no longer connected."
-            m.refreshDevices()
-        case .unchanged: message = nil
-        case .switched:
-            message = nil
-            watch?.cancel()
-            watch = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_400_000_000)
-                guard !Task.isCancelled, m.deviceID == info.id, m.status.errors.count > errorsBefore else { return }
-                if let old, m.devices.contains(where: { $0.id == old.id }) { m.deviceID = old.id }
-                message = "Could not switch to \(info.name). Staying on \(old?.name ?? "the previous device")."
-            }
+        let old = m.selectedDevice, wasPlaying = m.isActive
+        message = nil
+        watch?.cancel()
+        m.chooseOutput(info.id)
+        guard m.deviceID == info.id else { message = "\(info.name) is no longer connected."; return }
+        guard wasPlaying, let old, old.id != info.id else { return }
+        watch = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            // notes about the stream land in `errors` too, so only one that ended the music counts
+            guard !Task.isCancelled, m.deviceID == info.id, m.status.finished, !m.status.errors.isEmpty, m.devices.contains(where: { $0.id == old.id }) else { return }
+            m.chooseOutput(old.id)
+            m.restartInPlace(retry: true)
+            message = "Could not switch to \(info.name). Staying on \(old.name)."
         }
     }
 }

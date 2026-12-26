@@ -153,7 +153,7 @@ struct SetupOutputStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(m.devices) { d in
-                SetupChoice(icon: "hifispeaker", title: d.name, detail: detail(d), selected: d.id == m.deviceID) { m.deviceID = d.id }
+                SetupChoice(icon: "hifispeaker", title: d.name, detail: detail(d), selected: d.id == m.deviceID) { m.chooseOutput(d.id) }
             }
             VStack(spacing: 0) {
                 SoundRow { Toggle("Follow each track's sample rate", isOn: $m.followRate) }

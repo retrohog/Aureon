@@ -9,6 +9,8 @@ func extraTests() -> [(String, TestFn)] {
     t += railTests()
     t += layoutTests()
     t += shelfTests()
+    t += recapTests()
+    t += vocalTests()
     t += setupTests()
     t += podcastTests()
     t += pulseTests()
@@ -27,6 +29,7 @@ func extraTests() -> [(String, TestFn)] {
     t += multiOutputTests()
     t += showcaseTests()
     t += playlistFileTests()
+    t += playlistImportTests()
     t += insightTests()
     t += networkFeatureTests()
     t += serviceTests()
@@ -36,6 +39,7 @@ func extraTests() -> [(String, TestFn)] {
     t += performanceTests()
     t += midiTests()
     t += systemFeatureTests()
+    t += notchTests()
     let d = DSDTests()
     t += [("dsd.dsfDoPExact", d.dsfParsesAndDoPPacksExactly), ("dsd.dffEqualsDsf", d.dffAndDsfGiveIdenticalBits),
           ("dsd.dopMarkerContinuity", d.dopMarkerContinuesAcrossTracks), ("dsd.toPcmSignal", d.dsdToPcmRecoversTheSignal),

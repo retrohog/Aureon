@@ -10,7 +10,7 @@ struct RoomsPage: View {
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: 48) {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(m.devices) { d in RoomRow(device: d, active: d.id == m.deviceID) { m.deviceID = d.id } }
+                        ForEach(m.devices) { d in RoomRow(device: d, active: d.id == m.deviceID) { m.chooseOutput(d.id) } }
                         if m.devices.isEmpty {
                             Text("No output devices found.").font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).padding(.vertical, 24)
                         }

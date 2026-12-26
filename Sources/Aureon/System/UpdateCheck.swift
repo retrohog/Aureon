@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-// Asks the project's releases page, at most once a day, whether there is a newer version. Nothing is downloaded or installed.
+// Asks the project's releases page, at every launch and once a day while it stays open, whether there is a newer version. Nothing is downloaded or installed.
 
 /// A version number such as 0.6.0 or v1.2.0-beta.1.
 struct AppVersion: Equatable, Comparable {
@@ -101,6 +101,8 @@ final class UpdateChecker: ObservableObject {
     }
 
     static func isDue(last: Double, now: Double) -> Bool { now - last >= day || last > now + day }
+
+    func checkAtLaunch() { if enabled { check() } }
 
     func checkIfDue() {
         guard enabled, !quiet, !checking, Self.isDue(last: lastTry, now: Date().timeIntervalSince1970) else { return }

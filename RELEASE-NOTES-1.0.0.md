@@ -106,6 +106,11 @@ A black record on cream paper, with the planet as its label.
 
 - A Soulseek download no longer waits for good when the other person's program was restarted and forgot its queue.
 - Renaming a file by changing only capital letters no longer shows it as a duplicate. Before, removing that duplicate could put the only copy in the Trash.
+- Choosing another output takes effect at once, also while a song is still opening.
+- The Mac's output and Aureon's change together, whichever of the two you use. It can be switched off on the output's card in Sound.
+- Exclusive access is given back when you leave an output. Before, it could stay locked, so no other app could play there.
+- Picking an output ends Cast, Rooms or a speaker group that was playing in its place.
+- Aureon looks for a new version each time it opens.
 - Choosing another song while paused now plays it.
 - Shuffle and repeat are remembered after you quit.
 - A short network drop no longer cuts off a streamed song when the connection is already back.

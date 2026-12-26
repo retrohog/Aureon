@@ -14,7 +14,7 @@ enum SystemFeatures {
         running = true
         SystemNowPlaying.shared.attach()
         GlobalHotkeys.shared.start()
-        UpdateChecker.shared.checkIfDue()
+        UpdateChecker.shared.checkAtLaunch()
     }
 
     static func tick(_ m: PlayerModel) {

@@ -37,6 +37,7 @@ enum SignalPath {
             else if l.contains("played directly") { node = PathNode(id: "p\(i)", kind: .stage, symbol: "hifispeaker.2", title: "Multichannel", subtitle: "Direct", detail: line) }
             else if l.contains("upsampl") || l.contains("resampl") { node = PathNode(id: "p\(i)", kind: .stage, symbol: "arrow.triangle.2.circlepath", title: "Resampler", subtitle: "→ " + formatRate(out.sampleRate), detail: line, alters: true) }
             else if l.contains("replaygain") || l.contains("gain") { node = PathNode(id: "p\(i)", kind: .stage, symbol: "dial.medium", title: "Level", subtitle: s.replayGainDB.map { String(format: "%+.1f dB", $0) } ?? "Gain", detail: line, alters: true) }
+            else if l.hasPrefix("vocals:") { node = PathNode(id: "p\(i)", kind: .stage, symbol: "music.mic", title: "Vocals", subtitle: "Voice level", detail: line, alters: true) }
             else if l.contains("polarity") { node = PathNode(id: "p\(i)", kind: .stage, symbol: "plusminus.circle", title: "Polarity", subtitle: "Inverted", detail: line, alters: true) }
             else { node = PathNode(id: "p\(i)", kind: .stage, symbol: "gearshape", title: "Stage", subtitle: String(line.prefix(18)), detail: line) }
             n.append(node)

@@ -56,6 +56,7 @@ struct PlayerStatus {
     var dspSummary: String?
     var engineThreadPromoted = false
     var rtStages: [String] = []      // real-time processors in use (convolution, crossfeed, headphone EQ)
+    var vocalsActive = false         // the audible track goes through the vocals stage
     var live: LiveMetadata.Snapshot? // station, bit rate and current title while a radio stream plays
     var rtLatencyFrames = 0
     var mixProgress: Double?         // 0…1 while two tracks overlap in a transition, else nil
@@ -92,6 +93,7 @@ final class Player: @unchecked Sendable {
 
     let dsp = DSPChain()
     let replayGain = ReplayGainStore()
+    let vocals = VocalControl()
     let cache = TrackCache(budgetBytes: 1 << 30)
     let analysisTap = AnalysisTap()
     /// The Smart enhancer for lossy streams (switched on the Audio page). Tests substitute their own before `start`.
@@ -268,6 +270,8 @@ final class Player: @unchecked Sendable {
         var source: FrameSource; var raw: StreamInfo; var stages: [String]; var gainDB: Double?; var live: LiveMetadata? = nil; var neural = false
         /// Index in `stages` of the resampler's line, and the rates it converts between, so the line can be rewritten when the filter is changed.
         var filterLine: Int? = nil; var filterRates: (from: Double, to: Double) = (0, 0)
+        /// Whether the vocals level was not 1 when this was opened, and whether the stage could be put in.
+        var vocalsAsked = false, vocals = false
     }
 
     private static func resampleLine(from: Double, to: Double, _ c: ResamplerConfig) -> String {
@@ -377,15 +381,22 @@ final class Player: @unchecked Sendable {
         }
         var neural = false
         var filterLine: Int?, filterRates = (from: 0.0, to: 0.0)
+        let vocalsAsked = vocals.level != 1
+        var vocalsIn = false
         if plan.isDoP {
             if s.upsampling.mode != .off || s.replayGain.mode != .off || s.polarityInverted {
                 stages.append("Upsampling, ReplayGain and polarity are bypassed for DoP")
             }
+            if vocalsAsked { stages.append("Vocals is not available for DSD") }
             chain = DoPStampSource(chain, clock: clock)
         } else {
             // Smart enhancer (lossy sources only): sinc to the model's rate, the model, then on to the device rate below
             if let n = upscaler.makeNode(upstream: chain, raw: plan.raw, deckRate: s.deckRate, gauge: playoutGauge) {
                 chain = n.source; stages += n.stages; neural = true
+            }
+            if vocalsAsked {
+                if let v = VocalSource.make(chain, control: vocals) { chain = v; vocalsIn = true; stages.append("Vocals: the voice is separated on this Mac") }
+                else { stages.append(VocalSource.blocker(chain.info) ?? "Vocals is not available on this Mac") }
             }
             filterSwitch.request(s.upsampling.filter)
             let filterCost = s.upsampling.filter.costFactor
@@ -455,7 +466,7 @@ final class Player: @unchecked Sendable {
                 }
             }
         }
-        return Opened(source: chain, raw: plan.raw, stages: stages, gainDB: gainDB, live: plan.live, neural: neural, filterLine: filterLine, filterRates: filterRates)
+        return Opened(source: chain, raw: plan.raw, stages: stages, gainDB: gainDB, live: plan.live, neural: neural, filterLine: filterLine, filterRates: filterRates, vocalsAsked: vocalsAsked, vocals: vocalsIn)
     }
 
     /// Decodes upcoming tracks into RAM (and warms ReplayGain data) on a background queue.
@@ -554,6 +565,7 @@ final class Player: @unchecked Sendable {
         var cfg = snap.settings
         var seenSettings = snap.settingsVersion, seenQueue = snap.version, seenPlugins = snap.pluginsVersion
         var seenUpscaler = upscaler.generation
+        var seenVocals = vocals.generation
         dsp.setPlugins(snap.plugins)
         let rates = sink.supportedRates
         let clock = DoPClock()
@@ -818,6 +830,25 @@ final class Player: @unchecked Sendable {
                 }
             }
 
+            // Vocals: switching the stage in or out rebuilds the chain; moving the level replaces the buffered audio so it is heard at once.
+            // A live stream cannot be wound back: it reconnects to switch, and a moved level is heard once the buffer has played.
+            let vocalGen = vocals.generation
+            if vocalGen != seenVocals {
+                seenVocals = vocalGen
+                let (b, pos) = heard()
+                let on = vocals.level != 1
+                if !fmt.isDoP, on != b.opened.vocalsAsked {
+                    if b.info.isLive { return .continueAt(b.entryID, seconds: 0) }
+                    if let e = entry(b.entryID) {
+                        let probe = try openTrack(e, settings: cfg, rates: rates, clock: clock, loadRAMNow: false)
+                        src = probe.source; srcID = b.entryID
+                        try seekHeard(to: pos)
+                        bounds[bounds.count - 1].opened = probe
+                        pendingFilterFlush = false
+                    }
+                } else if b.opened.vocals && !b.info.isLive { try seekHeard(to: pos) }
+            }
+
             // hosted plugins
             if snap.pluginsVersion != seenPlugins {
                 seenPlugins = snap.pluginsVersion
@@ -934,6 +965,7 @@ final class Player: @unchecked Sendable {
                     $0.transparentStream = b.info.transparent && b.mix == nil && !renderer.useDSP.load(ordering: .relaxed) && $0.rtStages.isEmpty
                     $0.bitPerfect = report.bitPerfect && $0.transparentStream
                     $0.replayGainDB = b.opened.gainDB
+                    $0.vocalsActive = b.opened.vocals
                     $0.live = b.opened.live?.snapshot
                     $0.ramBytes = cache.usedBytes
                     $0.dspActive = renderer.useDSP.load(ordering: .relaxed)

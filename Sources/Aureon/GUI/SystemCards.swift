@@ -46,7 +46,7 @@ struct UpdatesCard: View {
     @ObservedObject var updates = UpdateChecker.shared
 
     var body: some View {
-        Card(title: "Updates", subtitle: "Asks GitHub for the latest release, at most once a day. Nothing is downloaded or installed") {
+        Card(title: "Updates", subtitle: "Asks GitHub for the latest release when Aureon opens, and once a day while it stays open. Nothing is downloaded or installed") {
             Toggle("Check for new versions", isOn: $updates.enabled)
             HStack(spacing: 8) {
                 Button("Check now") { updates.check() }.disabled(updates.checking)

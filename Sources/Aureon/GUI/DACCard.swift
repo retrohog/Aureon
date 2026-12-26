@@ -99,6 +99,8 @@ struct DACCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Kept for this output").microLabel().foregroundStyle(Brand.inkTertiary)
             Toggle("Move the music here when it is plugged in", isOn: Binding(get: { m.outputTakesOver }, set: { m.outputTakesOver = $0 }))
+            Toggle("Change the Mac's output and this one together", isOn: $m.syncOutput)
+            Note(text: "Pick an output here or in the menu bar and the other follows. With exclusive access on, the Mac keeps its own output for other sounds.")
             Note(text: "Also kept: exclusive access, following each track's rate, DSD, upsampling, headphone correction and the volume limit. A new output starts with DoP off.")
         }
     }

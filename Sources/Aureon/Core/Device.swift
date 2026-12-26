@@ -121,6 +121,8 @@ final class OutputDevice {
     func takeHog() -> Bool {
         let pid = getValue(id, addr(kAudioDevicePropertyHogMode), default: pid_t(-1)) ?? -1
         if pid != -1 && pid != getpid() { print("device is already hogged by pid \(pid)"); return false }
+        // the system ignores the value and flips the ownership: asking again for a device that is already ours would give it away
+        if pid == getpid() { hogged = true; return true }
         guard setValue(id, addr(kAudioDevicePropertyHogMode), getpid()) == noErr else { return false }
         hogged = true
         return true
@@ -222,8 +224,14 @@ final class OutputDevice {
 
     func restore() {
         if ioBufferOriginal > 0 { _ = setValue(id, addr(kAudioDevicePropertyBufferFrameSize), UInt32(ioBufferOriginal)); ioBufferOriginal = 0 }
-        if hogged { _ = setValue(id, addr(kAudioDevicePropertyHogMode), pid_t(-1)); hogged = false }
-        if originalRate > 0 { _ = setRate(originalRate) }
+        if hogged {
+            if (getValue(id, addr(kAudioDevicePropertyHogMode), default: pid_t(-1)) ?? -1) == getpid() { _ = setValue(id, addr(kAudioDevicePropertyHogMode), pid_t(-1)) }
+            hogged = false
+        }
+        // the clock is only being put back, so there is no DAC to wait for: a slow or unplugged output must not hold up the next one
+        if originalRate > 0, abs(currentRate - originalRate) >= 0.5, setValue(id, addr(kAudioDevicePropertyNominalSampleRate), Float64(originalRate)) == noErr {
+            for _ in 0..<10 where abs(currentRate - originalRate) >= 0.5 { usleep(50_000) }
+        }
     }
 }
 

@@ -413,9 +413,16 @@ final class PlayerModel: ObservableObject {
     let artFetcher = ArtworkFetcher()
     private var heroLoading = ""
     @Published var scrub: Double?
+    /// 0 voice off, 1 untouched, 2 voice only. Not saved: every launch starts at 1.
+    @Published var vocalLevel: Float = 1 { didSet { player.vocals.level = vocalLevel } }
 
     @Published var deviceID: AudioDeviceID = 0 { didSet { if oldValue != deviceID { bindVolumeDevice(); loadProfile(); if !outputLost { restartInPlace() } } } }
     private var outputLost = false          // the output in use was unplugged and `deviceID` is being moved to another one
+    /// The Mac's own output and this one are changed together, wherever the change is made.
+    @Published var syncOutput = true { didSet { if oldValue != syncOutput { defaults.set(syncOutput, forKey: "aureon.syncOutput"); if syncOutput { followSystemOutput() } } } }
+    private var systemOutputWork: DispatchWorkItem?
+    private var lastStart: (id: UUID, seconds: Double, paused: Bool)?      // what was asked for last, until it is heard
+    private var lastExclusiveStart = Date.distantPast
     @Published var exclusive = false { didSet { if oldValue != exclusive { if !loadingProfile { restartInPlace() }; defaults.set(exclusive, forKey: "aureon.exclusive"); keepProfile() } } }
     @Published var followRate = true { didSet { if oldValue != followRate { if !loadingProfile { restartInPlace() }; defaults.set(followRate, forKey: "aureon.followRate"); keepProfile() } } }
 
@@ -540,7 +547,12 @@ final class PlayerModel: ObservableObject {
         }
         LibraryModelBridge.shared.model = library
         if let d = defaults.data(forKey: "aureon.viewOptions"), let v = try? JSONDecoder().decode([String: ViewOptions].self, from: d) { viewOptions = v }
+        syncOutput = defaults.object(forKey: "aureon.syncOutput") as? Bool ?? true
         refreshDevices()
+        var systemOutput = addr(kAudioHardwarePropertyDefaultOutputDevice)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &systemOutput, .main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.systemOutputChanged() }
+        }
         var deviceList = addr(kAudioHardwarePropertyDevices)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &deviceList, .main) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.refreshDevices() }
@@ -652,6 +664,39 @@ final class PlayerModel: ObservableObject {
         if profilesReady, zone.sinkFactory == nil, cast.sinkFactory == nil,
            let uid = DACProfiles.returning(before: before, found: found.map(\.uid), inUse: inUse, profiles: profiles), let d = found.first(where: { $0.uid == uid }) { deviceID = d.id }
         bindVolumeDevice()
+    }
+
+    /// Picks an output by hand. Rooms, Cast and a speaker group play instead of the chosen output, so picking one ends them.
+    func chooseOutput(_ id: AudioDeviceID) {
+        guard let d = devices.first(where: { $0.id == id }) else { refreshDevices(); return }
+        var routed = cast.sinkFactory != nil
+        cast.disconnect(quiet: true)
+        if zone.sinkFactory != nil { zone.stop(); routed = true }
+        if speakers.setup.enabled, !speakers.setup.members.contains(where: { $0.uid == d.uid }) { speakers.setup.enabled = false }
+        if deviceID != id { deviceID = id } else if routed { restartInPlace() }
+        // exclusive access keeps other sounds off this output, so the Mac stays on its own
+        if syncOutput, !exclusive, ProcessInfo.processInfo.environment["AUREON_TESTING"] == nil { _ = setValue(AudioObjectID(kAudioObjectSystemObject), addr(kAudioHardwarePropertyDefaultOutputDevice), id) }
+    }
+
+    private func systemOutputChanged() {
+        systemOutputWork?.cancel()
+        // several changes come at once when something is plugged in or pulled out: only where they end counts
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.followSystemOutput() } }
+        systemOutputWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    private func followSystemOutput() {
+        refreshDevices()             // an output that is gone pauses the music there, before anything is followed
+        guard let system = OutputDevice()?.id,
+              Self.follows(system: system, inUse: deviceID, present: devices.map(\.id), sync: syncOutput, routed: zone.sinkFactory != nil || cast.sinkFactory != nil,
+                           tookOver: exclusive && Date().timeIntervalSince(lastExclusiveStart) < 3) else { return }
+        deviceID = system
+    }
+
+    /// Whether a new system output is somebody's choice. Taking an output for ourselves makes the system move off it, which is not (`tookOver`).
+    nonisolated static func follows(system: AudioDeviceID, inUse: AudioDeviceID, present: [AudioDeviceID], sync: Bool, routed: Bool, tookOver: Bool) -> Bool {
+        sync && !routed && !tookOver && system != inUse && present.contains(system)
     }
 
     // MARK: one profile per output
@@ -935,8 +980,10 @@ final class PlayerModel: ObservableObject {
         resetStatus()
         syncRemoteOptions()
         var o = options; o.startPaused = paused
+        if o.hog { lastExclusiveStart = Date() }
         // an episode starts where it was left
         let from = seconds > 0 ? seconds : items.first { $0.id == id }.map { PodcastShelf.shared.resumePoint($0.path) } ?? 0
+        lastStart = (id, from, paused)
         player.start(startID: id, startSeconds: from, options: o)
     }
 
@@ -947,9 +994,10 @@ final class PlayerModel: ObservableObject {
     }
 
     /// Device / exclusive / rate-follow changes need the device re-negotiated: resume at the same spot.
-    func restartInPlace(paused: Bool = false) {
-        guard isActive, let id = status.trackID, status.state != .idle else { return }
-        play(id, at: max(status.position, 0.0001), paused: paused || status.state == .paused)
+    func restartInPlace(paused: Bool = false, retry: Bool = false) {
+        if isActive, let id = status.trackID, status.state != .idle { play(id, at: max(status.position, 0.0001), paused: paused || status.state == .paused) }
+        // a song that is still opening has no place yet: the change counts for it too
+        else if isActive || retry, let s = lastStart, items.contains(where: { $0.id == s.id }) { play(s.id, at: max(s.seconds, 0.0001), paused: paused || s.paused) }
     }
 
     private func tick() {
@@ -960,6 +1008,7 @@ final class PlayerModel: ObservableObject {
         if started || s.finished {
             let structural = !status.sameStructure(as: s)
             status = s
+            if s.trackID != nil { lastStart = nil }
             progress.update(position: s.position, duration: s.duration)
             if structural { objectWillChange.send() }
         }

@@ -21,7 +21,7 @@ extension PlayerStatus {
         state == o.state && trackID == o.trackID && trackIndex == o.trackIndex && info == o.info && sourceInfo == o.sourceInfo && pipeline == o.pipeline
             && pathLines == o.pathLines && bitPerfect == o.bitPerfect && transparentStream == o.transparentStream && replayGainDB == o.replayGainDB
             && underruns == o.underruns && loadProgress == o.loadProgress && ramBytes == o.ramBytes && dspActive == o.dspActive && dspSummary == o.dspSummary
-            && engineThreadPromoted == o.engineThreadPromoted && rtStages == o.rtStages && rtLatencyFrames == o.rtLatencyFrames && live == o.live
+            && engineThreadPromoted == o.engineThreadPromoted && rtStages == o.rtStages && vocalsActive == o.vocalsActive && rtLatencyFrames == o.rtLatencyFrames && live == o.live
             && deviceName == o.deviceName && finished == o.finished && errors == o.errors && duration == o.duration && (bufferedSeconds * 2).rounded() == (o.bufferedSeconds * 2).rounded()
     }
 }

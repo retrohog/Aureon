@@ -596,6 +596,15 @@ private func anotherOutputIsChosenWhenOneIsUnplugged() {
     expect(PlayerModel.output(inUse: 0, present: [3, 5], systemDefault: 5) == 5, "first start")
 }
 
+private func theSystemsOutputIsFollowed() {
+    func f(_ system: AudioDeviceID, sync: Bool = true, routed: Bool = false, tookOver: Bool = false) -> Bool {
+        PlayerModel.follows(system: system, inUse: 7, present: [3, 7], sync: sync, routed: routed, tookOver: tookOver)
+    }
+    expect(f(3), "an output chosen in the menu bar is followed")
+    expect(!f(7) && !f(9), "the one in use, or one that is not there, changes nothing")
+    expect(!f(3, sync: false) && !f(3, routed: true) && !f(3, tookOver: true), "not when switched off, while a room plays, or when the system only made way for us")
+}
+
 private func absurdSeekTimesAreHeld() {
     expect(Player.frames(1.5, rate: 44_100) == 66_150 && Player.frames(-2, rate: 48_000) == -96_000)
     expect(Player.frames(1e300, rate: 192_000) > 0 && Player.frames(-1e300, rate: 192_000) < 0 && Player.frames(.nan, rate: 44_100) == 0 && Player.frames(.infinity, rate: 44_100) == 0)
@@ -603,5 +612,5 @@ private func absurdSeekTimesAreHeld() {
 
 func multiOutputTests() -> [(String, TestFn)] {
     let t = MultiOutputTests()
-    return [("audio.outputUnplugged", anotherOutputIsChosenWhenOneIsUnplugged), ("audio.seekRange", absurdSeekTimesAreHeld), ("audio.alignLatency", t.outputsAreAlignedByTheirLatency), ("audio.delayLine", t.theDelayLineDelaysExactlyAndCrossFades), ("audio.ambienceBeat", t.ambienceKeepsTheBeat), ("audio.ambienceLevel", t.ambienceSitsBehindTheMusic)]
+    return [("audio.outputUnplugged", anotherOutputIsChosenWhenOneIsUnplugged), ("audio.followSystem", theSystemsOutputIsFollowed), ("audio.seekRange", absurdSeekTimesAreHeld), ("audio.alignLatency", t.outputsAreAlignedByTheirLatency), ("audio.delayLine", t.theDelayLineDelaysExactlyAndCrossFades), ("audio.ambienceBeat", t.ambienceKeepsTheBeat), ("audio.ambienceLevel", t.ambienceSitsBehindTheMusic)]
 }

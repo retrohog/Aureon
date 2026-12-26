@@ -258,7 +258,7 @@ struct OutputSwitcher: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("OUTPUT").font(Typo.caption2.weight(.semibold)).foregroundStyle(Brand.inkSecondary).padding(.horizontal, 8).padding(.bottom, 2)
                 ForEach(m.devices) { d in
-                    Button { m.deviceID = d.id; open = false } label: {
+                    Button { m.chooseOutput(d.id); open = false } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "checkmark").opacity(d.id == m.deviceID ? 1 : 0).frame(width: 14)
                             Text(d.name)
