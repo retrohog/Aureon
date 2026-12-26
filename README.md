@@ -5,7 +5,7 @@
 <br/><br/>
 
 <a href="https://github.com/retrohog/Aureon/releases/latest"><img src="assets/readme/btn-download.svg" alt="Download for Mac" height="48" /></a>&nbsp;
-<a href="Docs/releases/1.0.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.0" height="48" /></a>&nbsp;
+<a href="Docs/releases/1.1.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.1" height="48" /></a>&nbsp;
 <a href="https://buymeacoffee.com/retrohog0327"><img src="assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
 
 <br/><br/>
@@ -23,26 +23,22 @@ switch them on; when they are off they are out of the path, not set to neutral.
 
 <a name="whats-new"></a>
 
-## New in 1.0
+## New in 1.1
 
-- **Paper** theme, light or dark with your Mac
-- **Album shelf**, the Receiver theme and a window you can arrange
-- **Faster Soulseek** that moves a slow download to someone else by itself
-- **Outputs** that change with the Mac, in both directions
-- **Play next, queue, playlist and like** on every song
-- **Karaoke**, with the voice taken out or left on its own
-- **Your year in music**, which you can save as a picture
-- **Playlist import** from a Spotify or Apple Music link (a Spotify playlist link gives its first 100 songs), a file (Spotify, Apple Music, CSV, M3U) or a pasted list
-- **Notch player** for MacBooks; switch it off in Settings, Mini player
-- **Update card** when a newer version is out
+- **Full screen player** with six looks
+- **Playlist import from links** that downloads the missing songs from Soulseek
+- **Sing with backup** in karaoke: the artist takes over when you stop singing
+- **Undo** for Clear Queue
+- **Double-click the top bar** to fill the screen
+- Fixes to playback, the library, Soulseek and the window
 
-[Everything in 1.0](Docs/releases/1.0.0.md).
+[Everything in 1.1](Docs/releases/1.1.0.md). Earlier: [1.0](Docs/releases/1.0.0.md).
 
 <a name="install"></a>
 
 ## Install
 
-1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest): **Aureon-1.0.0.dmg** for Apple Silicon, **Aureon-1.0.0-universal.dmg** for Intel Macs.
+1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest): **Aureon-1.1.0.dmg** for Apple Silicon, **Aureon-1.1.0-universal.dmg** for Intel Macs.
 2. Drag **Aureon** to **Applications**. The first time, double-click it and close the warning. On macOS 15 (Sequoia) or later, open **System Settings > Privacy & Security**, scroll down, press **Open Anyway** beside the message about Aureon, and confirm. On macOS 13 and 14, right-click it and choose **Open** instead. The app is not notarised yet.
 3. Allow access to your music folders when macOS asks.
 
@@ -253,8 +249,8 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 <br/>
 
 <table>
-<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>1.0.0 (arm64 build)</td></tr>
-<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>1.0.0 (universal build). Not yet tested on Intel hardware</td></tr>
+<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>1.1.0 (arm64 build)</td></tr>
+<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>1.1.0 (universal build). Not yet tested on Intel hardware</td></tr>
 <tr><td width="25%" valign="top"><b>Windows</b></td><td>In progress: a native Windows 11 app. No date yet</td></tr>
 </table>
 
