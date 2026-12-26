@@ -173,6 +173,12 @@ private struct SlskViewBar: View {
                     .frame(width: 26, height: 26).background(Circle().fill(Brand.panel2)).contentShape(Circle())
             }
             .buttonStyle(.plain).help("Reverse the order").accessibilityLabel("Reverse the order")
+            Button { s.refreshSearch() } label: {
+                Image(systemName: "arrow.clockwise").font(Typo.sans(12, .medium)).foregroundStyle(Brand.ink)
+                    .frame(width: 26, height: 26).background(Circle().fill(Brand.panel2)).contentShape(Circle())
+            }
+            .buttonStyle(.plain).disabled(!s.canRefreshSearch).opacity(s.canRefreshSearch ? 1 : 0.4)
+            .help("Search again: who is online and free right now").accessibilityLabel("Refresh the results")
             Spacer(minLength: 8)
             Text(count).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
         }
@@ -244,6 +250,7 @@ private struct SlskSongRow: View {
                 .lineLimit(1).frame(width: 148, alignment: .trailing)
             Text(SlskAudio.length(song.file.duration)).frame(width: 40, alignment: .trailing)
             Text(SlskFormat.bytes(song.file.size)).frame(width: 62, alignment: .trailing)
+            Text(song.speed > 0 ? SlskFormat.speed(Double(song.speed)) : "").frame(width: 62, alignment: .trailing).help("How fast this person usually sends")
             Text(song.freeSlot ? "Free slot" : "Queue \(song.queueLength)").foregroundStyle(song.freeSlot ? Brand.accentText : Brand.caution).frame(width: 68, alignment: .trailing)
         }
         .font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1).monospacedDigit()
@@ -264,9 +271,10 @@ private struct SlskRowView: View {
     private var open: Bool { s.expanded.contains(row.id) }
     private var detail: String {
         let place = SlskAudio.place(row.folder)
-        if row.files.count > 1 { return "\(row.user) · \(row.files.count) files · \(SlskFormat.bytes(row.bytes))" }
-        return (place.isEmpty ? "" : place + " · ") + "\(row.user) · \(SlskFormat.bytes(row.bytes))"
+        if row.files.count > 1 { return "\(row.user) · \(row.files.count) files · \(SlskFormat.bytes(row.bytes))" + speed }
+        return (place.isEmpty ? "" : place + " · ") + "\(row.user) · \(SlskFormat.bytes(row.bytes))" + speed
     }
+    private var speed: String { row.speed > 0 ? " · usually \(SlskFormat.speed(Double(row.speed)))" : "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -320,10 +328,18 @@ private struct SlskTransfersView: View {
             HStack(spacing: 8) {
                 Button("Pause all") { s.pauseAll(true) }.buttonStyle(SlskPrimary())
                 Button("Resume") { s.pauseAll(false) }.buttonStyle(SlskSoft())
+                Button("Refresh") { s.refreshDownloads() }.buttonStyle(SlskSoft()).disabled(s.cancellableCount == 0)
+                    .help("Ask again for everything that waits or failed, and look for faster people with the same files")
                 Button("Clear finished") { s.clearFinished() }.buttonStyle(SlskSoft())
                 Button("Cancel all") { s.requestCancelAll() }.buttonStyle(SlskSoft()).disabled(s.cancellableCount == 0)
                 Spacer()
                 Text("↓ \(SlskFormat.speed(s.snapshot.downSpeed))   ↑ \(SlskFormat.speed(s.snapshot.upSpeed))").font(Typo.sans(12.5)).foregroundStyle(Brand.inkSecondary).monospacedDigit()
+            }
+            if !s.sharing && s.cancellableCount > 0 {
+                HStack {
+                    Note(text: "You share nothing. Many people send to those who share first, or only to them, so sharing a folder is the surest way to faster downloads.")
+                    Button("Open Shares") { s.page = .shares }.buttonStyle(SlskSoft())
+                }
             }
             Card(title: "Downloads", subtitle: s.snapshot.downloads.isEmpty ? "Nothing yet. Choose files on the Search page." : nil) {
                 if s.snapshot.protectionPause { Note(text: "Paused for a few seconds to keep playback smooth.", color: Brand.caution) }
@@ -352,13 +368,20 @@ struct TransferLine: View {
                 Spacer()
                 if t.kind == .download {
                     if case .needsAttention = t.state { Button("Try again") { s.retry(t.id) }.buttonStyle(SlskSoft()) }
+                    if stuck { Button("Find faster") { s.refreshDownloads(t.id) }.buttonStyle(SlskSoft()).help("Ask other people for the same file. Whoever starts first sends it") }
                     if t.state.isActive { Button("Cancel") { s.cancel(t.id) }.buttonStyle(SlskSoft()) }
                 }
             }
         }
     }
     private var attention: Bool { if case .needsAttention = t.state { return true }; return false }
-    private var trailing: String { t.state == .transferring ? "\(Int(t.progress * 100))% · \(SlskFormat.speed(t.speed))" : SlskFormat.state(t.state) }
+    private var stuck: Bool {
+        switch t.state { case .queued, .retrying: true; case .transferring: t.speed < 400_000; default: false }
+    }
+    private var trailing: String {
+        let state = t.state == .transferring ? "\(Int(t.progress * 100))% · \(SlskFormat.speed(t.speed))" : SlskFormat.state(t.state)
+        return t.asking > 0 ? state + " · asking \(t.asking) more" : state
+    }
 }
 
 struct ProgressRule: View {
@@ -503,8 +526,8 @@ struct SlskConnectionView: View {
                 Note(text: "If searches are sent but no peer connects and the server asks for no calls, a firewall or router is probably blocking the listening port.")
             }
             Card(title: "Keep playback smooth") {
-                Toggle("Pause transfers while playing hi-res from the network", isOn: $s.pauseWhileHiRes).font(Typo.sans(14))
-                Note(text: "Transfers wait for ten seconds at a time, and uploads drop to one at a time while music plays. Transfers never run on the audio thread.")
+                Toggle("Pause transfers when hi-res music from the network runs low", isOn: $s.pauseWhileHiRes).font(Typo.sans(14))
+                Note(text: "Transfers wait a few seconds until the song has loaded ahead again, and uploads drop to one at a time while music plays. Transfers never run on the audio thread.")
             }
         }
     }

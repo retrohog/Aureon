@@ -31,6 +31,7 @@ public struct SlskTransferInfo: Equatable, Identifiable, Sendable {
     public var state: SlskTransferState
     public var speed: Double          // bytes per second, smoothed
     public var attempts: Int
+    public var asking = 0             // how many others were asked for the same file
     public init(id: Int, kind: SlskTransferKind, user: String, path: String, size: UInt64, done: UInt64, state: SlskTransferState, speed: Double, attempts: Int) {
         self.id = id; self.kind = kind; self.user = user; self.path = path; self.size = size; self.done = done; self.state = state; self.speed = speed; self.attempts = attempts
     }
@@ -74,6 +75,7 @@ public struct SlskSnapshot: Equatable {
     public var upSpeed: Double = 0
     public var results: [SlskSearchResponse] = []
     public var resultCount = 0
+    public var resultsVersion = 0     // changes with every new result, also when the count does not
     public var searching = false
     public var rooms: [SlskRoomState] = []
     public var messages: [String: [String]] = [:]

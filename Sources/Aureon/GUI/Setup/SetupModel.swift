@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The setup shown once on a fresh install: its steps, what each choice does and the flag that keeps it from coming back.
+// The setup shown once to everyone who opens version 1, new or updated: its steps, what each choice does and the flag that keeps it from coming back.
 
 enum SetupStep: Int, CaseIterable {
     case look, music, output, nowPlaying, rail, done
@@ -38,7 +38,8 @@ enum SetupTextSize: String, CaseIterable {
 
 @MainActor
 final class SetupModel: ObservableObject {
-    nonisolated static let flagKey = "aureon.setup.done"
+    /// Its own name for version 1: the flag of 0.6 does not count, so people who update see the setup once too.
+    nonisolated static let flagKey = "aureon.setup.v1"
     /// Tests and snapshots never read or write the person's own preference.
     nonisolated static var persists: Bool {
         let env = ProcessInfo.processInfo.environment
@@ -46,19 +47,13 @@ final class SetupModel: ObservableObject {
     }
     static let shared = SetupModel(defaults: SetupModel.persists ? .standard : nil)
     /// Decided in `runGUI`, before this launch has written a preference or made the library.
-    nonisolated(unsafe) static var freshAtLaunch = false
-
-    /// A fresh install has no flag, no library and not one saved preference of ours (every earlier version saved its theme at launch).
-    nonisolated static func shouldShow(done: Bool, keys: [String], libraryExists: Bool) -> Bool {
-        !done && !libraryExists && !keys.contains { $0.hasPrefix("aureon.") }
-    }
+    nonisolated(unsafe) static var dueAtLaunch = false
 
     nonisolated static func checkAtLaunch() {
         guard persists else { return }
         let d = UserDefaults.standard
-        freshAtLaunch = shouldShow(done: d.bool(forKey: flagKey), keys: Array(d.dictionaryRepresentation().keys),
-                                   libraryExists: FileManager.default.fileExists(atPath: LibraryStore.defaultURL.path))
-        // after the check above, which looks for anything saved, and before the model reads its settings
+        dueAtLaunch = !d.bool(forKey: flagKey)
+        // before the model reads its settings
         NewLook.apply(to: d)
     }
 
@@ -75,8 +70,8 @@ final class SetupModel: ObservableObject {
 
     init(defaults: UserDefaults?) { self.defaults = defaults }
 
-    func presentIfFresh(_ fresh: Bool) {
-        if fresh, defaults?.bool(forKey: Self.flagKey) != true { present() }
+    func presentIfDue(_ due: Bool) {
+        if due, defaults?.bool(forKey: Self.flagKey) != true { present() }
     }
 
     /// Also "Run setup again". The flag is set now, so every way out (the window closing included) leaves it set.

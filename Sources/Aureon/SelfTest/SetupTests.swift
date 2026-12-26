@@ -19,33 +19,33 @@ struct SetupTests {
         return m
     }
 
-    @MainActor func shownOnlyOnAFreshInstall() {
-        expect(SetupModel.shouldShow(done: false, keys: ["AppleLocale"], libraryExists: false), "nothing of ours anywhere")
-        expect(!SetupModel.shouldShow(done: true, keys: [], libraryExists: false), "the flag")
-        expect(!SetupModel.shouldShow(done: false, keys: ["aureon.pulse.family"], libraryExists: false), "a saved theme means an update")
-        expect(!SetupModel.shouldShow(done: false, keys: [], libraryExists: true), "a library means an update")
+    @MainActor func shownOnceToEveryone() {
         SetupModel.checkAtLaunch()
-        expect(!SetupModel.freshAtLaunch && SetupModel.shared.defaults == nil, "tests never read or write the real preference")
+        expect(!SetupModel.dueAtLaunch && SetupModel.shared.defaults == nil, "tests never read or write the real preference")
         scratch { s, d in
-            s.presentIfFresh(false)
-            expect(!s.shown && d.object(forKey: SetupModel.flagKey) == nil, "an update is left alone")
-            s.presentIfFresh(true)
-            expect(s.shown && d.bool(forKey: SetupModel.flagKey), "a fresh install is asked, and only once")
+            d.set(true, forKey: "aureon.setup.done")
+            d.set("graphite", forKey: PlayerModel.familyKey)
+            s.presentIfDue(true)
+            expect(s.shown && d.bool(forKey: SetupModel.flagKey), "someone coming from 0.6 is asked too")
+            s.close()
+            s.presentIfDue(true)
+            expect(!s.shown, "and only once")
+            expect(d.string(forKey: PlayerModel.familyKey) == "graphite", "skipping it changes nothing")
         }
     }
 
     @MainActor func neverAgainAndRunAgain() {
         let m = player()
         scratch { s, _ in
-            s.presentIfFresh(true)
+            s.presentIfDue(true)
             s.close()                                   // Skip setup, or the window closing
-            s.presentIfFresh(true)
+            s.presentIfDue(true)
             expect(!s.shown, "not again after skip or close")
             s.present()
             expect(s.shown && s.step == .look && s.wall != nil, "Run setup again")
             for _ in SetupStep.allCases { s.next(m) }
             expect(!s.shown && s.wall == nil, "Next on the last step finishes")
-            s.presentIfFresh(true)
+            s.presentIfDue(true)
             expect(!s.shown, "not again after finishing")
         }
         expect(PaletteCatalog.all.contains { $0.action == .runSetup }, "the palette can run it")
@@ -131,7 +131,7 @@ struct SetupTests {
 
 func setupTests() -> [(String, TestFn)] {
     let t = SetupTests()
-    return [("setup.fresh", { MainActor.assumeIsolated { t.shownOnlyOnAFreshInstall() } }),
+    return [("setup.fresh", { MainActor.assumeIsolated { t.shownOnceToEveryone() } }),
             ("setup.again", { MainActor.assumeIsolated { t.neverAgainAndRunAgain() } }),
             ("setup.choices", { MainActor.assumeIsolated { t.everyChoiceIsApplied() } }),
             ("setup.wall", { MainActor.assumeIsolated { t.theWallNeverRepeatsACover() } }),

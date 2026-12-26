@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.7.0/Docs/images/0.7/shelf.jpg" alt="Aureon 0.7: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
+<img src="https://raw.githubusercontent.com/retrohog/Aureon/v1.0.0/Docs/images/0.7/shelf.jpg" alt="Aureon 1.0: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
 
 <br/><br/>
 
-<a href="https://github.com/retrohog/Aureon/releases/download/v0.7.0/Aureon-0.7.0.dmg"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.7.0/assets/readme/btn-apple-silicon.svg" alt="Download for Apple Silicon Macs" height="48" /></a>&nbsp;
-<a href="https://github.com/retrohog/Aureon/releases/download/v0.7.0/Aureon-0.7.0-universal.dmg"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.7.0/assets/readme/btn-intel.svg" alt="Download for Intel Macs" height="48" /></a>&nbsp;
-<a href="https://buymeacoffee.com/retrohog0327"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.7.0/assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
+<a href="https://github.com/retrohog/Aureon/releases/download/v1.0.0/Aureon-1.0.0.dmg"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v1.0.0/assets/readme/btn-apple-silicon.svg" alt="Download for Apple Silicon Macs" height="48" /></a>&nbsp;
+<a href="https://github.com/retrohog/Aureon/releases/download/v1.0.0/Aureon-1.0.0-universal.dmg"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v1.0.0/assets/readme/btn-intel.svg" alt="Download for Intel Macs" height="48" /></a>&nbsp;
+<a href="https://buymeacoffee.com/retrohog0327"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v1.0.0/assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
 
 </div>
 
@@ -24,7 +24,12 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 ## Faster Soulseek downloads
 
 - **Slow senders no longer hold up your list.** Every song is asked for at once; before, three slow ones kept all the others waiting.
-- **A crawling download looks for someone faster.** When it stays under 100 KB/s, Aureon asks another person from your search who has the same file, and switches when they start sending.
+- **Stuck in a queue? Aureon asks around.** After ten seconds of waiting, or of crawling under 400 KB/s, it asks other people for the same file. Whoever starts first sends it.
+- **It finds those people itself.** When your search is long gone, it looks for the file again in the background.
+- **A refusal is not the end.** The download goes on to the next person who has the file.
+- **Refresh.** Search again without losing the list, or ask again for every download that waits or failed. A single song has its own "Find faster" button.
+- **You can see who is fast.** Results show how quickly each person usually sends.
+- **Playing hi-res from the network no longer stops downloads.** They wait only when the song is about to run dry.
 - **Best match counts speed.** People with a free slot and a good connection come first, before a bigger file at a crawl.
 - **Downloads keep their pace in the background**, also when the window is hidden and nothing is playing.
 
@@ -39,9 +44,24 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 <br/>
 
+## A new look
+
+Aureon opens in Paper: warm cream pages, a dark player bar and a coral accent, taken from the new icon. It follows your Mac between light and dark. Every other theme is where it was: Settings, Appearance, Colour.
+
+**The setup comes up once for everyone**, also when you update. Pick a theme, your music folder, your output and your sidebar, or skip it. Your music, playlists and settings stay as they are.
+
+<br/>
+
+## Buttons on every song
+
+- **Play next, add to the queue, add to a playlist and like** are on every song of your library, on every page.
+- **Drag to reorder** in the queue and in playlists.
+
+<br/>
+
 ## The Receiver theme
 
-Aureon has a new look. The player is the front panel of a hi-fi receiver, light by day and lit amber at night. A new installation opens with it, and so does one that was still on Graphite, the old standard. Every other colour is where it was: Settings, Appearance, Colour.
+The player as the front panel of a hi-fi receiver, light by day and lit amber at night.
 
 - **The seek bar is a tuning dial**, with the times written on it and a needle at your place in the song. Drag the needle to seek.
 - **The volume is a knob** you turn by dragging around it. Pressing it never makes the volume jump.
@@ -63,8 +83,6 @@ The new button beside Settings opens a panel next to your page, and every change
 - **Look.** Mode, colour, accent, sharp, soft or round corners, spacing and text size in one place.
 - **Layouts.** Start from Standard, Browse, Queue open or Just music, or save your own. Undo takes back each change.
 
-Aureon opens looking as it did until you change something.
-
 In a narrow window the volume button now opens the slider when there is no room for it in the bar.
 
 <br/>
@@ -77,7 +95,7 @@ A black record on cream paper, with the planet as its label.
 
 ## Faster
 
-- **Large libraries open and search faster.** The library now has proper indexes, so finding a song no longer means reading through all of them. Your library is updated once, the first time you open 0.7.
+- **Large libraries open and search faster.** The library now has proper indexes, so finding a song no longer means reading through all of them. Your library is updated once, the first time you open 1.0.
 - **Typing in the Songs filter stays smooth.** A word is looked up once, not again for every letter.
 - **Less work while music plays.** A full buffer no longer makes the window redraw itself.
 - **Long download lists scroll smoothly**, and Soulseek results ask the disk for much less.
@@ -86,6 +104,7 @@ A black record on cream paper, with the planet as its label.
 
 ## Fixes
 
+- A Soulseek download no longer waits for good when the other person's program was restarted and forgot its queue.
 - Renaming a file by changing only capital letters no longer shows it as a duplicate. Before, removing that duplicate could put the only copy in the Trash.
 - Choosing another song while paused now plays it.
 - Shuffle and repeat are remembered after you quit.
@@ -102,7 +121,7 @@ A black record on cream paper, with the planet as its label.
 
 ## Install
 
-1. Download **Aureon-0.7.0.dmg** for Apple Silicon, or **Aureon-0.7.0-universal.dmg** for Intel Macs.
+1. Download **Aureon-1.0.0.dmg** for Apple Silicon, or **Aureon-1.0.0-universal.dmg** for Intel Macs.
 2. Drag **Aureon** to **Applications**. On first launch, right-click it and choose **Open**.
 
 Coming from 0.6, install over it: your settings, playlists and likes stay.
@@ -111,4 +130,4 @@ Works on macOS 13 Ventura or later. Found a bug? [Open an issue](https://github.
 
 <br/>
 
-<a href="https://buymeacoffee.com/retrohog0327"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v0.7.0/assets/support.svg" alt="Enjoying Aureon? Buy me a coffee" width="100%" /></a>
+<a href="https://buymeacoffee.com/retrohog0327"><img src="https://raw.githubusercontent.com/retrohog/Aureon/v1.0.0/assets/support.svg" alt="Enjoying Aureon? Buy me a coffee" width="100%" /></a>

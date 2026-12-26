@@ -12,7 +12,7 @@ struct FirstLaunchSetup: ViewModifier {
             .overlay {
                 if setup.shown, let wall = setup.wall { SetupView(setup: setup, wall: wall).environmentObject(m) }
             }
-            .onAppear { setup.presentIfFresh(SetupModel.freshAtLaunch) }
+            .onAppear { setup.presentIfDue(SetupModel.dueAtLaunch) }
     }
 }
 

@@ -31,6 +31,7 @@ struct DownloadsControl: View {
                 .contextMenu {
                     Button("Pause all") { s.pauseAll(true) }
                     Button("Resume") { s.pauseAll(false) }
+                    Button("Refresh downloads") { s.refreshDownloads() }.disabled(s.cancellableCount == 0)
                     Button("Cancel all downloads") { s.requestCancelAll() }.disabled(s.cancellableCount == 0)
                     Button("Open Transfers") { s.openTransfers() }
                     Menu("Speed limit for uploads") {
@@ -62,6 +63,8 @@ struct DownloadsPanel: View {
                 Text("Downloads").font(Typo.sans(14, .semibold))
                 Spacer()
                 Text("\(s.snapshot.downloads.filter { $0.state.isActive }.count) active").font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary)
+                Button { s.refreshDownloads() } label: { Image(systemName: "arrow.clockwise").font(Typo.sans(12, .medium)).frame(width: 24, height: 24).contentShape(Circle()) }
+                    .buttonStyle(.plain).disabled(s.cancellableCount == 0).help("Ask again for everything that waits or failed").accessibilityLabel("Refresh downloads")
             }
             HStack(spacing: 6) {
                 Button("Pause all") { s.pauseAll(true) }.buttonStyle(SlskPrimary())

@@ -347,7 +347,7 @@ final class SoulseekModel: ObservableObject {
     private var rowTask: Task<Void, Never>?
     private var activity: NSObjectProtocol?
     private var shareTask: Task<Void, Never>?
-    private var lastResultCount = -1
+    private var lastResults = -1
     /// The words of the search whose results are shown (the field may hold something newer).
     private var searched = ""
     private var pressedDisconnect = false
@@ -497,10 +497,10 @@ final class SoulseekModel: ObservableObject {
     }
 
     private func take(_ snap: SlskSnapshot) {
-        let results = snap.resultCount
+        let results = snap.resultsVersion
         snapshot = snap
         keepRunning(snap.state.isOnline && snap.activeCount > 0)
-        if results != lastResultCount { lastResultCount = results; rebuildRows() }
+        if results != lastResults { lastResults = results; rebuildRows() }
         if panelOpen || page == .log { log = Array((client?.log.all() ?? []).suffix(400)) }
         if snap.state.isOnline, sharing { scheduleShareRebuild(initial: true) }
     }
@@ -540,8 +540,16 @@ final class SoulseekModel: ObservableObject {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
         rowTask?.cancel()
-        searched = q; lastResultCount = -1; rows = []; songs = []; expanded = []; shownRows = Self.rowStep; shownFiles = [:]
+        searched = q; lastResults = -1; rows = []; songs = []; expanded = []; shownRows = Self.rowStep; shownFiles = [:]
         client?.search(q)
+    }
+    var canRefreshSearch: Bool { isConnected && !searched.isEmpty }
+    /// Asks the network the same question again. The list stays, and changes as people answer.
+    func refreshSearch() { if canRefreshSearch { client?.search(searched, refresh: true) } }
+    /// Asks again for one download, or for everything that waits or failed, and looks for others who have the same files.
+    func refreshDownloads(_ id: Int? = nil) {
+        guard isConnected else { connectIfReady(); return }
+        client?.refreshDownloads(id: id)
     }
     func download(_ files: [SlskFileResult], from user: String) {
         guard let client, isConnected else { lastError = "Not connected. Sign in on the Connection page first."; notice = nil; return }
@@ -637,13 +645,13 @@ final class SoulseekModel: ObservableObject {
 
     // MARK: playback protection
 
-    /// While a high-resolution song streams from the network (Settings → Soulseek), transfers wait; uploads drop to one slot.
+    /// Transfers wait when a high-resolution song from the network is about to run dry (Soulseek → Connection); uploads drop to one slot while music plays.
     private func protectPlayback() {
         guard let c = client, let m = playerRef else { return }
         let rate = m.status.info?.sampleRate ?? 0
         let streaming = m.isActive && m.focusItem?.remotePath != nil && rate > 48_000
         c.setPlaybackGuard(m.isActive)
-        if pauseWhileHiRes && streaming { c.pauseTransfers(for: 10) }
+        if pauseWhileHiRes && streaming && m.status.bufferedSeconds < 1.5 { c.pauseTransfers(for: 4) }
     }
 }
 

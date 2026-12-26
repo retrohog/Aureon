@@ -827,6 +827,74 @@ extension SoulseekTests {
         expect(wait { ((try? FileManager.default.contentsOfDirectory(atPath: rig.incomplete.path)) ?? []).filter { $0.hasSuffix(".part") }.isEmpty }, "alice's half is gone")
     }
 
+    /// Someone whose answer to a search reaches the client over a link of its own.
+    private func answer(_ rig: Rig, _ loop: SlskLoop, token: UInt32, _ user: String, _ path: String, size: UInt64, free: Bool = true) {
+        let r = SlskSearchResponse(user: user, token: token, files: [SlskFileResult(path: path, size: size, ext: "flac", bitrate: nil, duration: nil, sampleRate: 44100, bitDepth: 16, vbr: false)], freeSlot: free, speed: 5_000_000, queueLength: free ? 0 : 9)
+        _ = loop.connect(host: "127.0.0.1", port: rig.client.listeningPort, label: user) { l in
+            l.onConnect = { [unowned l] in l.send(SlskMessages.peerInit(user: "\(user) search", type: "P", token: 0)); l.send(SlskSearchResponse.encode(r)) }
+        }
+    }
+
+    /// A song stuck in a queue is searched for again by itself, and whoever has the same file and starts first sends it.
+    func queuedDownloadFindsSomeoneElse() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        rig.client.config.slowAfter = 0.5
+        let file = bytes(600_000), size = UInt64(file.count)
+        let busy = FakeUploader(name: "alice", data: file, clientPort: { rig.client.listeningPort }); defer { busy.stop() }
+        busy.queueOnly.value = true
+        let no = FakeUploader(name: "dave", data: file, clientPort: { rig.client.listeningPort }); defer { no.stop() }
+        no.denies.value = "File not shared."
+        let free = FakeUploader(name: "bob", data: file, clientPort: { rig.client.listeningPort }); defer { free.stop() }
+        for u in [busy, no, free] { rig.server.addresses.value[u.name] = ("127.0.0.1", u.port) }
+        let asked = SBox<[String]>([])
+        let loop = SlskLoop(); loop.start(); defer { loop.stop() }
+        rig.server.onSearch.value = { token, words in
+            asked.mutate { $0.append(words) }
+            self.answer(rig, loop, token: token, "bob", "Music\\Glass Hours.flac", size: size)
+            self.answer(rig, loop, token: token, "dave", "Music\\Night Drive - 03. Glass Hours.flac", size: size)
+            self.answer(rig, loop, token: token, "erin", "Music\\Something Else.flac", size: size)
+        }
+        rig.client.download(user: "alice", path: "Share\\Synth\\Night Drive\\03 Glass Hours.flac", size: size)
+        expect(wait(10) { rig.client.snapshotNow().downloads.first?.state == .finished }, "it does not wait for alice: \(rig.client.snapshotNow().downloads.map(\.state))")
+        let d = rig.client.snapshotNow().downloads.first
+        expect(d?.user == "bob" && d?.asking == 0, "bob sent it: \(d?.user ?? "nobody"), \(d?.asking ?? -1) still asked")
+        expect(asked.value == ["Glass Hours Synth Night Drive"] || asked.value == ["Glass Hours Night Drive"], "one search, without the track number: \(asked.value)")
+        expect(!rig.client.log.all().contains { $0.text.contains("Asking erin") }, "another song of the same size is not asked for")
+        expect(rig.client.snapshotNow().resultCount == 0, "these answers are not search results")
+        expect((try? Data(contentsOf: rig.downloads.appendingPathComponent("Synth/Night Drive/03 Glass Hours.flac"))) == file, "whole, under the name it was asked for")
+    }
+
+    /// A refusal is not the end when someone else has the file, and Refresh starts a failed download again.
+    func refusedDownloadMovesOnAndRefreshRetries() {
+        let rig = Rig(); defer { rig.close() }
+        expect(rig.online())
+        let file = bytes(200_000), size = UInt64(file.count), path = "S\\A\\B\\01 Song.flac"
+        let no = FakeUploader(name: "alice", data: file, clientPort: { rig.client.listeningPort }); defer { no.stop() }
+        no.denies.value = "File not shared."
+        let yes = FakeUploader(name: "bob", data: file, clientPort: { rig.client.listeningPort }); defer { yes.stop() }
+        for u in [no, yes] { rig.server.addresses.value[u.name] = ("127.0.0.1", u.port) }
+        rig.client.download(user: "alice", path: path, size: size)
+        expect(wait { rig.client.snapshotNow().downloads.first?.state == .needsAttention("File not shared.") }, "nobody else is known yet")
+        let loop = SlskLoop(); loop.start(); defer { loop.stop() }
+        let who = SBox("alice")
+        rig.server.onSearch.value = { token, _ in self.answer(rig, loop, token: token, who.value, path, size: size, free: who.value == "bob") }
+        rig.client.search("song")
+        expect(wait { rig.client.snapshotNow().resultCount == 1 })
+        let before = rig.client.snapshotNow()
+        who.value = "bob"
+        rig.client.search("song", refresh: true)
+        expect(rig.client.snapshotNow().resultCount == 1, "the list stays while the new answers come in")
+        expect(wait { rig.client.snapshotNow().resultCount == 2 }, "bob joins the list")
+        who.value = "alice"
+        rig.client.search("song", refresh: true)
+        expect(wait { rig.client.snapshotNow().resultsVersion >= before.resultsVersion + 4 }, "alice answers again")
+        expect(rig.client.snapshotNow().resultCount == 2, "and is not listed twice")
+        rig.client.refreshDownloads()
+        expect(wait(10) { rig.client.snapshotNow().downloads.first?.state == .finished }, "refused again, it goes to bob: \(rig.client.snapshotNow().downloads.map(\.state))")
+        expect(rig.client.snapshotNow().downloads.first?.user == "bob")
+    }
+
     /// How fast the client itself can take a file in, so that a slow download is never its doing.
     func downloadsRunAtFullSpeed() {
         let rig = Rig(); defer { rig.close() }
@@ -849,5 +917,5 @@ func soulseekTests() -> [(String, TestFn)] {
             ("slsk.relay", t.searchResultsViaRelayedConnect), ("slsk.crowd", t.manyPeersAnswerAtOnce), ("slsk.download", t.downloadResumeAbortAndSize), ("slsk.downloadLinks", t.downloadsFinishWhenTheLinkArrivesInOtherWays), ("slsk.unreachable", t.peerUnreachable), ("slsk.slots", t.queuedDownloadsDoNotBlockOthers), ("slsk.again", t.cancelledDownloadsCanBeAskedForAgain), ("slsk.cancelAll", t.cancelAllRemovesUnfinishedAndKeepsFinished),
             ("slsk.upload", t.uploadsMirrorTheShareList), ("slsk.log", t.protocolLogIsReadable), ("slsk.store", t.storeKeepsQueueAndLists), ("slsk.protection", t.playbackProtectionPausesTransfers), ("slsk.rows", t.rowsGroupFilterAndStayFast), ("slsk.off", t.soulseekIsOffUntilTurnedOn),  ("slsk.expand", { MainActor.assumeIsolated { t.expandingResultsStaysResponsive() } }),
             ("slsk.fullTable", t.fullLinkTableMakesRoom), ("slsk.ghosts", t.unreachableUsersDoNotHoldUpOthers), ("slsk.deadRoutes", t.bothRoutesDeadFailsAtOnce), ("slsk.portMap", t.routerIsLeftAloneOnLoopback),
-            ("slsk.slowSenders", t.slowSendersDoNotHoldUpOthers), ("slsk.faster", t.slowDownloadMovesToSomeoneFaster), ("slsk.speed", t.downloadsRunAtFullSpeed)]
+            ("slsk.slowSenders", t.slowSendersDoNotHoldUpOthers), ("slsk.faster", t.slowDownloadMovesToSomeoneFaster), ("slsk.queued", t.queuedDownloadFindsSomeoneElse), ("slsk.refresh", t.refusedDownloadMovesOnAndRefreshRetries), ("slsk.speed", t.downloadsRunAtFullSpeed)]
 }
