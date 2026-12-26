@@ -361,7 +361,7 @@ Soulseek is a network run by its users. What you download or share there is your
 
 ## 18. Karaoke, recap, import, notch and updates
 
-- **Karaoke.** Takes the voice out or leaves only the voice, with the words filling as they are sung, and a full-window view. Open it from the button beside lyrics on Now Playing, the lyrics menu or ⌘K.
+- **Karaoke.** Takes the voice out or leaves only the voice, with the words filling as they are sung, and a full-window view. Sing with backup: the microphone listens, the artist sings when you stop and steps back when you start again. Use headphones for it; nothing is recorded. Open it from the button beside lyrics on Now Playing, the lyrics menu or ⌘K.
 - **Your year in music.** The months you listened most, with covers and a few stories, saved as a picture if you like. From the report page or ⌘K, and from Home in December and January once there is enough to tell.
 - **Playlist import.** A Spotify or Apple Music link (public or shared), Spotify, Apple Music, CSV and M3U files, or a pasted list, matched against your library, with the uncertain and missing songs listed to check or look for. From Import on the Playlists page, ⌘K, or by dropping the file on the window. A link is pasted with Paste a link or list. Spotify shows only the first 100 songs of a playlist in its link; for the rest, select the songs in Spotify's desktop app, copy them and paste.
 - **Notch player.** The cover, lyric line, seek bar and controls in the MacBook's notch, or in a small player at the top of other screens. On by default; it can be switched off in Settings, under Mini player. Three glow styles that follow the bass: Edge light, Song line and Halo.
