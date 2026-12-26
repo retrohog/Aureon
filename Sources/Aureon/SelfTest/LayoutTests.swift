@@ -55,7 +55,7 @@ struct LayoutTests {
             if w >= 300 { expect(fixed + SongColumn.flexibleMinimum <= CGFloat(w), "\(w): the title has room beside \(c.map(\.rawValue))") }
         }
         var l = WindowLayout(); l.shownSidebar = .wide
-        expect(l.fittedSidebar(window: 1280, panel: 0) == .wide && l.fittedSidebar(window: 1280, panel: 348) == .wide && l.fittedSidebar(window: 1000, panel: 348) == .icons, "a wide sidebar gives way to the page")
+        expect(l.fittedSidebar(window: 1280, panel: 0) == .wide && l.fittedSidebar(window: 1280, panel: 348) == .wide && l.fittedSidebar(window: 1080, panel: 348) == .wide && l.fittedSidebar(window: 1000, panel: 348) == .icons, "a wide sidebar gives way to the page")
         l.shownSidebar = .hidden
         expect(l.fittedSidebar(window: 2000, panel: 0) == .hidden, "hidden stays hidden")
     }
@@ -160,6 +160,52 @@ struct LayoutTests {
         } }
     }
 
+    /// In a real window: choosing a colour, a spacing or corners rebuilds the interface, and the Customise panel must stay where it was scrolled.
+    @MainActor func thePanelStaysWhereItWasScrolled() {
+        guard !NSScreen.screens.isEmpty else { return }
+        let m = PlayerModel(), stage = StageModel()
+        layoutKeepAlive.append(m); layoutKeepAlive.append(stage)
+        m.pageTransitions = .none; m.tab = .settings
+        m.customiseTab = .look
+        m.toggleCustomise()
+        expect(m.tab == .home, "the panel opens beside Home, not beside Settings")
+        LayoutProbe.enabled = true
+        defer { LayoutProbe.enabled = false; m.closeCustomise(); m.layout = WindowLayout(); m.look = LookSettings(); m.customiseTab = .window }
+        let size = CGSize(width: 1280, height: 640), probe = LayoutProbe.begin()
+        let host = NSHostingView(rootView: AnyView(ContentView(stage: stage).environmentObject(m).environment(\.probeToken, probe).frame(width: size.width, height: size.height)))
+        host.frame = NSRect(origin: .zero, size: size)
+        let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = host; win.setFrameOrigin(NSPoint(x: -9000, y: -9000)); win.orderFrontRegardless()
+        defer { win.orderOut(nil); win.contentView = nil }
+        func pump(_ secs: Double) {
+            let end = Date().addingTimeInterval(secs)
+            while Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)); host.layoutSubtreeIfNeeded(); host.displayIfNeeded() }
+        }
+        func panelScroll() -> NSScrollView? {
+            guard let p = LayoutProbe.frames["customise.panel"] else { return nil }
+            var queue: [NSView] = [host]
+            while !queue.isEmpty {
+                let v = queue.removeFirst()
+                if let s = v as? NSScrollView {
+                    let r = s.convert(s.bounds, to: host)
+                    if r.minX >= p.minX - 2, r.maxX <= p.maxX + 2, (s.documentView?.frame.height ?? 0) > r.height + 300 { return s }
+                }
+                queue.append(contentsOf: v.subviews)
+            }
+            return nil
+        }
+        pump(0.8)
+        guard let s = panelScroll() else { expect(false, "the panel scrolls"); return }
+        s.contentView.scroll(to: NSPoint(x: 0, y: 240)); s.reflectScrolledClipView(s.contentView)
+        pump(0.4)
+        let changes: [(String, () -> Void)] = [("a colour", { m.choose(family: "forest") }), ("an accent", { m.look.accentHex = "7FA6FF" }), ("the corners", { m.layout.corners = .round })]
+        for (what, change) in changes {
+            change(); pump(0.8)
+            let y = panelScroll()?.contentView.bounds.origin.y ?? -1
+            expect(abs(y - 240) < 3, "after \(what) the panel is where it was: \(y)")
+        }
+    }
+
     /// In a real window: every sidebar on both sides, with and without the panel, keeps the page, the bar and the panel inside the window and apart.
     @MainActor func theWindowHoldsEveryArrangement() {
         guard !NSScreen.screens.isEmpty else { return }
@@ -200,6 +246,6 @@ func layoutTests() -> [(String, TestFn)] {
     let t = LayoutTests()
     return [("layout.saving", t.savingAndLoading), ("layout.decoding", t.tolerantDecoding), ("layout.home", t.theHomeSectionsFollowTheChoice), ("layout.fitting", t.columnsAndSidebarFitTheRoom),
             ("layout.bar", { MainActor.assumeIsolated { t.theBarMakesRoomForWhatWasChosen() } }), ("layout.knob", t.theKnobTurnsWithThePointer), ("layout.dial", t.theDialWritesTimesThatDoNotCollide), ("layout.panel", t.thePanelFitsTheWindow),
-            ("layout.receiver", { MainActor.assumeIsolated { t.theFrontPanelHoldsItsControls() } }), ("layout.undo", t.undoGoesBackOneChangeAtATime),
+            ("layout.receiver", { MainActor.assumeIsolated { t.theFrontPanelHoldsItsControls() } }), ("layout.scroll", { MainActor.assumeIsolated { t.thePanelStaysWhereItWasScrolled() } }), ("layout.undo", t.undoGoesBackOneChangeAtATime),
             ("layout.window", { MainActor.assumeIsolated { t.theWindowHoldsEveryArrangement() } })]
 }

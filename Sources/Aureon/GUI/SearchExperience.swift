@@ -372,7 +372,7 @@ struct SearchSuggestionRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12).frame(height: row.kind == .completion ? 40 : 54)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Brand.ink.opacity(highlighted ? 0.12 : hover.v ? 0.07 : 0)).padding(.horizontal, 4))
+            .background(RoundedRectangle(cornerRadius: Metrics.radius(8), style: .continuous).fill(Brand.ink.opacity(highlighted ? 0.12 : hover.v ? 0.07 : 0)).padding(.horizontal, 4))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hover.v = $0 }
@@ -553,7 +553,7 @@ struct TopResultCard: View {
                 Spacer(minLength: 0)
             }
             .padding(18).frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.10 : 0.06)))
+            .background(RoundedRectangle(cornerRadius: Metrics.radius(14), style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.10 : 0.06)))
             .overlay(alignment: .bottomTrailing) {
                 Button(action: play) { Image(systemName: "play.fill").font(Typo.sans(18)).foregroundStyle(Brand.onAccent).frame(width: 52, height: 52).background(Circle().fill(Brand.accent)) }
                     .buttonStyle(.plain).padding(16).opacity(hover.v ? 1 : 0.0001).offset(y: hover.v ? 0 : 6).accessibilityLabel("Play \(title)")
@@ -634,8 +634,8 @@ struct GenreTile: View {
                 }
                 .padding(.horizontal, 14).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Brand.accent.opacity(lit ? 0.95 : 0), lineWidth: focused ? 2.5 : 1.8))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).strokeBorder(Brand.accent.opacity(lit ? 0.95 : 0), lineWidth: focused ? 2.5 : 1.8))
             .shadow(color: lit ? Brand.accent.opacity(0.35) : .black.opacity(0.18), radius: lit ? 16 : 5, y: lit ? 8 : 2)
             .scaleEffect(lit && !reduceMotion ? 1.04 : 1)
             .contentShape(Rectangle())
@@ -718,7 +718,7 @@ struct SearchSongRow: View {
             Text(fmtDuration(track.duration)).font(Typo.sans(13, .medium)).monospacedDigit().foregroundStyle(Brand.inkSecondary).frame(width: 46, alignment: .trailing)
         }
         .padding(.horizontal, 8).frame(height: 58)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.07 : 0)))
+        .background(RoundedRectangle(cornerRadius: Metrics.radius(8), style: .continuous).fill(Brand.ink.opacity(hover.v ? 0.07 : 0)))
         .contentShape(Rectangle())
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover.v = h } }
         .onTapGesture { if let i = source.firstIndex(of: track) { m.play(tracks: source, at: i) } }

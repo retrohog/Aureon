@@ -41,7 +41,7 @@ The Albums page has a third view. Every album stands on the shelf as a coloured 
 
 ## The Receiver theme
 
-Settings, Appearance, Colour, Receiver. The player becomes the front panel of a hi-fi receiver, light by day and lit amber at night.
+Aureon has a new look. The player is the front panel of a hi-fi receiver, light by day and lit amber at night. A new installation opens with it, and so does one that was still on Graphite, the old standard. Every other colour is where it was: Settings, Appearance, Colour.
 
 - **The seek bar is a tuning dial**, with the times written on it and a needle at your place in the song. Drag the needle to seek.
 - **The volume is a knob** you turn by dragging around it. Pressing it never makes the volume jump.

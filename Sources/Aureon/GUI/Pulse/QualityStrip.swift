@@ -146,8 +146,8 @@ struct QualityStrip: View {
         }
         .fixedSize(horizontal: true, vertical: false)
         .background(backing(pal))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(pal.ink).opacity(0.16), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.radius(14), style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.radius(14), style: .continuous).strokeBorder(Color(pal.ink).opacity(0.16), lineWidth: 1))
         .frame(height: 58)
     }
 
@@ -168,8 +168,8 @@ struct QualityStrip: View {
         }
         .frame(maxWidth: 560)
         .background(backing(pal))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(pal.ink).opacity(0.16), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.radius(14), style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.radius(14), style: .continuous).strokeBorder(Color(pal.ink).opacity(0.16), lineWidth: 1))
     }
 
     private func backing(_ pal: QualityPalette.Set) -> some View {

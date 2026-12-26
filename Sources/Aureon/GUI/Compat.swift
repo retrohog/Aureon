@@ -184,7 +184,7 @@ private struct LegacyScrollBridge: NSViewRepresentable {
         var parent: LegacyScrollBridge
         weak var scroll: NSScrollView?
         var tokens: [NSObjectProtocol] = []
-        var restored = false
+        var restored: Double?
         var insetApplied = false
         init(_ p: LegacyScrollBridge) { parent = p }
         deinit { tokens.forEach { NotificationCenter.default.removeObserver($0) } }
@@ -212,8 +212,8 @@ private struct LegacyScrollBridge: NSViewRepresentable {
         }
 
         func applyRestore() {
-            guard !restored, let y = parent.restore, let found = scroll else { return }
-            restored = true
+            guard let y = parent.restore, y != restored, let found = scroll else { return }
+            restored = y
             let clip = found.contentView
             clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: CGFloat(y)))
             found.reflectScrolledClipView(clip)
@@ -275,11 +275,11 @@ struct UnderChromeScroll: ViewModifier {
             })
             .onAppear {
                 guard !key.isEmpty, let y = ScrollMemory.shared.offset(key) else { restoring = false; return }
-                // after the page has laid itself out (a grid of covers is built as it is asked for)
-                // (a settings page is laid out at once, so it is put back at once: nothing is seen to jump when the interface is rebuilt)
-                let delay = key.hasPrefix(Tab.settings.rawValue + "|") ? 0.02 : 0.25
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    pendingRestore = y
+                // at once, so nothing is seen to jump when the interface is rebuilt, and again when a page that is built as it is asked for (a grid of
+                // covers) has become long enough
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { pendingRestore = y }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    pendingRestore = y + 0.01
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { restoring = false }
                 }
             }

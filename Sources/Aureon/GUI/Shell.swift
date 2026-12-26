@@ -137,7 +137,7 @@ struct ContentView: View {
                         mainPanel.layoutProbe("main.panel")
                         // the space opens and closes with the panel, so the page never jumps under a panel that is still fading
                         ZStack(alignment: .leading) {
-                            if m.customising { CustomisePanel().padding(.leading, 8).transition(.opacity) }
+                            if m.customising { CustomisePanel(sidebarGivesWay: side != m.layout.shownSidebar).padding(.leading, 8).transition(.opacity) }
                             else if m.showQueue { QueuePanel().padding(.leading, 8).transition(.opacity) }
                         }
                         // full height even when empty, or the closing panel would collapse to nothing at once

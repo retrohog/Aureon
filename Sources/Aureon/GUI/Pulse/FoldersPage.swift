@@ -97,10 +97,10 @@ struct LibraryFoldersPage: View {
             Button { withAnimation(Motion.touch) { browsing.v = true } } label: { Text("Browse files on disk").font(Typo.sans(13, .medium)).frame(maxWidth: .infinity).frame(height: 44).background(Capsule().fill(Brand.panel)).contentShape(Capsule()) }.buttonStyle(.plain)
             Text("Or drop a folder anywhere on the window.").font(Typo.sans(12.5)).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Brand.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                .background(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).strokeBorder(Brand.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Brand.panel2))
+        .background(RoundedRectangle(cornerRadius: Metrics.radius(16), style: .continuous).fill(Brand.panel2))
     }
 
     private func choose() {
@@ -124,7 +124,7 @@ struct FolderCard: View {
         HStack(spacing: 16) {
             Image(systemName: status == .missing ? "externaldrive.badge.exclamationmark" : "folder.fill").font(Typo.sans(18))
                 .foregroundStyle(status == .missing ? Brand.caution : Brand.accentText)
-                .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.panel))
+                .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).fill(Brand.panel))
             VStack(alignment: .leading, spacing: 3) {
                 Text(path).font(Typo.sans(15)).lineLimit(1).truncationMode(.middle)
                 Text(status.title).font(Typo.sans(12.5)).foregroundStyle(status == .missing ? Brand.caution : Brand.inkSecondary).lineLimit(1)

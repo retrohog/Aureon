@@ -136,6 +136,8 @@ struct Theme: Identifiable, Equatable {
 
     /// The theme used before anything is chosen and when an id is unknown: Graphite.
     static let aureon = families.first { $0.id == "graphite" }!.dark
+    /// The family of a new installation. (`aureon` is what unknown ids fall back to.)
+    static let standardFamily = "receiver"
     static let defaultLight = families.first { $0.id == "graphite" }!.light
 
     /// This dark theme on pure black: the window is #000000 and the other surfaces are the family's own, taken most of the way down, so the tint stays.
@@ -462,6 +464,8 @@ struct ThemePicker: View {
 /// uses a fitted version of it; labels on it flip between black and white).
 struct AccentPicker: View {
     @EnvironmentObject var m: PlayerModel
+    /// Without the code of the colour, for a narrow place.
+    var compact = false
     static let presets: [(String, String)] = [("F2B84B", "Amber"), ("7FA6FF", "Blue"), ("9ED38A", "Leaf"), ("F09AD0", "Rose"), ("F0A36B", "Apricot"), ("5FD1C9", "Teal")]
 
     private var custom: Binding<Color> {
@@ -470,7 +474,7 @@ struct AccentPicker: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: compact ? 6 : 10) {
             Button { m.look.accentHex = nil } label: {
                 Text("Theme").font(Typo.sans(12.5, m.look.accentHex == nil ? .medium : .regular))
                     .padding(.horizontal, 12).frame(height: 28)
@@ -485,7 +489,7 @@ struct AccentPicker: View {
                 }.buttonStyle(.plain).accessibilityLabel(p.1).accessibilityAddTraits(on ? .isSelected : [])
             }
             ColorPicker("Any colour", selection: custom, supportsOpacity: false).labelsHidden().accessibilityLabel("Choose any accent colour")
-            Text(m.look.accentHex.map { "#" + $0 } ?? "Each theme's own").font(Typo.mono(11)).foregroundStyle(Brand.inkSecondary)
+            if !compact { Text(m.look.accentHex.map { "#" + $0 } ?? "Each theme's own").font(Typo.mono(11)).foregroundStyle(Brand.inkSecondary) }
         }
     }
 }

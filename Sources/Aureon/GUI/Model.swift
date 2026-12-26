@@ -265,7 +265,7 @@ final class PlayerModel: ObservableObject {
     func savedBackdrop(for family: String) -> BackdropMode {
         if let e = ProcessInfo.processInfo.environment["AUREON_BACKDROP"], let m = BackdropMode(rawValue: e) { return m }
         // the night themes open on the sky; the day themes on the quiet wash
-        return defaults.string(forKey: "aureon.backdrop." + family).flatMap(BackdropMode.init(rawValue:)) ?? (family.hasSuffix(".light") ? .soft : .starlight)
+        return defaults.string(forKey: "aureon.backdrop." + family).flatMap(BackdropMode.init(rawValue:)) ?? (family.hasSuffix(".light") || family == "receiver" ? .soft : .starlight)
     }
     /// How strong the Album backdrop is (Subtle / Rich / Vivid). One choice for every theme.
     @Published var backdropIntensity: BackdropIntensity = {
@@ -301,27 +301,35 @@ final class PlayerModel: ObservableObject {
     func observeSystemAppearance() {
         guard systemAppearanceObserver == nil else { return }
         systemAppearanceObserver = DistributedNotificationCenter.default().addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if let self, self.appearance == .system { self.resolveTheme(persist: false) } }
+            MainActor.assumeIsolated {
+                self?.followSystem()
+                // the notice can arrive before the app's own appearance has changed
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in MainActor.assumeIsolated { self?.followSystem() } }
+            }
         }
     }
+    private func followSystem() { if appearance == .system, theme.isLight != systemIsLight() { resolveTheme(persist: false) } }
 
     /// Where the colour family is remembered (the key "aureon.themeFamily" belongs to older versions and held a different kind of id).
     static let familyKey = "aureon.pulse.family"
+    /// Set once the family that is saved was chosen (or given) since Receiver became the standard one.
+    static let receiverKey = "aureon.receiver.standard"
 
     /// The family, mode and pure black switch to start with. A saved Pulse choice wins; a choice from the earlier nine-theme builds is carried over (Graphite
     /// stays Graphite, AMOLED is Graphite on pure black, Stone is Graphite in Light, Sage is Forest in Light, Paper is Cocoa in Light, the other dark themes
-    /// keep their name); with nothing saved it is Graphite, Dark.
+    /// keep their name); with nothing saved it is Receiver, Dark. Graphite was saved for everyone who never chose, so it becomes Receiver once.
     static func startingTheme(defaults d: UserDefaults, environmentTheme: Theme?) -> (family: String, mode: AppearanceMode, pureBlack: Bool) {
         if let t = environmentTheme { return (t.family, t.isLight ? .light : .dark, t.pureBlack) }
         let saved = d.string(forKey: "aureon.appearance").flatMap(AppearanceMode.init(rawValue:))
-        if let f = d.string(forKey: familyKey), Theme.families.contains(where: { $0.id == f }) { return (f, saved ?? .dark, false) }
+        func standard(_ f: String) -> String { f == "graphite" && !d.bool(forKey: receiverKey) ? Theme.standardFamily : f }
+        if let f = d.string(forKey: familyKey), Theme.families.contains(where: { $0.id == f }) { return (standard(f), saved ?? .dark, false) }
         let darkID = d.string(forKey: "aureon.darkTheme") ?? d.string(forKey: "aureon.theme")
         let lightID = d.string(forKey: "aureon.lightTheme")
-        guard darkID != nil || lightID != nil || saved != nil else { return (Theme.aureon.family, .dark, false) }
+        guard darkID != nil || lightID != nil else { return (Theme.standardFamily, saved ?? .dark, false) }
         let mode = saved ?? .dark
         // the half that was showing decides the family: the light choice when the appearance was Light, the dark one otherwise
         let from = Theme.migrated(id: mode == .light ? (lightID ?? darkID) : (darkID ?? lightID), light: mode == .light)
-        return (from.family, mode, from.pureBlack && mode != .light)
+        return (standard(from.family), mode, from.pureBlack && mode != .light)
     }
 
     func resolveTheme(persist: Bool = true) {
@@ -334,6 +342,7 @@ final class PlayerModel: ObservableObject {
         if Self.backdropKey(theme) != previous { restoringBackdrop = true; backdrop = savedBackdrop(for: Self.backdropKey(theme)); restoringBackdrop = false }
         if persist, ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil {
             defaults.set(themeFamily, forKey: Self.familyKey); defaults.set(appearance.rawValue, forKey: "aureon.appearance")
+            if ProcessInfo.processInfo.environment["AUREON_TESTING"] == nil { defaults.set(true, forKey: Self.receiverKey) }
         }
     }
     let navigator = Navigator(start: Place(tab: .player))
@@ -526,9 +535,6 @@ final class PlayerModel: ObservableObject {
         appearance = mode; observeSystemAppearance()
         resolveTheme()
         restoringBackdrop = true; backdrop = savedBackdrop(for: Self.backdropKey(theme)); restoringBackdrop = false
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.appearance == .system { self?.resolveTheme() } }
-        }
         fetchMissingArt = defaults.object(forKey: "aureon.fetchArt") as? Bool ?? true
         volumeLimit = defaults.object(forKey: "aureon.volumeLimit") as? Float ?? 1
         if ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil && ProcessInfo.processInfo.environment["AUREON_TESTING"] == nil {

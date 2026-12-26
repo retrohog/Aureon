@@ -42,7 +42,8 @@ struct DesignSystemTests {
     }
 
     func defaultThemesAreGraphiteDarkAndLight() {
-        expect(Theme.aureon.id == "graphite" && !Theme.aureon.isLight, "Graphite, dark, is the default")
+        expect(Theme.aureon.id == "graphite" && !Theme.aureon.isLight, "Graphite, dark, is what an unknown id falls back to")
+        expect(Theme.families.contains { $0.id == Theme.standardFamily } && Theme.resolve(family: Theme.standardFamily, light: false, pureBlack: false).hasFrontPanel, "Receiver is the standard family")
         expect(Theme.defaultLight.id == "graphite.light" && Theme.defaultLight.isLight && Theme.defaultLight.family == "graphite", "and its light half is the default for day")
         // earlier ids are carried over (the nine-theme names too)
         for (old, new) in [("obsidian", "graphite"), ("obsidian.light", "graphite.light"), ("light", "graphite.light"), ("bespoke", "forest"), ("gruvbox.light", "cocoa.light"),

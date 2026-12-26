@@ -349,7 +349,7 @@ struct SettingsPage: View {
                 TextField("Search settings", text: $query.v).textFieldStyle(.plain).font(Typo.sans(14))
                 if !query.v.isEmpty { Button { query.v = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Brand.inkTertiary) }.buttonStyle(.plain).accessibilityLabel("Clear the search") }
             }
-            .padding(.horizontal, 14).frame(height: 38).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.panel2)).padding(.bottom, 8)
+            .padding(.horizontal, 14).frame(height: 38).background(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).fill(Brand.panel2)).padding(.bottom, 8)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 3) {
                     if query.v.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -390,7 +390,7 @@ struct SettingsPage: View {
             }
             .padding(.horizontal, 14).frame(height: 38)
             .foregroundStyle(on ? Brand.ink : Brand.inkSecondary)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Brand.panel2 : Color.clear))
+            .background(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).fill(on ? Brand.panel2 : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
@@ -477,7 +477,7 @@ struct AppearanceSettings: View {
             Text("Live preview").font(Typo.sans(12.5)).foregroundStyle(Brand.inkSecondary)
         }
         .padding(.horizontal, 20).padding(.vertical, 10).frame(height: 64)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LinearGradient(colors: [m.hero.palette.accent.color.opacity(0.35), m.hero.palette.accent.color.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)).background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Brand.panel2)))
+        .background(RoundedRectangle(cornerRadius: Metrics.radius(16), style: .continuous).fill(LinearGradient(colors: [m.hero.palette.accent.color.opacity(0.35), m.hero.palette.accent.color.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)).background(RoundedRectangle(cornerRadius: Metrics.radius(16), style: .continuous).fill(Brand.panel2)))
     }
 }
 

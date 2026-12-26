@@ -209,8 +209,8 @@ private struct RailItem: View {
             label
                 .foregroundStyle(on || hover.v ? Brand.ink : Brand.inkSecondary)
                 .frame(width: wide ? nil : 60, height: wide ? 38 : 48)          // the seven default ones still fit the smallest window
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Brand.panel2 : Brand.ink.opacity(hover.v ? 0.06 : 0)))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous).fill(on ? Brand.panel2 : Brand.ink.opacity(hover.v ? 0.06 : 0)))
+                .contentShape(RoundedRectangle(cornerRadius: Metrics.radius(12), style: .continuous))
         }
         .buttonStyle(.plain).onHover { hover.v = $0 }
         .animation(Motion.touch, value: hover.v)

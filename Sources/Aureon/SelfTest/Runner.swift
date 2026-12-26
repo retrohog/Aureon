@@ -37,6 +37,12 @@ enum SelfTestRunner {
 
     static func run(filter: String?) -> Int32 {
         setenv("AUREON_TESTING", "1", 1)          // tests never write the user's saved profiles, cues or settings
+        setenv("AUREON_THEME", "graphite", 0)     // the tests of the player bar measure the usual one, whatever theme is saved
+        #if os(macOS)
+        // some tests change real settings (the theme, the page fades): the person's own come back at the end
+        let own = savedSettings()
+        defer { restore(own) }
+        #endif
         var failed = 0, ran = 0
         let start = Date()
         for (name, fn) in all where filter == nil || name.localizedCaseInsensitiveContains(filter!) {
@@ -55,4 +61,18 @@ enum SelfTestRunner {
         print("\n\(ran - failed)/\(ran) passed in \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
         return failed == 0 ? 0 : 1
     }
+
+    #if os(macOS)
+    private static func savedSettings() -> [String: Any] {
+        CFPreferencesCopyMultiple(nil, kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String: Any] ?? [:]
+    }
+    private static func restore(_ own: [String: Any]) {
+        let d = UserDefaults.standard
+        d.synchronize()
+        for (k, v) in savedSettings() where own[k] == nil || !(v as AnyObject).isEqual(own[k]) { d.removeObject(forKey: k) }
+        let now = savedSettings()
+        for (k, v) in own where now[k] == nil { d.set(v, forKey: k) }
+        d.synchronize()
+    }
+    #endif
 }

@@ -58,8 +58,8 @@ struct ResumeOfferCard: View {
             Button("Continue") { withAnimation(Motion.glide) { m.acceptResumeOffer() } }.buttonStyle(.solid)
         }
         .padding(14).frame(maxWidth: 560)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Brand.rule, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Metrics.radius(18), style: .continuous).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.radius(18), style: .continuous).strokeBorder(Brand.rule, lineWidth: 1))
         .shadow(color: .black.opacity(0.25), radius: 20, y: 8)
         .padding(.bottom, PlayerBar.reserved + 16)
         .accessibilityElement(children: .contain).accessibilityLabel("Continue where you left off?")

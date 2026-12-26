@@ -11,8 +11,9 @@ extension PlayerModel {
     func toggleCustomise() {
         if customising { closeCustomise(); return }
         if djMode { djMode = false }
-        // Now Playing fills the window: there is nothing beside it to customise
-        if tab == .player { go(.tab(.home)) }
+        // Now Playing fills the window, and Settings is too wide to share it
+        if tab == .player || tab == .settings { go(.tab(.home)) }
+        for t in CustomiseTab.allCases { ScrollMemory.shared.set(t.scrollKey, 0) }
         customiseHistory.begin(customiseMoment)
         withAnimation(Self.queueMotion) { customising = true }
     }
@@ -43,6 +44,7 @@ enum CustomiseTab: String, CaseIterable, Identifiable {
     case window, home, player, look
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
+    var scrollKey: String { "customise|" + rawValue }
 }
 
 struct CustomiseButton: View {
@@ -66,6 +68,9 @@ struct SidebarButton: View {
 
 struct CustomisePanel: View {
     @EnvironmentObject var m: PlayerModel
+    /// The window is too narrow for the sidebar that was chosen, so it shows icons.
+    var sidebarGivesWay = false
+    @StateObject private var chrome = ChromeState()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -84,7 +89,7 @@ struct CustomisePanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     switch m.customiseTab {
-                    case .window: CustomiseWindow()
+                    case .window: CustomiseWindow(sidebarGivesWay: sidebarGivesWay)
                     case .home: CustomiseHome()
                     case .player: CustomisePlayer()
                     case .look: CustomiseLook()
@@ -94,7 +99,12 @@ struct CustomisePanel: View {
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
+            // a new colour, spacing or corner rebuilds the window: the panel stays where it was scrolled
+            .modifier(UnderChromeScroll(chrome: chrome, inset: 0))
+            .environment(\.scrollKey, m.customiseTab.scrollKey)
+            .id(m.customiseTab)
         }
+        .onChangeCompat(of: m.customiseTab) { _, t in if t == .home, m.tab != .home { m.go(.tab(.home)) } }
         .frame(width: QueuePanel.width).frame(maxHeight: .infinity)
         .background(Brand.canvas)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.panelRadius, style: .continuous))
@@ -118,7 +128,10 @@ struct CustomisePanel: View {
             m.layout.corners = d.corners; m.layout.coverTint = d.coverTint
             var k = m.look
             k.density = LookSettings.defaults.density; k.textScale = LookSettings.defaults.textScale; k.accentHex = nil
+            k.pureBlack = LookSettings.defaults.pureBlack
             m.look = k
+            m.appearance = .dark
+            m.choose(family: Theme.standardFamily)
         }
     }
 }
@@ -168,7 +181,7 @@ struct ArrangeList<Item: Hashable>: View {
         let i = items.firstIndex(of: it) ?? 0
         return HStack(spacing: 10) {
             Image(systemName: "line.3.horizontal").font(Typo.sans(12)).foregroundStyle(Brand.inkTertiary)
-            Text(title(it)).font(Typo.sans(14)).foregroundStyle(isOn(it) ? Brand.ink : Brand.inkSecondary).lineLimit(1)
+            Text(title(it)).font(Typo.sans(14)).foregroundStyle(isOn(it) ? Brand.ink : Brand.inkSecondary).lineLimit(1).minimumScaleFactor(0.85)
             Spacer(minLength: 8)
             Toggle("", isOn: Binding(get: { isOn(it) }, set: { set(it, $0) })).labelsHidden().accessibilityLabel(title(it)).fixedSize()
         }
@@ -208,6 +221,7 @@ private struct ArrangeDrop<Item: Hashable>: DropDelegate {
 
 private struct CustomiseWindow: View {
     @EnvironmentObject var m: PlayerModel
+    let sidebarGivesWay: Bool
     @StateObject private var name = Box("")
 
     var body: some View {
@@ -239,8 +253,8 @@ private struct CustomiseWindow: View {
             SegmentedChoice(selection: Binding(get: { m.layout.sidebarRight }, set: { v in withAnimation(PlayerModel.queueMotion) { m.layout.sidebarRight = v } }),
                             items: [false, true], label: { $0 ? "Right" : "Left" }, singleLine: true)
             CustomiseSwitch(title: "Counts beside Albums, Artists and Songs", on: $m.layout.counts).disabled(m.layout.shownSidebar != .wide)
-            if m.layout.shownSidebar == .wide {
-                Text("In a narrow window the wide sidebar becomes icons, so the page keeps its room.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            if sidebarGivesWay {
+                Text("There is no room for the wide sidebar beside this panel. It shows when you close the panel or widen the window.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         CustomiseGroup(title: "Top bar") {
@@ -340,15 +354,7 @@ private struct CustomiseLook: View {
             }
         }
         CustomiseGroup(title: "Accent") {
-            HStack(spacing: 10) {
-                Button("Theme") { m.look.accentHex = nil }.buttonStyle(.rule).disabled(m.look.accentHex == nil).help("Use each theme's own accent")
-                ForEach(AccentPicker.presets, id: \.0) { p in
-                    let on = m.look.accentHex == p.0
-                    Button { m.look.accentHex = p.0 } label: {
-                        Circle().fill(Theme.rgb(UInt32(p.0, radix: 16) ?? 0)).frame(width: 22, height: 22).overlay(Circle().strokeBorder(Brand.ink, lineWidth: on ? 2 : 0).padding(-3))
-                    }.buttonStyle(.plain).accessibilityLabel(p.1).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
+            AccentPicker(compact: true)
         }
         CustomiseGroup(title: "Corners") {
             SegmentedChoice(selection: $m.layout.corners, items: CornerStyle.allCases, label: { $0.title }, singleLine: true)
@@ -358,7 +364,7 @@ private struct CustomiseLook: View {
         }
         LookSliderRow(title: "Text size", value: $m.look.textScale, defaultValue: 1, range: LookSettings.textScaleRange, deferred: true)
         CustomiseSwitch(title: "Cover colours behind Home", on: $m.layout.coverTint)
-        Button("More in Settings") { m.go(.settings(.appearance)) }.buttonStyle(.rule)
+        Button("More in Settings") { m.closeCustomise(); m.go(.settings(.appearance)) }.buttonStyle(.rule)
     }
 
     private func family(_ f: Theme.Family) -> some View {

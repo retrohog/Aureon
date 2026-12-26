@@ -356,17 +356,23 @@ extension PulseTests {
             let r = start(values)
             expect(r.family == family && r.mode == mode && r.pureBlack == black, "\(what): \(r)")
         }
-        check([:], "graphite", .dark, "a fresh install is Graphite, dark")
-        check(["aureon.appearance": "dark", "aureon.darkTheme": "graphite"], "graphite", .dark, "Graphite")
+        check([:], "receiver", .dark, "a fresh install is Receiver, dark")
+        check(["aureon.appearance": "light"], "receiver", .light, "and keeps a mode that was saved")
+        check([PlayerModel.familyKey: "graphite", "aureon.appearance": "system"], "receiver", .system, "the old standard becomes the new one, once")
+        check(["aureon.appearance": "dark", "aureon.darkTheme": "graphite"], "receiver", .dark, "also from the earlier builds")
         check(["aureon.appearance": "dark", "aureon.darkTheme": "amoled"], "amoled", .dark, "AMOLED is the AMOLED theme")
         for f in ["midnight", "forest", "plum", "cocoa"] { check(["aureon.appearance": "dark", "aureon.darkTheme": f], f, .dark, "\(f) keeps its name") }
-        check(["aureon.appearance": "light", "aureon.lightTheme": "stone", "aureon.darkTheme": "plum"], "graphite", .light, "Stone is Graphite, light")
+        check(["aureon.appearance": "light", "aureon.lightTheme": "stone", "aureon.darkTheme": "plum"], "receiver", .light, "Stone was Graphite, light")
         check(["aureon.appearance": "light", "aureon.lightTheme": "sage"], "forest", .light, "Sage is Forest, light")
         check(["aureon.appearance": "light", "aureon.lightTheme": "paper"], "cocoa", .light, "Paper is Cocoa, light")
         check(["aureon.appearance": "system", "aureon.darkTheme": "plum", "aureon.lightTheme": "sage"], "plum", .system, "Auto keeps the dark choice's family")
         check(["aureon.theme": "nord"], "midnight", .dark, "the first versions' ids are carried over")
         check([PlayerModel.familyKey: "cocoa", "aureon.appearance": "system", "aureon.darkTheme": "plum"], "cocoa", .system, "a saved family wins over old keys")
-        check([PlayerModel.familyKey: "nonsense"], "graphite", .dark, "an unknown family falls back")
+        check([PlayerModel.familyKey: "nonsense"], "receiver", .dark, "an unknown family falls back")
+        let name = "aureon.test.themes.\(UUID().uuidString)", d = UserDefaults(suiteName: name)!
+        defer { d.removePersistentDomain(forName: name) }
+        d.set("graphite", forKey: PlayerModel.familyKey); d.set(true, forKey: PlayerModel.receiverKey)
+        expect(PlayerModel.startingTheme(defaults: d, environmentTheme: nil).family == "graphite", "Graphite chosen since then stays")
         // the environment can name a theme for screenshots
         expect(PlayerModel.startingTheme(defaults: UserDefaults(suiteName: "aureon.test.themes.env")!, environmentTheme: Theme.named("plum.light")) == ("plum", .light, false), "AUREON_THEME names a family and mode")
         UserDefaults.standard.removePersistentDomain(forName: "aureon.test.themes.env")

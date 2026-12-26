@@ -154,9 +154,10 @@ struct WindowLayout: Codable, Equatable {
         set { sidebarHidden = newValue == .hidden; if newValue != .hidden { sidebar = newValue } }
     }
 
-    /// The sidebar this window has room for: a wide one becomes icons before the page gets too narrow to read.
+    /// The sidebar this window has room for: a wide one becomes icons before the page gets too narrow to read. Beside a panel the page may be as narrow as
+    /// it is in the smallest window, or choosing Wide in the panel would do nothing in a window of the usual size.
     func fittedSidebar(window: CGFloat, panel: CGFloat) -> SidebarSize {
-        shownSidebar == .wide && window - Self.wideWidth - panel < 600 ? .icons : shownSidebar
+        shownSidebar == .wide && window - Self.wideWidth - panel < (panel > 0 ? 440 : 600) ? .icons : shownSidebar
     }
 
     // MARK: Home
