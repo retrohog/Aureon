@@ -41,8 +41,8 @@ enum KaraokeFill {
     }
 }
 
-private let karaokeCream = Color(.sRGB, red: 0.965, green: 0.949, blue: 0.918, opacity: 1)
-private let karaokeInk = Color(.sRGB, red: 0.106, green: 0.106, blue: 0.133, opacity: 1)
+let karaokeCream = Color(.sRGB, red: 0.965, green: 0.949, blue: 0.918, opacity: 1)
+let karaokeInk = Color(.sRGB, red: 0.106, green: 0.106, blue: 0.133, opacity: 1)
 
 struct KaraokePage: View {
     @EnvironmentObject var m: PlayerModel
@@ -54,13 +54,15 @@ struct KaraokePage: View {
             if m.focusItem == nil {
                 KaraokeNote(text: "Nothing is playing. Play a song to sing along.")
             } else {
-                KaraokeWords().padding(.horizontal, 40)
+                KaraokeStage()
                 KaraokeVocals().padding(.bottom, 12)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(.white)
         .background(backdrop)
+        .onAppear { VoiceRemoval.shared.attach(player: m) }
+        .onDisappear { if nav.page != .karaoke { KaraokePlugStore.shared.leave() } }
     }
 
     private var backdrop: some View {
@@ -109,7 +111,31 @@ private struct KaraokeNote: View {
     }
 }
 
+/// The words, with the voice removal card beside them or one line under them.
+private struct KaraokeStage: View {
+    @ObservedObject private var voice = VoiceRemoval.shared
+    @ObservedObject private var store = KaraokePlugStore.shared
+
+    var body: some View {
+        GeometryReader { g in
+            let card = store.plug.card(model: voice.model, song: voice.song)
+            let form = KaraokeCardForm.of(width: g.size.width, height: g.size.height, scale: CGFloat(Look.current.textScale))
+            VStack(spacing: 8) {
+                // the words make way sideways, so the card never lies on the line being sung
+                KaraokeWords(inset: card != nil && form == .card ? KaraokeCardForm.width : 0)
+                    .padding(.horizontal, 40)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let card, form == .card { KaraokeVoiceCard(card: card, form: form).padding(.trailing, 24) }
+                    }
+                if let card, form == .line { KaraokeVoiceCard(card: card, form: form).padding(.horizontal, 40) }
+            }
+            .frame(width: g.size.width, height: g.size.height)
+        }
+    }
+}
+
 private struct KaraokeWords: View {
+    let inset: CGFloat
     @EnvironmentObject var m: PlayerModel
     @ObservedObject private var service = LyricsService.shared
 
@@ -130,7 +156,7 @@ private struct KaraokeWords: View {
             switch service.phase {
             case .ready:
                 if let l = service.lyrics {
-                    if l.synced { KaraokeTimed(lyrics: l).id("\(path)|\(l.source)|\(l.lines.count)") }
+                    if l.synced { KaraokeTimed(lyrics: l, inset: inset).id("\(path)|\(l.source)|\(l.lines.count)") }
                     else { plain(l).id(path) }
                 }
             case .idle, .loading: note("Looking for the lyrics…")
@@ -141,13 +167,13 @@ private struct KaraokeWords: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(Typo.sans(18, .medium)).opacity(0.85).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).font(Typo.sans(18, .medium)).opacity(0.85).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, inset)
     }
 
     private func plain(_ l: Lyrics) -> some View {
         ScrollView {
             Text(l.plainText).font(Typo.face(Typo.sized(24), .bold)).lineSpacing(8).opacity(0.85)
-                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).padding(.trailing, inset)
         }
     }
 }
@@ -157,6 +183,7 @@ private struct KaraokeTimed: View {
     @EnvironmentObject var m: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let lyrics: Lyrics
+    let inset: CGFloat
     @StateObject private var cursor = LyricsCursor()
     @AppStorage("aureon.lyrics.offset") private var offset = 0.0
 
@@ -176,7 +203,7 @@ private struct KaraokeTimed: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 24 * k) {
                     Color.clear.frame(height: size.height / 2)
-                    ForEach(lyrics.lines) { line in row(line, active: active, k: k).id(line.id) }
+                    ForEach(lyrics.lines) { line in row(line, active: active, k: k).padding(.trailing, inset).id(line.id) }
                     Color.clear.frame(height: size.height / 2)
                 }
             }
@@ -256,6 +283,9 @@ private struct KaraokeActive: View {
 /// The vocals level as a cable: the plug slides between the music alone, the whole song and the voice alone.
 private struct KaraokeVocals: View {
     @EnvironmentObject var m: PlayerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var voice = VoiceRemoval.shared
+    @ObservedObject private var store = KaraokePlugStore.shared
     /// Where the pointer holds the plug during a drag, before snapping.
     @State private var drag: Double?
     @State private var stuck = false
@@ -269,7 +299,14 @@ private struct KaraokeVocals: View {
                 Text(stuck && waiting ? reason : "Bit-perfect playback pauses while the level is not at Whole song.")
                     .font(Typo.sans(12)).opacity(0.85).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 40)
             }
+            if store.plug.declined && store.plug.holdable(voice.model, voice.song) {
+                Button("Cleaner voice removal") { store.ask(m) }
+                    .buttonStyle(.plain).font(Typo.sans(12, .medium)).underline().padding(.horizontal, 40)
+            }
         }
+        .onAppear { store.settle(m) }
+        .onChangeCompat(of: voice.model) { _, _ in store.settle(m) }
+        .onChangeCompat(of: voice.song) { _, _ in store.settle(m) }
         .task(id: waiting) {
             stuck = false
             guard waiting else { return }
@@ -279,6 +316,7 @@ private struct KaraokeVocals: View {
     }
 
     private var reason: String {
+        if voice.model != .unavailable, case let .unsupported(why) = voice.song { return why }
         if m.isDoP { return "Vocals is not available for DSD." }
         if let line = m.status.pipeline.first(where: { $0.hasPrefix("Vocals ") }) { return line + "." }
         return "The vocals level is not taking effect on this song."
@@ -289,8 +327,11 @@ private struct KaraokeVocals: View {
         let step = max(1, (last - first) / 2)
         let level = Double(m.vocalLevel)
         let shown = drag ?? level
+        let wish = store.plug.wish
+        let aim = wish ?? level                // keys carry on from the place asked for
         return ZStack(alignment: .topLeading) {
-            Canvas { c, _ in draw(c, first: first, last: last, x: first + step * CGFloat(shown)) }
+            KaraokeCable(first: first, last: last, step: step, shown: shown, wish: wish)
+                .animation(store.slides && drag == nil && !reduceMotion ? Motion.carpet : nil, value: shown)
             ForEach(0..<3, id: \.self) { i in
                 Text(KaraokeFill.spoken(Double(i))).font(Typo.face(Typo.sized(16), level == Double(i) ? .bold : .medium))
                     .opacity(level == Double(i) ? 1 : 0.75).lineLimit(1).fixedSize()
@@ -303,32 +344,46 @@ private struct KaraokeVocals: View {
                 focused = true
                 let raw = min(2, max(0, Double((v.location.x - first) / step)))
                 drag = raw
-                put(KaraokeFill.snapped(raw))
+                store.drag(to: KaraokeFill.snapped(raw), m)
             }
             .onEnded { _ in drag = nil })
         .focusable()
         .focused($focused)
-        .onKeyPressCompat(.leftArrow, whileFocused: focused, repeats: true) { _ in put(KaraokeFill.stepped(level, by: -0.1)); return .handled }
-        .onKeyPressCompat(.rightArrow, whileFocused: focused, repeats: true) { _ in put(KaraokeFill.stepped(level, by: 0.1)); return .handled }
+        .onKeyPressCompat(.leftArrow, whileFocused: focused, repeats: true) { _ in store.drag(to: KaraokeFill.stepped(aim, by: -0.1), m); return .handled }
+        .onKeyPressCompat(.rightArrow, whileFocused: focused, repeats: true) { _ in store.drag(to: KaraokeFill.stepped(aim, by: 0.1), m); return .handled }
         .help("Drag towards Music only to take the voice out, or towards Voice only to hear it alone")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Vocals")
-        .accessibilityValue(KaraokeFill.spoken(level))
-        .accessibilityAdjustableAction { dir in put(KaraokeFill.stepped(level, by: dir == .increment ? 0.1 : -0.1)) }
+        .accessibilityValue(KaraokeFill.spoken(level) + (wish.map { ", waiting to move to \(KaraokeFill.spoken($0))" } ?? ""))
+        .accessibilityAdjustableAction { dir in store.drag(to: KaraokeFill.stepped(aim, by: dir == .increment ? 0.1 : -0.1), m) }
     }
 
-    /// Only real changes reach the player: each one replaces the audio already buffered.
-    private func put(_ v: Double) {
-        if m.vocalLevel != Float(v) { m.vocalLevel = Float(v) }
+}
+
+private struct KaraokeCable: View, Animatable {
+    let first: CGFloat, last: CGFloat, step: CGFloat
+    var shown: Double
+    let wish: Double?
+    var animatableData: Double {
+        get { shown }
+        set { shown = newValue }
     }
 
-    private func draw(_ c: GraphicsContext, first: CGFloat, last: CGFloat, x: CGFloat) {
+    var body: some View {
+        Canvas { c, _ in draw(c, x: first + step * CGFloat(shown)) }
+    }
+
+    private func draw(_ c: GraphicsContext, x: CGFloat) {
         let y: CGFloat = 28
         func line(_ a: CGFloat, _ b: CGFloat, at h: CGFloat) -> Path { Path { $0.move(to: CGPoint(x: a, y: h)); $0.addLine(to: CGPoint(x: b, y: h)) } }
         c.stroke(line(first, last, at: y), with: .color(.white.opacity(0.19)), style: StrokeStyle(lineWidth: 12, lineCap: .round))
         for mark in [first, (first + last) / 2, last] { c.fill(Path(ellipseIn: CGRect(x: mark - 5, y: y - 5, width: 10, height: 10)), with: .color(.white.opacity(0.8))) }
         c.stroke(line(-20, x, at: y), with: .color(karaokeCream), style: StrokeStyle(lineWidth: 15))
         c.stroke(line(-20, x, at: y - 5), with: .color(.black.opacity(0.12)), style: StrokeStyle(lineWidth: 3))
+        if let wish {
+            let there = CGAffineTransform(translationX: first + step * CGFloat(wish), y: y).scaledBy(x: 0.55, y: 0.55).translatedBy(x: -15, y: 0)
+            c.stroke(Path(CableMark.grip).applying(there), with: .color(.white.opacity(0.45)), lineWidth: 1.5)
+        }
         // the plug's own units, with the middle of the grip on the value
         let fit = CGAffineTransform(translationX: x, y: y).scaledBy(x: 0.55, y: 0.55).translatedBy(x: -15, y: 0)
         c.fill(Path(CGRect(x: 76, y: -16, width: 24, height: 32)).applying(fit), with: .color(karaokeInk))

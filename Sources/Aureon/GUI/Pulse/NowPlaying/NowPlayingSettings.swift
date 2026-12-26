@@ -137,6 +137,7 @@ struct NowPlayingSettings: View {
                 }
                 LyricsTimingRow()
                 LyricsSettingsToggle()
+                VoiceRemovalSettingsRow()
             }
             Card(title: "Extra panels", subtitle: "Small cards with facts about the song, in the free room beside the credits. At most two show at once") {
                 ExtraPanelsSettings()

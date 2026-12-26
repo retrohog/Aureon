@@ -13,6 +13,7 @@ func extraTests() -> [(String, TestFn)] {
     t += shelfTests()
     t += recapTests()
     t += vocalTests()
+    t += voiceTests()
     t += setupTests()
     t += podcastTests()
     t += pulseTests()
@@ -45,6 +46,7 @@ func extraTests() -> [(String, TestFn)] {
     t += notchTests()
     t += addonPagesTests()
     t += [("karaoke.rules", KaraokeTests().pureRules)]
+    t += karaokeCardTests()
     t += recapPageTests()
     t += playlistImportPageTests()
     let d = DSDTests()

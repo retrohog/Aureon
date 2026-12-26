@@ -13,6 +13,8 @@ final class VocalControl: @unchecked Sendable {
             lock.lock(); if v != value { value = v; changes += 1 }; lock.unlock()
         }
     }
+    /// The player looks again at what it can mix with: a voice has been prepared, or removed.
+    func reopen() { lock.lock(); changes += 1; lock.unlock() }
     var generation: Int { lock.lock(); defer { lock.unlock() }; return changes }
 }
 

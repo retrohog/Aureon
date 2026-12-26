@@ -103,6 +103,8 @@ final class Player: @unchecked Sendable {
     let dsp = DSPChain()
     let replayGain = ReplayGainStore()
     let vocals = VocalControl()
+    /// The kept voice of a song, when one has been prepared. Tests put their own in before `start`.
+    var preparedVoice: (String) -> VoiceTrack? = { VoiceCache.shared.track(path: $0) }
     let cache = TrackCache(budgetBytes: 1 << 30)
     let analysisTap = AnalysisTap()
     /// The Smart enhancer for lossy streams (switched on the Audio page). Tests substitute their own before `start`.
@@ -299,6 +301,8 @@ final class Player: @unchecked Sendable {
         var filterLine: Int? = nil; var filterRates: (from: Double, to: Double) = (0, 0)
         /// Whether the vocals level was not 1 when this was opened, and whether the stage could be put in.
         var vocalsAsked = false, vocals = false
+        /// Whether a kept voice was there for this song when it was opened.
+        var voiceKept = false
     }
 
     private static func resampleLine(from: Double, to: Double, _ c: ResamplerConfig) -> String {
@@ -409,7 +413,7 @@ final class Player: @unchecked Sendable {
         var neural = false
         var filterLine: Int?, filterRates = (from: 0.0, to: 0.0)
         let vocalsAsked = vocals.level != 1
-        var vocalsIn = false
+        var vocalsIn = false, voiceKept = false
         if plan.isDoP {
             if s.upsampling.mode != .off || s.replayGain.mode != .off || s.polarityInverted {
                 stages.append("Upsampling, ReplayGain and polarity are bypassed for DoP")
@@ -417,11 +421,17 @@ final class Player: @unchecked Sendable {
             if vocalsAsked { stages.append("Vocals is not available for DSD") }
             chain = DoPStampSource(chain, clock: clock)
         } else {
+            // a kept voice lines up with the decoded file, so it is mixed before anything changes the rate
+            var mixed = false
+            if vocalsAsked, plan.raw.sourceBits > 1, let kept = preparedVoice(entry.path) {
+                voiceKept = true
+                if let v = PreparedVoiceSource(chain, voice: kept, control: vocals) { chain = v; mixed = true; vocalsIn = true; stages.append("Vocals: the prepared voice of this song") }
+            }
             // Smart enhancer (lossy sources only): sinc to the model's rate, the model, then on to the device rate below
             if let n = upscaler.makeNode(upstream: chain, raw: plan.raw, deckRate: s.deckRate, gauge: playoutGauge) {
                 chain = n.source; stages += n.stages; neural = true
             }
-            if vocalsAsked {
+            if vocalsAsked && !mixed {
                 if let v = VocalSource.make(chain, control: vocals) { chain = v; vocalsIn = true; stages.append("Vocals: the voice is separated on this Mac") }
                 else { stages.append(VocalSource.blocker(chain.info) ?? "Vocals is not available on this Mac") }
             }
@@ -493,7 +503,7 @@ final class Player: @unchecked Sendable {
                 }
             }
         }
-        return Opened(source: chain, raw: plan.raw, stages: stages, gainDB: gainDB, live: plan.live, neural: neural, filterLine: filterLine, filterRates: filterRates, vocalsAsked: vocalsAsked, vocals: vocalsIn)
+        return Opened(source: chain, raw: plan.raw, stages: stages, gainDB: gainDB, live: plan.live, neural: neural, filterLine: filterLine, filterRates: filterRates, vocalsAsked: vocalsAsked, vocals: vocalsIn, voiceKept: voiceKept)
     }
 
     /// Decodes upcoming tracks into RAM (and warms ReplayGain data) on a background queue.
@@ -865,7 +875,8 @@ final class Player: @unchecked Sendable {
                 seenVocals = vocalGen
                 let (b, pos) = heard()
                 let on = vocals.level != 1
-                if !fmt.isDoP, on != b.opened.vocalsAsked {
+                let kept = on && entry(b.entryID).map { preparedVoice($0.path) != nil } == true
+                if !fmt.isDoP, on != b.opened.vocalsAsked || kept != b.opened.voiceKept {
                     if b.info.isLive { return .continueAt(b.entryID, seconds: 0) }
                     if let e = entry(b.entryID) {
                         let probe = try openTrack(e, settings: cfg, rates: rates, clock: clock, loadRAMNow: false)
