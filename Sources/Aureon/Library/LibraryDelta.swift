@@ -67,6 +67,16 @@ enum LibraryDelta {
         for f in folders where !walked.contains(where: { f == $0 || f.hasPrefix($0 + "/") }) { walked.append(f) }
         files = files.filter { f in !walked.contains { f.hasPrefix($0 + "/") } }
 
+        // what left and what appeared together, so a rename is followed instead of being a removal and an addition
+        if !goneFiles.isEmpty || !goneFolders.isEmpty || !walked.isEmpty {
+            var old = store.knownFiles(paths: goneFiles)
+            for f in goneFolders + walked { old.merge(store.knownFiles(under: f)) { a, _ in a } }
+            var found = files
+            for f in walked { found.formUnion((LibraryStore.audioFiles(under: realPath(URL(fileURLWithPath: f))) ?? []).map(\.path)) }
+            let known = store.knownFiles(paths: Array(found))
+            store.followMoves(gone: old.filter { !found.contains($0.key) }, new: found.filter { known[$0] == nil }.sorted())
+        }
+
         for f in walked { merge(&report, store.importFolder(URL(fileURLWithPath: f))) }
         for f in goneFolders where !walked.contains(where: { f.hasPrefix($0 + "/") }) { report.removed += store.removeTracks(under: f, keeping: []) }
         if !goneFiles.isEmpty { report.removed += store.removeTracks(paths: goneFiles) }
@@ -87,7 +97,7 @@ enum LibraryDelta {
 
     /// Most Mac volumes ignore case, so after "song.flac" becomes "Song.flac" the old name still opens the file. Taken for a second song, it would be
     /// offered as a duplicate, and removing that would delete the only copy.
-    private static func isFormerName(_ p: String) -> Bool {
+    static func isFormerName(_ p: String) -> Bool {
         guard let real = (try? URL(fileURLWithPath: p).resourceValues(forKeys: [.canonicalPathKey]))?.canonicalPath else { return false }
         let now = (real as NSString).lastPathComponent, asked = (p as NSString).lastPathComponent
         return now != asked && now.caseInsensitiveCompare(asked) == .orderedSame

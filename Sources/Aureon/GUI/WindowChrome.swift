@@ -23,10 +23,18 @@ struct WindowChrome: NSViewRepresentable {
             // background, so with this on, pressing on any of them started dragging the window instead of reaching the control. The title bar still drags.
             w.isMovableByWindowBackground = false
             layoutButtons()
+            keepOnClose(w)
             for n in [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification, NSWindow.didBecomeKeyNotification, NSWindow.didExitFullScreenNotification, NSWindow.didChangeScreenNotification] {
-                observers.append(NotificationCenter.default.addObserver(forName: n, object: w, queue: .main) { [weak self] _ in self?.layoutButtons() })
+                observers.append(NotificationCenter.default.addObserver(forName: n, object: w, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.layoutButtons(); if n == NSWindow.didBecomeKeyNotification, let w = self?.window { self?.keepOnClose(w) } }
+                })
             }
-            DispatchQueue.main.async { [weak self] in self?.layoutButtons() }
+            DispatchQueue.main.async { [weak self] in self?.layoutButtons(); if let w = self?.window { self?.keepOnClose(w) } }
+        }
+
+        private func keepOnClose(_ w: NSWindow) {
+            let env = ProcessInfo.processInfo.environment
+            if env["AUREON_SNAPSHOT"] == nil, env["AUREON_TESTING"] == nil { CloseHides.shared.attach(w) }
         }
 
         deinit { observers.forEach(NotificationCenter.default.removeObserver) }
@@ -46,5 +54,61 @@ struct WindowChrome: NSViewRepresentable {
                 x += b.frame.width + 8
             }
         }
+    }
+}
+
+/// Makes the red button and Cmd-W put the window away instead of closing it, so that it comes back as it was and nothing starts twice.
+/// It stands in front of SwiftUI's own window delegate and passes everything else on to it.
+@MainActor
+final class CloseHides: NSObject, NSWindowDelegate {
+    static let shared = CloseHides()
+    nonisolated(unsafe) private weak var original: NSWindowDelegate?
+    private weak var window: NSWindow?
+    private(set) var isAway = false
+    private var leaving: NSObjectProtocol?
+
+    func attach(_ w: NSWindow) {
+        window = w
+        isAway = false
+        guard w.delegate !== self else { return }
+        original = w.delegate
+        w.delegate = self
+    }
+
+    nonisolated override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || original?.responds(to: selector) == true }
+    nonisolated override func forwardingTarget(for selector: Selector!) -> Any? { original?.responds(to: selector) == true ? original : super.forwardingTarget(for: selector) }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        putAway(sender)
+        return false
+    }
+
+    private func putAway(_ w: NSWindow) {
+        // a full-screen window that is only ordered out leaves an empty space behind
+        guard !w.styleMask.contains(.fullScreen) else {
+            guard leaving == nil else { return }
+            leaving = NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: w, queue: .main) { [weak self] n in
+                MainActor.assumeIsolated {
+                    guard let self, let w = n.object as? NSWindow else { return }
+                    if let o = self.leaving { NotificationCenter.default.removeObserver(o); self.leaving = nil }
+                    self.putAway(w)
+                }
+            }
+            w.toggleFullScreen(nil)
+            return
+        }
+        WindowMemoryController.shared.saveNow()
+        isAway = true
+        w.orderOut(nil)
+    }
+
+    /// Shows the window again if it was put away; false when there was nothing to bring back.
+    @discardableResult
+    func bringBack() -> Bool {
+        guard isAway, let w = window, !w.isVisible else { return false }
+        isAway = false
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        return true
     }
 }

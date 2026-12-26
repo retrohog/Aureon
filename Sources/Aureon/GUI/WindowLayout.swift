@@ -75,12 +75,19 @@ enum VolumeStyle: String, Codable, CaseIterable {
     var title: String { switch self { case .slider: "Slider"; case .knob: "Knob"; case .button: "Button only" } }
 }
 
+/// Which player bar is shown: the one that comes with the colour, the plain one, or the hi-fi front panel.
+enum PlayerBarStyle: String, Codable, CaseIterable {
+    case standard, simple, hiFi
+    var title: String { switch self { case .standard: "Standard"; case .simple: "Simple"; case .hiFi: "Hi-fi" } }
+}
+
 /// The player bar: what is on it, how the volume is shown and what the time at the right counts.
 struct BarOptions: Codable, Equatable {
     var like = true, add = true, lyrics = true, queue = true, output = true, sleep = true, quality = true
     var volume = VolumeStyle.slider
     var sliderWidth = 88.0
     var timeLeft = false
+    var style = PlayerBarStyle.standard
     static let sliderRange = 64.0...180.0
 
     init() {}
@@ -90,6 +97,7 @@ struct BarOptions: Codable, Equatable {
         like = flag(.like, true); add = flag(.add, true); lyrics = flag(.lyrics, true); queue = flag(.queue, true)
         output = flag(.output, true); sleep = flag(.sleep, true); quality = flag(.quality, true)
         volume = (try? c.decode(VolumeStyle.self, forKey: .volume)) ?? .slider; timeLeft = flag(.timeLeft, false)
+        style = (try? c.decode(PlayerBarStyle.self, forKey: .style)) ?? .standard
         let w = (try? c.decode(Double.self, forKey: .sliderWidth)) ?? 88
         sliderWidth = min(Self.sliderRange.upperBound, max(Self.sliderRange.lowerBound, w))
     }
@@ -233,7 +241,7 @@ enum LayoutPreset: String, CaseIterable, Identifiable {
         let quiet = self == .music
         n.topAddFolder = !quiet; n.topDownloads = !quiet; n.topMini = true
         var bar = BarOptions()
-        bar.sliderWidth = l.bar.sliderWidth; bar.volume = l.bar.volume; bar.timeLeft = l.bar.timeLeft
+        bar.sliderWidth = l.bar.sliderWidth; bar.volume = l.bar.volume; bar.timeLeft = l.bar.timeLeft; bar.style = l.bar.style
         if quiet { bar.quality = false; bar.sleep = false; bar.add = false }
         n.bar = bar
         return n

@@ -6,7 +6,7 @@ import CoreAudio
 import CoreAudioKit
 import UniformTypeIdentifiers
 
-let audioExtensions: Set<String> = ["flac", "wav", "aif", "aiff", "alac", "m4a", "caf", "dsf", "dff", "wv", "opus"]
+let audioExtensions: Set<String> = ["flac", "wav", "aif", "aiff", "alac", "m4a", "mp3", "aac", "caf", "dsf", "dff", "wv", "opus"]
 
 struct QueueItem: Identifiable {
     enum ArtSource: Equatable { case unknown, embedded, fetched, none, remote(String) }
@@ -31,7 +31,32 @@ struct QueueItem: Identifiable {
     var isStream = false                // internet radio: endless, no tags, no analysis
     var station: RadioStation?
     var locked = false                  // title/artist were set by the app (radio, podcasts): never overwrite them from file tags
+    var queued = false                  // added by hand and not heard yet: stays when something else is played
     var isDSD: Bool { ["dsf", "dff"].contains(url.pathExtension.lowercased()) }
+}
+
+/// The short message over the window.
+struct Notice: Equatable {
+    var title: String
+    var detail: String? = nil
+    var undo = false
+    var failed = 0
+
+    /// Failures that arrive while the last message still shows are counted together.
+    static func failure(_ new: [(name: String, reason: String)], after old: Notice?) -> Notice {
+        let n = (old?.failed ?? 0) + new.count
+        guard n == 1, let one = new.first else { return Notice(title: "\(n) songs couldn't be played", failed: n) }
+        return Notice(title: "Couldn't play \(one.name)", detail: one.reason.prefix(1).uppercased() + one.reason.dropFirst(), failed: 1)
+    }
+}
+
+/// The queue as it was before Clear queue.
+private struct ClearedQueue {
+    var items: [QueueItem]
+    var originalOrder: [UUID]
+    var current: UUID?
+    var position: Double
+    var duration: Double
 }
 
 /// A song that is ready at the place it was left at the last launch.
@@ -205,6 +230,7 @@ final class PlayerModel: ObservableObject {
             WindowLayout.current = layout
             if RailLayout.persists { layout.save() }
             if layout.corners != oldValue.corners { lookRevision &+= 1 }
+            if layout.bar.style != oldValue.bar.style { updateAnalysisActivity() }
             noteCustomise()
         }
     }
@@ -224,8 +250,8 @@ final class PlayerModel: ObservableObject {
     /// Chooses a colour family; the mode (Dark, Light, Auto) stays as it is.
     func choose(family id: String) {
         guard Theme.families.contains(where: { $0.id == id }) else { return }
-        themeFamily = id
-        resolveTheme()
+        // a new family resolves the theme by itself (see `themeFamily`)
+        if themeFamily == id { resolveTheme() } else { themeFamily = id }
     }
     /// Chooses the family of a theme (the palette's older "theme" entries): a light theme also switches to Light unless Auto is on.
     func choose(theme t: Theme) {
@@ -247,7 +273,7 @@ final class PlayerModel: ObservableObject {
             let env = ProcessInfo.processInfo.environment
             if env["AUREON_SNAPSHOT"] == nil, env["AUREON_TESTING"] == nil { look.save(defaults) }
             resolveTheme(persist: false)
-            if look.rebuildsInterface(from: oldValue) { lookRevision &+= 1 }
+            if look.rebuildsInterface(from: oldValue) { rebuildInterface(from: oldValue) }
             if look.mini != oldValue.mini { mini.settingsChanged() }
             noteCustomise()
         }
@@ -256,6 +282,21 @@ final class PlayerModel: ObservableObject {
     private(set) lazy var mini = MiniPlayerController(model: self)
     /// Counts changes of the look; the root view is rebuilt when it changes, so the type and spacing tokens are read again.
     @Published private(set) var lookRevision = 0
+    private var pendingRebuild: DispatchWorkItem?
+    private func rebuildInterface(from old: LookSettings) {
+        pendingRebuild?.cancel()
+        // the colour well sends a value for every move of the pointer: the window is built again when it rests, or it freezes
+        guard look.accentHex != old.accentHex, let hex = look.accentHex, !AccentPicker.presets.contains(where: { $0.0 == hex }) else { lookRevision &+= 1; return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.lookRevision &+= 1 } }
+        pendingRebuild = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+    /// Several parts of the look changed together count as one rebuild.
+    func changingLook(_ change: () -> Void) {
+        let before = lookRevision
+        change()
+        if lookRevision != before { lookRevision = before &+ 1 }
+    }
     /// How the page backdrop is painted. Remembered separately for each theme, so Obsidian can stay soft while another theme is flat.
     @Published var backdrop = BackdropMode.soft { didSet { if backdrop != oldValue, !restoringBackdrop, ProcessInfo.processInfo.environment["AUREON_SNAPSHOT"] == nil { defaults.set(backdrop.rawValue, forKey: "aureon.backdrop." + Self.backdropKey(theme)) } } }
     /// While the backdrop is being set to a theme's remembered choice, that is not a new choice and is not saved.
@@ -384,6 +425,11 @@ final class PlayerModel: ObservableObject {
         add(urls: [URL(fileURLWithPath: path)], play: true)
     }
     @Published var showDropToast = false
+    @Published private(set) var notice: Notice?
+    private var noticeEnd: DispatchWorkItem?
+    private var cleared: ClearedQueue?
+    /// Home's mix, kept for the life of the app so that a rebuilt window shows it at once.
+    let home = HomeModel()
     @Published var shuffle = ShuffleMode.off { didSet { if shuffle != oldValue { applyShuffle(from: oldValue); defaults.set(shuffle.rawValue, forKey: "aureon.shuffle") } } }
     @Published var repeatMode = RepeatMode.off { didSet { player.repeatMode = repeatMode; defaults.set(repeatMode.rawValue, forKey: "aureon.repeat") } }
     private var originalOrder: [UUID] = []
@@ -783,12 +829,25 @@ final class PlayerModel: ObservableObject {
         }
         guard !found.isEmpty else { return }
         let entries = player.append(found.map(\.path))      // the engine reconciles this live, even while playing
-        let new = zip(entries, found).map { QueueItem(id: $0.id, url: $1, title: $1.deletingPathExtension().lastPathComponent) }
+        let byHand = !start && !items.isEmpty       // what starts an empty queue is the queue, not an addition to it
+        let new = zip(entries, found).map { QueueItem(id: $0.id, url: $1, title: $1.deletingPathExtension().lastPathComponent, queued: byHand) }
         items += new
         for n in new.prefix(3) { requestMetadata(n.id) }
         originalOrder += new.map(\.id)
         if shuffle != .off && !start { reshuffle(keeping: nil) }
         if start, let first = new.first { play(first.id) }
+    }
+
+    /// "Add Music…" in the File menu: folders join the library, single files join the queue and start when nothing is playing.
+    func addMusic(_ urls: [URL]) {
+        var files: [URL] = []
+        for u in urls {
+            var folder: ObjCBool = false
+            if FileManager.default.fileExists(atPath: u.path, isDirectory: &folder), folder.boolValue { library.addFolder(u) } else { files.append(u) }
+        }
+        let before = items.count
+        add(urls: files)
+        if items.count > before, !isActive, !djMode { play(items[before].id) }
     }
 
     /// A dropped playlist, when nothing playable came with it.
@@ -817,6 +876,7 @@ final class PlayerModel: ObservableObject {
 
     /// Live radio: the queue becomes this one station.
     func play(station: RadioStation) {
+        let kept = Self.handAdded(items, playing: current?.id ?? pendingResume?.id)
         clear()
         guard let url = URL(string: station.url) else { return }
         let entries = player.append([station.url])
@@ -825,6 +885,7 @@ final class PlayerModel: ObservableObject {
         item.isStream = true; item.station = station; item.locked = true
         item.artSource = station.favicon.map { .remote($0) } ?? .none
         items = [item]; lastQueueRev = player.queueRevision
+        keep(kept, after: item.id)
         play(item.id)
         if let f = station.favicon { Task { if let img = await RemoteImages.shared.image(f, maxPixel: 128), let i = items.firstIndex(where: { $0.id == item.id }) { items[i].thumb = img } } }
         Task { await radio.directory.registerClick(station) }
@@ -832,10 +893,12 @@ final class PlayerModel: ObservableObject {
 
     /// A podcast episode replaces the queue.
     func playEpisode(_ path: String) {
+        let kept = Self.handAdded(items, playing: current?.id ?? pendingResume?.id)
         clear()
         let entries = player.append([path])
         let item = QueueItem(id: entries[0].id, url: URL(fileURLWithPath: path, isDirectory: false), title: "Episode", remotePath: path).dressed()
         items = [item]; lastQueueRev = player.queueRevision
+        keep(kept, after: item.id)
         play(item.id)
     }
 
@@ -853,11 +916,87 @@ final class PlayerModel: ObservableObject {
     /// "Play": replace the queue with these tracks and start the first.
     func replaceQueue(with tracks: [TrackDTO]) {
         guard !tracks.isEmpty else { return }
+        let kept = Self.handAdded(items, playing: current?.id ?? pendingResume?.id)
         clear()
-        addTracks(tracks, play: true)
+        addTracks(tracks, play: true, keeping: kept)
+    }
+
+    /// The queue becomes these files and plays `start`, or the first of them.
+    func replaceQueue(files: [URL], start: URL? = nil) {
+        let found = files.filter { audioExtensions.contains($0.pathExtension.lowercased()) }
+        guard !found.isEmpty else { return }
+        let kept = Self.handAdded(items, playing: current?.id ?? pendingResume?.id)
+        clear()
+        let entries = player.append(found.map(\.path))
+        items = zip(entries, found).map { QueueItem(id: $0.id, url: $1, title: $1.deletingPathExtension().lastPathComponent) }
+        lastQueueRev = player.queueRevision
+        originalOrder = items.map(\.id)
+        for n in items.prefix(3) { requestMetadata(n.id) }
+        guard let first = items.first(where: { $0.url == start }) ?? items.first else { return }
+        keep(kept, after: first.id)
+        if shuffle != .off { reshuffle(keeping: first.id) }
+        play(first.id)
+    }
+
+    /// The songs that stay when something else is played.
+    nonisolated static func handAdded(_ items: [QueueItem], playing: UUID?) -> [QueueItem] { items.filter { $0.queued && $0.id != playing } }
+
+    /// Puts them right after the song that is about to start, in a queue that was just made.
+    private func keep(_ kept: [QueueItem], after id: UUID) {
+        guard !kept.isEmpty, let i = items.firstIndex(where: { $0.id == id }) else { return }
+        player.insert(kept.map { QueueEntry(id: $0.id, path: $0.path) }, at: i + 1)
+        items.insert(contentsOf: kept, at: i + 1); lastQueueRev = player.queueRevision
+        originalOrder = items.map(\.id)
     }
 
     func clear() { leaveEpisode(); player.stop(); player.clearQueue(); started = false; items = []; originalOrder = []; metaQueue = []; metaSeen = []; resetStatus() }
+
+    /// Clear queue, as the person asks for it: it can be taken back for a few seconds.
+    func clearQueue() {
+        guard !items.isEmpty else { return }
+        let live = started && (status.state == .playing || status.state == .paused)
+        let station = focusItem?.isStream == true       // live: there is no place to go back to
+        let record = ClearedQueue(items: items, originalOrder: originalOrder, current: focusItem?.id,
+                                  position: station ? 0 : live ? status.position : (pendingResume?.position ?? 0),
+                                  duration: station ? 0 : live ? status.duration : (pendingResume?.duration ?? 0))
+        pendingResume = nil; resumeOffer = nil
+        clear()
+        cleared = record
+        show(Notice(title: "Queue cleared", undo: true), for: 8)
+    }
+
+    /// The songs and the place come back, paused.
+    func undoClear() {
+        guard let c = cleared, items.isEmpty else { return }
+        dismissNotice()
+        player.insert(c.items.map { QueueEntry(id: $0.id, path: $0.station?.url ?? $0.path) }, at: 0)
+        items = c.items; originalOrder = c.originalOrder; lastQueueRev = player.queueRevision
+        guard let item = items.first(where: { $0.id == c.current }) else { return }
+        pendingResume = PendingResume(id: item.id, position: c.position, duration: c.duration, title: item.title, artist: item.artist)
+        progress.update(position: c.position, duration: c.duration)
+        requestMetadata(item.id, urgent: true)
+    }
+
+    private func show(_ n: Notice, for seconds: Double) {
+        noticeEnd?.cancel()
+        withAnimation(.easeOut(duration: 0.2)) { notice = n }
+        let end = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.dismissNotice() } }
+        noticeEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: end)
+    }
+
+    private func dismissNotice() {
+        noticeEnd?.cancel(); noticeEnd = nil; cleared = nil
+        withAnimation(.easeOut(duration: 0.3)) { notice = nil }
+    }
+
+    private func reportFailures() {
+        let failures = player.takeFailures()
+        guard !failures.isEmpty else { return }
+        let named = failures.map { f in (name: items.first { $0.id == f.id }?.title ?? ((f.path as NSString).lastPathComponent as NSString).deletingPathExtension, reason: f.reason) }
+        cleared = nil
+        show(Notice.failure(named, after: notice), for: 5)
+    }
 
     private func resetStatus() { status = PlayerStatus(); progress.update(position: 0, duration: 0); objectWillChange.send() }
 
@@ -1027,6 +1166,8 @@ final class PlayerModel: ObservableObject {
             if structural { objectWillChange.send() }
         }
         if player.queueRevision != lastQueueRev { reconcileItems() }
+        reportFailures()
+        if cleared != nil, !items.isEmpty { dismissNotice() }       // something new is queued: taking the old queue back would throw it away
         refreshHero()
         countPlay()
         trackEpisode()
@@ -1034,7 +1175,7 @@ final class PlayerModel: ObservableObject {
         let heard = current.flatMap { $0.isStream || episode ? nil : $0 }
         PlayLog.shared.feed(id: heard?.id, path: heard?.path ?? "", title: heard?.title ?? "", artist: heard?.artist ?? "", album: heard?.album ?? "", duration: status.duration, playing: status.state == .playing)
         rememberSessionIfChanged()
-        if started, s.trackID != metaFor { metaFor = s.trackID; if let id = s.trackID, let i = items.firstIndex(where: { $0.id == id }) { if !items[i].isStream { playedLog.note(path: items[i].path, title: items[i].title, artist: items[i].artist, album: items[i].album) }; requestMetadata(id, urgent: true); for k in 1...Self.artworkLookahead where i + k < items.count { requestMetadata(items[i + k].id) } } }
+        if started, s.trackID != metaFor { metaFor = s.trackID; if let id = s.trackID, let i = items.firstIndex(where: { $0.id == id }) { if items[i].queued { items[i].queued = false }; if !items[i].isStream { playedLog.note(path: items[i].path, title: items[i].title, artist: items[i].artist, album: items[i].album) }; requestMetadata(id, urgent: true); for k in 1...Self.artworkLookahead where i + k < items.count { requestMetadata(items[i + k].id) } } }
         if started, s.state == .playing || s.state == .paused { analyzeIfNeeded(s.trackID) }
         if started && s.trackID != lastDeepDiveID && tab == .deepDive { loadDeepDiveForCurrent() }
         let playing = started && s.state == .playing
@@ -1075,7 +1216,9 @@ final class PlayerModel: ObservableObject {
     func saveSession(force: Bool = false) {
         guard force || sessionMemoryOn, sessionRestored else { return }
         currentSessionRecord().save(defaults)
+        defaults.set(items.filter(\.queued).map(\.path), forKey: Self.queuedKey)
     }
+    private static let queuedKey = "aureon.queuedPaths"
 
     /// The session as it is now.
     func currentSessionRecord() -> SessionRecord {
@@ -1120,6 +1263,10 @@ final class PlayerModel: ObservableObject {
         }
         lastQueueRev = player.queueRevision
         originalOrder = items.map(\.id)
+        if sessionMemoryOn {
+            let byHand = Set(defaults.stringArray(forKey: Self.queuedKey) ?? [])
+            for k in items.indices where k != plan.current && byHand.contains(items[k].path) { items[k].queued = true }
+        }
         guard let i = plan.current, items.indices.contains(i) else { return }
         let item = items[i]
         let pending = PendingResume(id: item.id, position: plan.position, duration: plan.duration, title: item.title, artist: item.artist)
@@ -1136,13 +1283,15 @@ final class PlayerModel: ObservableObject {
     func declineResumeOffer() { resumeOffer = nil; pendingResume = nil; clear(); library.selectedID = nil; saveSession(force: true) }
 
     /// Adds library tracks to the queue (and optionally starts the first).
-    func addTracks(_ tracks: [TrackDTO], play start: Bool) {
+    func addTracks(_ tracks: [TrackDTO], play start: Bool, keeping kept: [QueueItem] = []) {
         guard !tracks.isEmpty else { return }
         let entries = player.append(tracks.map(\.path))
-        let new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil).dressed() }
+        var new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil).dressed() }
+        if !start { for k in new.indices { new[k].queued = true } }
         items += new; lastQueueRev = player.queueRevision
         for n in new.prefix(3) { requestMetadata(n.id) }
         originalOrder += new.map(\.id)
+        if let first = new.first { keep(kept, after: first.id) }
         if shuffle != .off { reshuffle(keeping: start ? new.first?.id : nil) }
         if start, let first = new.first { play(first.id) }
     }
@@ -1160,12 +1309,14 @@ final class PlayerModel: ObservableObject {
         let range = Self.queueRange(count: tracks.count, index: index)
         let slice = Array(tracks[range]), start = index - range.lowerBound
         func item(_ e: QueueEntry, _ t: TrackDTO) -> QueueItem { QueueItem(id: e.id, url: URL(fileURLWithPath: t.path, isDirectory: false), title: t.title, artist: t.artistLine, album: t.releaseTitle ?? "", remotePath: RemoteMedia.isRemote(t.path) ? t.path : nil).dressed() }
+        let kept = Self.handAdded(items, playing: current?.id ?? pendingResume?.id)
         if isActive {
             let entries = player.replace(with: slice.map(\.path), startAt: start)
             items = zip(entries, slice).map(item)
             lastQueueRev = player.queueRevision
             originalOrder = items.map(\.id)
             let first = items[start].id
+            keep(kept, after: first)
             if shuffle != .off { reshuffle(keeping: first) }
             requestMetadata(first, urgent: true)
             for k in 1...Self.artworkLookahead where start + k < items.count { requestMetadata(items[start + k].id) }
@@ -1177,6 +1328,7 @@ final class PlayerModel: ObservableObject {
         lastQueueRev = player.queueRevision
         originalOrder = items.map(\.id)
         let first = items[start].id
+        keep(kept, after: first)
         if shuffle != .off { reshuffle(keeping: first) }
         play(first)
     }
@@ -1224,7 +1376,8 @@ final class PlayerModel: ObservableObject {
         guard !tracks.isEmpty else { return }
         let at = (items.firstIndex { $0.id == focusItem?.id } ?? -1) + 1          // a queue restored at launch has a song waiting, though nothing plays yet
         let entries = player.insert(tracks.map(\.path), at: at)
-        let new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil).dressed() }
+        var new = zip(entries, tracks).map { QueueItem(id: $0.id, url: URL(fileURLWithPath: $1.path, isDirectory: false), title: $1.title, artist: $1.artistLine, album: $1.releaseTitle ?? "", remotePath: RemoteMedia.isRemote($1.path) ? $1.path : nil).dressed() }
+        for k in new.indices { new[k].queued = true }
         items.insert(contentsOf: new, at: min(at, items.count)); lastQueueRev = player.queueRevision
         originalOrder += new.map(\.id)
         for n in new.prefix(3) { requestMetadata(n.id) }
@@ -1251,13 +1404,19 @@ final class PlayerModel: ObservableObject {
         let curIndex = curID.flatMap { ids.firstIndex(of: $0) } ?? -1
         let head = first != nil ? [] : Array(ids[0..<max(0, curIndex)])               // played songs
         let cur = first ?? (curIndex >= 0 ? ids[curIndex] : nil)
-        let rest = ids.filter { !head.contains($0) && $0 != cur }
+        var rest = ids.filter { !head.contains($0) && $0 != cur }
+        // songs added by hand are not shuffled: they come next, in their own order
+        let byHand = Set(items.filter(\.queued).map(\.id))
+        let waiting = cur == nil ? [] : rest.filter(byHand.contains)
+        if !waiting.isEmpty { rest.removeAll(where: byHand.contains) }
+        let ahead = head + (cur.map { [$0] } ?? []) + waiting
+        let others = rest
         let mode = shuffle
         switch mode {
         case .off: return
         case .normal:
             var rng = SystemRandomNumberGenerator()
-            player.setOrder(head + (cur.map { [$0] } ?? []) + Shuffler.normal(rest, using: &rng))
+            player.setOrder(ahead + Shuffler.normal(others, using: &rng))
         case .smart:
             let paths = Dictionary(items.map { ($0.id, $0.path) }, uniquingKeysWith: { a, _ in a })
             let store = library.store
@@ -1272,7 +1431,7 @@ final class PlayerModel: ObservableObject {
                                                 liked: t?.isLiked ?? false, playCount: t?.playCount ?? 0, lastPlayedAt: t?.lastPlayedAt, analysis: AnalysisCache.shared.cached(path: path))
                     }
                     var rng = SystemRandomNumberGenerator()
-                    return head + (cur.map { [$0] } ?? []) + Shuffler.smart(rest.map(cand), start: cur.map(cand), using: &rng).filter { $0 != cur }
+                    return ahead + Shuffler.smart(others.map(cand), start: cur.map(cand), using: &rng).filter { $0 != cur }
                 }.value
                 // apply only if the queue is still the one we shuffled and balanced shuffle is still on
                 guard shuffle == mode, Set(items.map(\.id)) == wanted else { return }
@@ -1312,7 +1471,7 @@ final class PlayerModel: ObservableObject {
     }
 
     /// The analyser runs on Now Playing, wherever the front panel shows its meters, and for the notch glow.
-    func updateAnalysisActivity() { player.analysis.setActive((tab == .player || theme.hasFrontPanel) && visualizerEnabled || notchGlowListens) }
+    func updateAnalysisActivity() { player.analysis.setActive((tab == .player || PlayerBar.shape(theme, layout.bar) == .frontPanel) && visualizerEnabled || notchGlowListens) }
 
     // MARK: remote control
 

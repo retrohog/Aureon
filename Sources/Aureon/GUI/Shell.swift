@@ -32,7 +32,20 @@ struct ContentView: View {
                     .overlayPreferenceValue(AddonAreaKey.self) { AddonHost(area: $0) }
                     .transition(.opacity)
             }
-            if m.showDropToast, let t = m.current ?? m.focusItem {
+            if let n = m.notice {
+                VStack {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(n.title).font(Typo.sans(12.5, .semibold)).lineLimit(1)
+                            if let d = n.detail { Text(d).font(Typo.sans(11.5)).foregroundStyle(Brand.inkSecondary).lineLimit(2) }
+                        }
+                        if n.undo { Button("Undo") { m.undoClear() }.buttonStyle(.plain).font(Typo.sans(12.5, .semibold)).foregroundStyle(Brand.accentText) }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(Slab().fill(.regularMaterial)).overlay(Slab().strokeBorder(Brand.ink.opacity(0.15), lineWidth: 0.8))
+                    Spacer()
+                }.padding(.top, 16).transition(.move(edge: .top).combined(with: .opacity))
+            } else if m.showDropToast, let t = m.current ?? m.focusItem {
                 VStack {
                     HStack(spacing: 8) {
                         EqualizerBars(active: true, color: Brand.accent).frame(width: 14, height: 12)
@@ -95,7 +108,7 @@ struct ContentView: View {
         .onKeyPressCompat(nil, repeats: true) { _ in idle.poke(); return .ignored }
         .onAppear { idle.holdsAwake = { [unowned m] in AddonNav.shared.page != nil || m.tab != .player || m.djMode || m.status.state != .playing || m.showQueue }; idle.poke(); if ProcessInfo.processInfo.environment["AUREON_IDLE"] != nil { idle.rest() } }
         .environmentObject(m.albumArt).environmentObject(m.artistArt).environmentObject(m.progress).environmentObject(m.navigator)
-        .environmentObject(m.radio).environmentObject(m.podcasts).environmentObject(m.dj).environmentObject(m.collections).environmentObject(m.dspModel).environmentObject(m.rip).environmentObject(m.convert).environmentObject(m.cloud).environmentObject(m.lms).environmentObject(m.cast).environmentObject(m.zone).environmentObject(m.speakers).environmentObject(m.bridge)
+        .environmentObject(m.home).environmentObject(m.radio).environmentObject(m.podcasts).environmentObject(m.dj).environmentObject(m.collections).environmentObject(m.dspModel).environmentObject(m.rip).environmentObject(m.convert).environmentObject(m.cloud).environmentObject(m.lms).environmentObject(m.cast).environmentObject(m.zone).environmentObject(m.speakers).environmentObject(m.bridge)
         .preferredColorScheme(m.theme.isLight ? .light : .dark)
         .foregroundStyle(Brand.ink)
         .tracking(Typo.bodyTracking)
@@ -104,7 +117,9 @@ struct ContentView: View {
         .environment(\.pageTransitions, m.pageTransitions)
         .environment(\.glassTint, m.backdrop == .album ? GlassPolicy.tint(for: m.hero.palette.accent) : nil)
         .background(Brand.window)
-        .id(m.theme.id + "|\(m.lookRevision)")
+        .id(rebuildKey)
+        // a rebuilt window never cross-fades with the old one, whoever wrapped the change in an animation
+        .transactionCompat(value: rebuildKey) { $0.animation = nil; $0.disablesAnimations = true }
         .onDrop(of: [.fileURL], isTargeted: Binding(get: { dropping.v }, set: { dropping.v = $0 })) { providers in
             let group = DispatchGroup()
             let urls = DropURLs()
@@ -119,6 +134,8 @@ struct ContentView: View {
             return true
         }
     }
+
+    private var rebuildKey: String { m.theme.id + "|\(m.lookRevision)" }
 
     /// The window: the top bar across it, the rail down the left, the main panel (rounded) and, beside it, the queue; the player bar underneath.
     /// Now Playing is the whole window: its page fills it, the bar rests and the rail and player bar are away.
@@ -140,18 +157,21 @@ struct ContentView: View {
                     HStack(spacing: 0) {
                         if side != .hidden, !m.layout.sidebarRight { PulseRail(wide: side == .wide) }
                         mainPanel.modifier(AddonCovered()).anchorPreference(key: AddonAreaKey.self, value: .bounds) { $0 }.layoutProbe("main.panel")
-                        // the space opens and closes with the panel, so the page never jumps under a panel that is still fading
+                        // The page takes its new width at once (laying it out on every frame of a slide is what made opening lag); only the panel fades.
+                        // The panel keeps its full width and is held by its right edge, so a closing one fades where it was, over the page.
                         ZStack(alignment: .leading) {
-                            if m.customising { CustomisePanel(sidebarGivesWay: side != m.layout.shownSidebar).padding(.leading, 8).transition(.opacity) }
-                            else if m.showQueue { QueuePanel().padding(.leading, 8).transition(.opacity) }
+                            if m.customising { CustomisePanel(sidebarGivesWay: side != m.layout.shownSidebar).padding(.leading, 8).transition(.pageSwap) }
+                            else if m.showQueue { QueuePanel().padding(.leading, 8).transition(.pageSwap) }
                         }
-                        // full height even when empty, or the closing panel would collapse to nothing at once
-                        .frame(maxHeight: .infinity, alignment: .leading)
-                        .frame(width: panel, alignment: .leading).clipped()
+                        .frame(width: QueuePanel.width + 8, alignment: .leading).frame(maxHeight: .infinity)
+                        .animation(PlayerModel.queueMotion, value: m.customising)
+                        .animation(PlayerModel.queueMotion, value: m.showQueue)
+                        .frame(width: panel, alignment: .trailing)
                         if side != .hidden, m.layout.sidebarRight { PulseRail(wide: side == .wide) }
                     }
                     .padding(.leading, side == .hidden || m.layout.sidebarRight ? edge : 0)
                     .padding(.trailing, side == .hidden || !m.layout.sidebarRight ? edge : 0)
+                    .transactionCompat(value: panel) { $0.animation = nil }
                     // opacity only: the cover and waveform fly between the bar and Now Playing, and a sliding bar would drag them along
                     PlayerBar().transition(.opacity)
                 }
@@ -324,15 +344,15 @@ struct QueueView: View {
     private var heading: some View {
         let place = m.isActive ? m.items.firstIndex { $0.id == m.status.trackID } : nil
         return QueueHeading(text: place.map { "Song \($0 + 1) of \(m.items.count)" } ?? (m.items.count == 1 ? "1 song" : "\(m.items.count) songs")) {
-            Button { openPanel() } label: { Image(systemName: "plus") }.help("Add music (⌘O)").accessibilityLabel("Add music")
-            Button { withAnimation(.smooth) { m.clear() } } label: { Image(systemName: "trash") }.help("Clear queue").accessibilityLabel("Clear queue")
+            Button { openPanel() } label: { Image(systemName: "plus") }.help("Add files to the queue").accessibilityLabel("Add to the queue")
+            Button { withAnimation(.smooth) { m.clearQueue() } } label: { Image(systemName: "trash") }.help("Clear queue").accessibilityLabel("Clear queue")
         }
     }
 
     private var empty: some View {
         VStack(spacing: 12) {
             Image(systemName: "waveform").font(Typo.sans(38, .ultraLight)).foregroundStyle(Brand.inkSecondary)
-            Text("Drop FLAC, ALAC, WAV, AIFF, DSF or DFF files\nor a folder here").multilineTextAlignment(.center).foregroundStyle(Brand.inkSecondary).font(Typo.callout)
+            Text("Drop FLAC, ALAC, WAV, AIFF, MP3, AAC, DSF or DFF files\nor a folder here").multilineTextAlignment(.center).foregroundStyle(Brand.inkSecondary).font(Typo.callout)
             Button("Add Music…") { openPanel() }.buttonStyle(.solid).tint(m.hero.palette.accent.color).foregroundStyle(.black)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -413,25 +433,6 @@ struct QueueRow: View {
     private var subtitle: String {
         let parts = [item.artist, item.album].filter { !$0.isEmpty }
         return parts.isEmpty ? item.url.pathExtension.uppercased() : parts.joined(separator: " · ")
-    }
-}
-
-/// Three bars that bounce while the track plays and settle when paused.
-struct EqualizerBars: View {
-    let active: Bool
-    let color: Color
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { tl in
-            Canvas { ctx, size in
-                let t = tl.date.timeIntervalSinceReferenceDate
-                let w = size.width / 5
-                for i in 0..<3 {
-                    let f = active ? 0.35 + 0.65 * abs(sin(t * (2.3 + Double(i) * 0.9) + Double(i))) : 0.25
-                    let h = size.height * CGFloat(f)
-                    ctx.fill(Path(roundedRect: CGRect(x: CGFloat(i) * w * 2, y: size.height - h, width: w, height: h), cornerRadius: Metrics.radius(1.5)), with: .color(color))
-                }
-            }
-        }
     }
 }
 

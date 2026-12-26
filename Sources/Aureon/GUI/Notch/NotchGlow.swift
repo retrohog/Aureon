@@ -148,6 +148,8 @@ final class NotchGlow {
 
     private func tick() {
         guard let model else { stopTimer(); return }
+        // a locked or sleeping screen shows nothing
+        guard panel.occlusionState.contains(.visible) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let target = playing ? 0.45 + 0.55 * Double(StarlightModel.energy(bars: model.player.analysis.frame().bars)) : 0
         drive = NotchGlowMath.ease(drive, toward: target, dt: now - last)

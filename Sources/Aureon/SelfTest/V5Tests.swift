@@ -511,7 +511,7 @@ struct SplashTests {
 
     func theSplashClosingNeverQuitsTheApp() {
         expect(!AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: false), "before the app's own window has appeared, closing the splash must not quit the app")
-        expect(AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: true), "afterwards the app quits when its last window closes, as it always did")
+        expect(!AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: true), "afterwards closing the window leaves the app running")
     }
 
     func theAppWindowIsRequestedWhenNoneOpened() {

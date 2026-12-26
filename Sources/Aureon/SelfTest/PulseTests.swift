@@ -634,8 +634,9 @@ extension PulseTests {
     /// The Aureon window is put away (not closed) while the mini player is open; the app must not quit because it has no other window on screen.
     @MainActor func theAppStaysOpenWhileTheMiniPlayerHasTheScreen() {
         guard !NSScreen.screens.isEmpty else { return }
-        expect(AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: true), "with the app's window closed, the app quits (as before)")
-        expect(!AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: true, miniPlayerOpen: true), "but not while the mini player is open")
+        expect(!AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: true), "closing the window never quits the app")
+        expect(AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: true, scripted: true), "only a scripted run ends with its window")
+        expect(!AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: true, miniPlayerOpen: true, scripted: true), "but not while the mini player is open")
         expect(!AppDelegate.quitsWhenTheLastWindowCloses(appWindowAppeared: false), "and not before the app's window has appeared")
         let m = PlayerModel(); pulseKeepAlive.append(m)
         let ud = UserDefaults.standard

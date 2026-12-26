@@ -212,7 +212,7 @@ struct LibraryPage: View {
             VStack(spacing: 16) {
                 Image(systemName: "books.vertical").font(Typo.sans(42, .ultraLight)).foregroundStyle(Brand.inkSecondary)
                 Text("Your library is empty").font(Typo.t3.weight(.semibold))
-                Text("Add a folder of FLAC, ALAC, WAV or AIFF files. Aureon reads multiple artists per track and classical tags — composer, conductor, ensemble, soloists, work, movement and opus. Audio files are never modified.")
+                Text("Add a folder of FLAC, ALAC, WAV, AIFF, MP3 or AAC files. Aureon reads multiple artists per track and classical tags — composer, conductor, ensemble, soloists, work, movement and opus. Audio files are never modified.")
                     .multilineTextAlignment(.center).foregroundStyle(Brand.inkSecondary).frame(maxWidth: 420).font(Typo.callout)
                 RuleButton(title: "Add Music Folder…", symbol: "folder.badge.plus", filled: true) { chooseFolder() }
                 if !lib.folders.isEmpty {
@@ -501,7 +501,7 @@ struct ArtistsView: View {
     private func row(_ r: LibraryModel.Row) -> some View {
         RowButton(title: r.title, subtitle: "\(r.count) songs", count: r.count, symbol: "person", image: art.info[r.id]?.image) { open(r.id) }
             .onAppear { art.load(id: r.id, name: r.title) }
-            .contextMenu { RailPinButton(entry: .artist(id: r.id, name: r.title)) }
+            .contextMenu { ArtistMenu(id: r.id, name: r.title) }
     }
 }
 
@@ -527,7 +527,22 @@ struct ArtistCard: View {
         .onTapGesture { open(row.id) }
         .onHover { h in withAnimation(.easeOut(duration: 0.14)) { hover.v = h } }
         .onAppear { art.load(id: row.id, name: row.title) }
-        .contextMenu { RailPinButton(entry: .artist(id: row.id, name: row.title)) }
+        .contextMenu { ArtistMenu(id: row.id, name: row.title) }
+    }
+}
+
+/// The right-click menu of an artist in the list or the grid.
+struct ArtistMenu: View {
+    @EnvironmentObject var m: PlayerModel
+    let id: String
+    let name: String
+    private func tracks() -> [TrackDTO] { m.library.store?.tracks(partyID: id, role: .artist) ?? [] }
+    var body: some View {
+        Button("Play") { m.library.onReplace?(tracks()) }
+        Button("Play Next") { m.playNext(tracks()) }
+        Button("Add to Queue") { m.library.onAdd?(tracks(), false) }
+        Menu("Add to Playlist") { PlaylistChoiceItems { tracks() } }
+        RailPinButton(entry: .artist(id: id, name: name))
     }
 }
 
@@ -675,6 +690,7 @@ struct AlbumMenu: View {
         Button("Play Next") { m.playNext(tracks()) }
         Button("Add to Queue") { m.library.onAdd?(tracks(), false) }
         Menu("Add to Playlist") { PlaylistChoiceItems { tracks() } }
+        Button("Edit Tags…") { TagEditorWindow.open(paths: tracks().map(\.path), model: m) }
         RailPinButton(entry: .album(id: album.id, name: album.title))
     }
 }
@@ -722,6 +738,8 @@ struct AlbumDetail: View {
             Button { m.library.onReplace?(tracks.shuffled()) } label: { Image(systemName: "shuffle") }.buttonStyle(RoundIconStyle(size: 44)).help("Shuffle").accessibilityLabel("Shuffle")
             Button { m.library.onAdd?(tracks, false) } label: { Image(systemName: "text.badge.plus") }.buttonStyle(RoundIconStyle(size: 44)).help("Add to queue").accessibilityLabel("Add to queue")
             AddAllToPlaylist(tracks: tracks, round: true)
+            Button { TagEditorWindow.open(paths: tracks.map(\.path), model: m) } label: { Image(systemName: "pencil") }.buttonStyle(RoundIconStyle(size: 44))
+                .disabled(!tracks.contains { TagEditing.isEditable($0.path) }).help("Edit Tags…").accessibilityLabel("Edit Tags")
             Spacer(minLength: 0)
         }
     }

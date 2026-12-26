@@ -459,7 +459,7 @@ final class LibraryStore: @unchecked Sendable {
     func releases(search: String? = nil, partyID: String? = nil, limit: Int = 500) -> [ReleaseDTO] {
         ctx.performAndWait {
             var preds: [NSPredicate] = []
-            if let s = search, !s.isEmpty { preds.append(NSPredicate(format: "key CONTAINS %@", Self.fold(s))) }
+            if let s = search, !s.isEmpty { preds.append(Self.albumPredicate(Self.fold(s))) }
             if let p = partyID {
                 // two to-many hops are not allowed in one predicate: find the party's tracks first, then their releases
                 let uids = Set(fetch("Track", NSPredicate(format: "ANY credits.party.uid == %@", p)).compactMap { ($0.value(forKey: "release") as? NSManagedObject).flatMap { str($0, "uid") } })
@@ -523,16 +523,32 @@ final class LibraryStore: @unchecked Sendable {
         }
     }
 
+    /// Every word must be found somewhere, so "artist title" finds the song.
     func search(_ q: String, limit: Int = 30) -> SearchResults {
         let f = Self.fold(q)
         guard !f.isEmpty else { return SearchResults() }
+        let words = f.split(separator: " ").map(String.init)
+        let song = NSCompoundPredicate(andPredicateWithSubpredicates: words.map {
+            NSPredicate(format: "title CONTAINS[cd] %@ OR SUBQUERY(credits, $c, $c.party.key CONTAINS %@).@count > 0 OR work.key CONTAINS %@ OR release.key CONTAINS %@ OR release.sortTitle CONTAINS %@", $0, $0, $0, $0, $0)
+        })
+        // an artist is found by name; further words may name one of the albums
+        let person = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSCompoundPredicate(orPredicateWithSubpredicates: words.map { NSPredicate(format: "key CONTAINS %@", $0) }),
+            NSCompoundPredicate(andPredicateWithSubpredicates: words.map { NSPredicate(format: "key CONTAINS %@ OR SUBQUERY(credits, $c, $c.track.release.key CONTAINS %@).@count > 0", $0, $0) }),
+        ])
         return ctx.performAndWait {
-            let tr = fetch("Track", NSPredicate(format: "title CONTAINS[cd] %@ OR ANY credits.party.key CONTAINS %@ OR work.key CONTAINS %@ OR release.key CONTAINS %@", q, f, f, f), limit: limit)
-            return SearchResults(tracks: tr.map(trackDTO).sorted(by: Self.trackOrder),
-                                 works: fetch("Work", NSPredicate(format: "key CONTAINS %@", f), limit: limit).map(workDTO),
-                                 parties: fetch("Party", NSPredicate(format: "key CONTAINS %@", f), limit: limit).map { partyDTO($0) },
-                                 releases: fetch("Release", NSPredicate(format: "key CONTAINS %@", f), limit: limit).map(releaseDTO))
+            SearchResults(tracks: fetch("Track", song, limit: limit).map(trackDTO).sorted(by: Self.trackOrder),
+                          works: fetch("Work", NSPredicate(format: "key CONTAINS %@", f), limit: limit).map(workDTO),
+                          parties: fetch("Party", person, limit: limit).map { partyDTO($0) },
+                          releases: fetch("Release", Self.albumPredicate(f), limit: limit).map(releaseDTO))
         }
+    }
+
+    /// "artist album" in any order. `folded` has been through `fold`.
+    private static func albumPredicate(_ folded: String) -> NSPredicate {
+        NSCompoundPredicate(andPredicateWithSubpredicates: folded.split(separator: " ").map(String.init).map {
+            NSPredicate(format: "key CONTAINS %@ OR sortTitle CONTAINS %@ OR aggArtists CONTAINS[cd] %@", $0, $0, $0)
+        })
     }
 
     // MARK: change log (for remote sync)
@@ -568,7 +584,7 @@ final class LibraryStore: @unchecked Sendable {
 
     // MARK: folder import
 
-    static let audioExtensions: Set<String> = ["flac", "m4a", "alac", "wav", "aif", "aiff", "caf", "wv", "opus"]
+    static let audioExtensions: Set<String> = ["flac", "m4a", "mp3", "aac", "alac", "wav", "aif", "aiff", "caf", "wv", "opus"]
 
     /// Scans `folder`, reading tags (never decoding audio) and updating the library. Unchanged files are skipped by mtime/size.
     /// What the library already knows about the folder comes from one query, so rescanning an unchanged folder costs one stat per file and no database round trip.
@@ -576,9 +592,10 @@ final class LibraryStore: @unchecked Sendable {
         var report = ImportReport()
         let fm = FileManager.default
         let folder = realPath(folder)                           // stored paths and the prune prefix must agree (/var → /private/var)
-        guard let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { return report }
-        let files = (e.allObjects as? [URL] ?? []).filter { Self.audioExtensions.contains($0.pathExtension.lowercased()) }.sorted { $0.path < $1.path }
+        guard let files = Self.audioFiles(under: folder) else { return report }
         let known = knownFiles(under: folder.path)
+        let onDisk = Set(files.map(\.path))
+        followMoves(gone: known.filter { !onDisk.contains($0.key) }, new: files.map(\.path).filter { known[$0] == nil })
         var batch: [(facts: FileFacts, tags: TrackMetadata)] = []
         var existing = Set<String>()
         for (i, url) in files.enumerated() {
@@ -596,6 +613,52 @@ final class LibraryStore: @unchecked Sendable {
         let looksOffline = files.isEmpty && ((try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty ?? true)
         report.removed = looksOffline ? 0 : removeTracks(under: folder.path, keeping: existing)
         return report
+    }
+}
+
+// MARK: - Files renamed or moved
+
+extension LibraryStore {
+    static func audioFiles(under folder: URL) -> [URL]? {
+        guard let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { return nil }
+        return (e.allObjects as? [URL] ?? []).filter { audioExtensions.contains($0.pathExtension.lowercased()) }.sorted { $0.path < $1.path }
+    }
+
+    /// Carries a song's record to its new name, so likes, playlists and play counts survive a rename in Finder. `gone` are known files that
+    /// may have left, `new` are files the library does not know. Size, date and extension must match one to one: anything less certain stays
+    /// a removal and an addition. Returns how many moved.
+    @discardableResult
+    func followMoves(gone: [String: (mtime: Double, size: Int64)], new: [String]) -> Int {
+        struct Stamp: Hashable { var mtime: Double; var size: Int64; var ext: String }
+        func stamp(_ path: String, _ mtime: Double, _ size: Int64) -> Stamp { Stamp(mtime: mtime, size: size, ext: (path as NSString).pathExtension.lowercased()) }
+        guard !gone.isEmpty, !new.isEmpty else { return 0 }
+        var old: [Stamp: [String]] = [:], fresh: [Stamp: [String]] = [:]
+        for (p, k) in gone where k.mtime > 0 && k.size > 0 && (!FileManager.default.fileExists(atPath: p) || LibraryDelta.isFormerName(p)) {
+            old[stamp(p, k.mtime, k.size), default: []].append(p)
+        }
+        guard !old.isEmpty else { return 0 }
+        for p in new {
+            let (mtime, size) = LibraryIngest.stamp(of: URL(fileURLWithPath: p))
+            fresh[stamp(p, mtime, size), default: []].append(p)
+        }
+        var moves: [String: String] = [:]
+        ctx.performAndWait {
+            for (s, from) in old where from.count == 1 {
+                guard let to = fresh[s], to.count == 1, one("Track", "path == %@", to[0]) == nil, let t = one("Track", "path == %@", from[0]) else { continue }
+                set(t, "path", to[0])
+                set(t, "fileMTime", 0.0)          // read again: a title taken from the file name has changed with it
+                moves[from[0]] = to[0]
+            }
+            if !moves.isEmpty { try? ctx.save() }
+        }
+        for (from, to) in moves {
+            let cues = HotCueStore.load(path: from)
+            if cues.contains(where: { $0 != nil }) { HotCueStore.save(path: to, cues: cues); HotCueStore.save(path: from, cues: cues.map { _ in nil }) }
+            let grid = GridStore.load(path: from)
+            if grid != 0 { GridStore.save(path: to, offset: grid); GridStore.save(path: from, offset: 0) }
+        }
+        if !moves.isEmpty { PlayLog.shared.moved(moves) }
+        return moves.count
     }
 }
 
@@ -973,7 +1036,7 @@ extension LibraryStore {
         let r = NSFetchRequest<NSManagedObject>(entityName: "Release")
         var preds: [NSPredicate] = []
         let s = Self.fold(q.search)
-        if !s.isEmpty { preds.append(NSPredicate(format: "key CONTAINS %@", s)) }
+        if !s.isEmpty { preds.append(Self.albumPredicate(s)) }
         if let t = q.tier { preds.append(NSPredicate(format: "aggTier == %d", t.rawValue)) }
         r.predicate = preds.isEmpty ? nil : NSCompoundPredicate(andPredicateWithSubpredicates: preds)
         let key: String

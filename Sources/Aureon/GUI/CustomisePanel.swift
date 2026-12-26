@@ -14,10 +14,11 @@ extension PlayerModel {
         if tab == .player || tab == .settings { go(.tab(.home)) }
         for t in CustomiseTab.allCases { ScrollMemory.shared.set(t.scrollKey, 0) }
         customiseHistory.begin(customiseMoment)
-        withAnimation(Self.queueMotion) { customising = true }
+        // no withAnimation here or below: the panel fades by itself (see `ContentView.shell`), the page takes its new width once
+        customising = true
     }
     func closeCustomise() {
-        withAnimation(Self.queueMotion) { customising = false }
+        customising = false
         customiseHistory.end()
     }
     func noteCustomise() { if customising, !undoingCustomise { customiseHistory.note(customiseMoment) } }
@@ -25,14 +26,36 @@ extension PlayerModel {
         guard let back = customiseHistory.undo() else { return }
         undoingCustomise = true
         defer { undoingCustomise = false }
-        layout = back.layout; look = back.look; appearance = back.appearance; themeFamily = back.family
+        changingLook { layout = back.layout; look = back.look; appearance = back.appearance; themeFamily = back.family }
+    }
+    /// Puts one tab of the panel back the way it came.
+    func resetCustomise(_ tab: CustomiseTab) {
+        let d = WindowLayout()
+        changingLook {
+            var l = layout
+            switch tab {
+            case .window:
+                l.shownSidebar = d.sidebar; l.sidebarRight = d.sidebarRight; l.counts = d.counts
+                l.topAddFolder = d.topAddFolder; l.topDownloads = d.topDownloads; l.topMini = d.topMini
+            case .home:
+                l.homeOrder = d.homeOrder; l.homeHidden = d.homeHidden; l.homeCover = d.homeCover; l.greeting = d.greeting; l.moodChips = d.moodChips
+            case .player: l.bar = d.bar
+            case .look: l.corners = d.corners; l.coverTint = d.coverTint
+            }
+            layout = l
+            guard tab == .look else { return }
+            var k = look
+            k.density = LookSettings.defaults.density; k.textScale = LookSettings.defaults.textScale; k.accentHex = nil
+            k.pureBlack = LookSettings.defaults.pureBlack
+            look = k
+            appearance = .system
+            choose(family: Theme.standardFamily)
+        }
     }
 
     /// The queue button: while the panel is open it takes the queue's place, so the button swaps them.
     func toggleQueue() {
-        withAnimation(Self.queueMotion) {
-            if customising { closeCustomise(); showQueue = true } else { showQueue.toggle() }
-        }
+        if customising { closeCustomise(); showQueue = true } else { showQueue.toggle() }
     }
     func toggleSidebar() { withAnimation(Self.queueMotion) { layout.sidebarHidden.toggle() } }
     func apply(_ p: LayoutPreset) { withAnimation(Self.queueMotion) { layout = p.applied(to: layout); showQueue = p.opensQueue } }
@@ -77,7 +100,7 @@ struct CustomisePanel: View {
                 HStack(spacing: 4) {
                     Text("Customise").font(Typo.serif(20, .medium))
                     Spacer(minLength: 8)
-                    Button { withAnimation(PlayerModel.queueMotion) { m.undoCustomise() } } label: { Image(systemName: "arrow.uturn.backward") }
+                    Button { m.undoCustomise() } label: { Image(systemName: "arrow.uturn.backward") }
                         .buttonStyle(IconButtonStyle()).disabled(m.customiseHistory.past.isEmpty).help("Undo the last change").accessibilityLabel("Undo")
                     Button("Done") { m.closeCustomise() }.buttonStyle(.solid)
                 }
@@ -93,7 +116,7 @@ struct CustomisePanel: View {
                     case .player: CustomisePlayer()
                     case .look: CustomiseLook()
                     }
-                    Button("Reset \(m.customiseTab.title.lowercased()) to the original") { withAnimation(PlayerModel.queueMotion) { reset() } }
+                    Button("Reset \(m.customiseTab.title.lowercased()) to the original") { m.resetCustomise(m.customiseTab) }
                         .buttonStyle(.plain).font(Typo.sans(13, .medium)).foregroundStyle(Brand.accentText)
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -108,30 +131,6 @@ struct CustomisePanel: View {
         .background(Brand.sheet)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.sheetRadius, style: .continuous))
         .layoutProbe("customise.panel")
-    }
-
-    private func reset() {
-        let d = WindowLayout()
-        switch m.customiseTab {
-        case .window:
-            var l = m.layout
-            l.shownSidebar = d.sidebar; l.sidebarRight = d.sidebarRight; l.counts = d.counts
-            l.topAddFolder = d.topAddFolder; l.topDownloads = d.topDownloads; l.topMini = d.topMini
-            m.layout = l
-        case .home:
-            var l = m.layout
-            l.homeOrder = d.homeOrder; l.homeHidden = d.homeHidden; l.homeCover = d.homeCover; l.greeting = d.greeting; l.moodChips = d.moodChips
-            m.layout = l
-        case .player: m.layout.bar = d.bar
-        case .look:
-            m.layout.corners = d.corners; m.layout.coverTint = d.coverTint
-            var k = m.look
-            k.density = LookSettings.defaults.density; k.textScale = LookSettings.defaults.textScale; k.accentHex = nil
-            k.pureBlack = LookSettings.defaults.pureBlack
-            m.look = k
-            m.appearance = .system
-            m.choose(family: Theme.standardFamily)
-        }
     }
 }
 
@@ -191,7 +190,11 @@ struct ArrangeList<Item: Hashable>: View {
             Button("Move up") { step(it, to: i - 1) }.disabled(i == 0)
             Button("Move down") { step(it, to: i + 1) }.disabled(i + 1 >= items.count)
         }
-        .reorders(it, dragged: dragged) { from in withAnimation(Motion.glide) { reorder(Arrange.drag(from, onto: it, in: items)) } }
+        .reorders(it, dragged: dragged) { from in
+            // a drag that moves nothing must not write: it would save an order nobody chose
+            let next = Arrange.drag(from, onto: it, in: items)
+            if next != items { withAnimation(Motion.glide) { reorder(next) } }
+        }
     }
 
     private func step(_ it: Item, to i: Int) {
@@ -284,24 +287,37 @@ private struct CustomiseHome: View {
             CustomiseSwitch(title: "Greeting", on: $m.layout.greeting)
             CustomiseSwitch(title: "Mood buttons", on: $m.layout.moodChips)
         }
-        LookSliderRow(title: "Cover size", value: $m.layout.homeCover, defaultValue: 1, range: WindowLayout.homeCoverRange)
+        LookSliderRow(title: "Cover size", value: $m.layout.homeCover, defaultValue: 1, range: WindowLayout.homeCoverRange, deferred: true)
         if m.tab != .home { Button("Go to Home") { m.go(.tab(.home)) }.buttonStyle(.rule) }
+    }
+}
+
+/// The one control for the player bar, in this panel and in Settings.
+struct BarStyleChoice: View {
+    @EnvironmentObject var m: PlayerModel
+    var body: some View {
+        SegmentedChoice(selection: $m.layout.bar.style, items: PlayerBarStyle.allCases, label: { $0.title }, singleLine: true)
     }
 }
 
 private struct CustomisePlayer: View {
     @EnvironmentObject var m: PlayerModel
+    private var ownKnob: Bool { PlayerBar.shape(m.theme, m.layout.bar) == .frontPanel }
     var body: some View {
+        CustomiseGroup(title: "Player bar") {
+            BarStyleChoice()
+            Text("Standard is the bar of the colour you chose. Hi-fi has needle meters, a tuning dial and a knob.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
+        }
         CustomiseGroup(title: "Volume") {
-            if m.theme.hasFrontPanel {
-                Text("The Receiver theme has its own knob: drag around it to turn it.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            if ownKnob {
+                Text("The hi-fi bar has its own knob: drag around it to turn it.").font(Typo.caption).foregroundStyle(Brand.inkSecondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 SegmentedChoice(selection: $m.layout.bar.volume, items: VolumeStyle.allCases, label: { $0.title }, singleLine: true)
             }
-            if m.theme.hasFrontPanel {
+            if ownKnob {
                 EmptyView()
             } else if m.layout.bar.volume == .slider {
-                LookSliderRow(title: "Slider length", value: $m.layout.bar.sliderWidth, defaultValue: BarOptions().sliderWidth, range: BarOptions.sliderRange, format: { "\(Int($0.rounded()))" })
+                LookSliderRow(title: "Slider length", value: $m.layout.bar.sliderWidth, defaultValue: BarOptions().sliderWidth, range: BarOptions.sliderRange, deferred: true, format: { "\(Int($0.rounded()))" })
             } else if m.layout.bar.volume == .knob {
                 Text("Drag around the knob to turn it.").font(Typo.caption).foregroundStyle(Brand.inkSecondary)
             } else {

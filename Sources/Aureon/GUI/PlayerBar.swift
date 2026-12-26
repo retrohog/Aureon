@@ -4,8 +4,17 @@ import SwiftUI
 /// middle of the window, and lyrics, queue, output, sleep timer and volume on the right. It sits on the window's colour, with no frame.
 struct PlayerBar: View {
     @EnvironmentObject var m: PlayerModel
-    static var height: CGFloat { Theme.current.hasFrontPanel ? ReceiverPlan.height : Theme.current.hasCapsuleBar ? CapsuleBar.height : Metrics.playerBarHeight }
-    static var bottomInset: CGFloat { Theme.current.hasCapsuleBar ? CapsuleBar.below : 0 }
+    enum Shape { case simple, capsule, frontPanel }
+    static func shape(_ t: Theme, _ o: BarOptions) -> Shape {
+        switch o.style {
+        case .simple: .simple
+        case .hiFi: .frontPanel
+        case .standard: t.hasFrontPanel ? .frontPanel : t.hasCapsuleBar ? .capsule : .simple
+        }
+    }
+    private static var current: Shape { shape(Theme.current, WindowLayout.current.bar) }
+    static var height: CGFloat { switch current { case .frontPanel: ReceiverPlan.height; case .capsule: CapsuleBar.height; case .simple: Metrics.playerBarHeight } }
+    static var bottomInset: CGFloat { current == .capsule ? CapsuleBar.below : 0 }
     /// The space the bar takes at the bottom of the window, for panels that have to stop above it.
     static var reserved: CGFloat { height + bottomInset }
 
@@ -46,7 +55,11 @@ struct PlayerBar: View {
     }
 
     var body: some View {
-        if m.theme.hasFrontPanel { ReceiverBar() } else if m.theme.hasCapsuleBar { CapsuleBar() } else { bar }
+        switch Self.shape(m.theme, m.layout.bar) {
+        case .frontPanel: ReceiverBar()
+        case .capsule: CapsuleBar()
+        case .simple: bar
+        }
     }
 
     private var bar: some View {
@@ -158,21 +171,34 @@ struct NowPlayingSummary: View {
 /// One time readout: the elapsed time, or the length. For live radio: ON AIR.
 struct BarTime: View {
     @EnvironmentObject var m: PlayerModel
-    @EnvironmentObject var progress: ProgressModel
+    /// The text last heard of: the view is redrawn when it changes, not every time the position does.
+    @StateObject private var heard = Box("")
     let remaining: Bool
     /// Now Playing puts the text on the outer edge of its box, so the times end where the column does.
     var outer = false
     @Environment(\.barInk) private var bar
 
+    nonisolated static func text(position: Double, duration: Double, remaining: Bool, timeLeft: Bool) -> String {
+        let dur = max(duration, 0.001)
+        return remaining ? (timeLeft ? "-" + clock(max(0, dur - position)) : clock(dur)) : clock(position)
+    }
+
+    private func hear(position: Double, duration: Double) {
+        let t = Self.text(position: position, duration: duration, remaining: remaining, timeLeft: m.layout.bar.timeLeft)
+        if t != heard.v { heard.v = t }
+    }
+
     var body: some View {
         let strong = bar?.ink ?? HWPanel.readout, dim = bar?.soft ?? HWPanel.readoutDim
         let live = m.status.sourceInfo?.isLive == true && m.isActive
-        let dur = max(progress.duration, 0.001), pos = m.scrub ?? progress.position
+        let shown = Self.text(position: m.scrub ?? m.progress.position, duration: m.progress.duration, remaining: remaining, timeLeft: m.layout.bar.timeLeft)
         Group {
             if live { Text(remaining ? "" : "ON AIR").foregroundStyle(dim) }
-            else { Text(remaining ? (m.layout.bar.timeLeft ? "-" + clock(max(0, dur - pos)) : clock(dur)) : clock(pos)).foregroundStyle(remaining ? dim : strong) }
+            else { Text(shown).foregroundStyle(remaining ? dim : strong) }
         }
         .font(Typo.sans(12.5, .medium)).monospacedDigit().fixedSize().frame(minWidth: 36, alignment: remaining != outer ? .leading : .trailing)
         .accessibilityHidden(true)
+        .onReceive(m.progress.positions) { hear(position: $0, duration: m.progress.duration) }
+        .onReceive(m.progress.durations) { hear(position: m.progress.position, duration: $0) }
     }
 }

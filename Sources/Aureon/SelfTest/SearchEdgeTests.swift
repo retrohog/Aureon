@@ -117,6 +117,18 @@ struct SearchEdgeTests {
         expect(SearchRanking.topResult(query: "x", results: nil) == nil, "nothing while waiting")
     }
 
+    func artistAndTitleFindTheSong() {
+        let r = SearchResults(tracks: [track("Bohemian Rhapsody", artist: "Queen")], parties: [party("Queen")])
+        for q in ["queen bohemian", "bohemian queen"] {
+            if case .track? = SearchRanking.topResult(query: q, results: r) {} else { expect(false, "the song comes first for \(q)") }
+            let rows = SearchRanking.suggestions(query: q, results: r, playlists: [], genres: [], recents: []).filter { $0.kind != .completion }
+            expect(rows.map(\.kind) == [.song], "\(q): \(rows.map(\.title))")
+        }
+        if case .artist? = SearchRanking.topResult(query: "queen", results: r) {} else { expect(false, "one word still gives the artist") }
+        expect(SearchRanking.score("Bohemian Rhapsody", artists: "Queen", query: "bohemian") == 80, "a plain title scores as before")
+        expect(SearchRanking.score("Bohemian Rhapsody", artists: "Queen Latifah", query: "queen latifah") == 0, "the artist's name alone is not the song")
+    }
+
     func chipsFilterTheResults() {
         let r = SearchResults(tracks: [track("A")], works: [], parties: [party("B")], releases: [release("C")])
         func counts(_ s: SearchScope) -> [Int] { let f = SearchRanking.filtered(r, scope: s); return [f.tracks.count, f.parties.count, f.releases.count] }
@@ -625,5 +637,5 @@ struct SearchEdgeTests {
 
 func searchEdgeTests() -> [(String, TestFn)] {
     let t = SearchEdgeTests()
-    return [("search.queryText", t.queriesWriteBackAndChipsComeOut), ("search.tagHeading", t.aTagFilterHasItsOwnHeading), ("search.field", t.searchFieldIsARealField), ("edge.window", t.windowEdgeSettingAndOverlay), ("search.ranking", t.suggestionsAreRanked), ("search.chips", t.chipsFilterTheResults), ("search.recents", t.recentSearchesPersist), ("search.pages", t.emptyAndResultPagesHaveTheRightContent), ("search.genrePicks", t.genrePicksChangeAndFallBack), ("lyrics.motion", t.lyricsMotionMath), ("search.lifecycle", t.searchFieldBelongsToTheSearchPage), ("np.opensFromEveryPage", t.nowPlayingOpensFromEveryPage), ("tt.hitAndScratch", t.turntableAnswersOnlyOnTheRecordAndTheArm), ("np.fillTheRoom", t.layoutsFillTheirRoom), ("np.extraPanels", { MainActor.assumeIsolated { t.extraPanelsShowRealDataOnly() } }), ("transport.hairline", { MainActor.assumeIsolated { t.hairlineTransportKeepsHitTargetsAndContrast() } }), ("np.details", { MainActor.assumeIsolated { t.detailRibbonAndPanelsAreHonestAndTidy() } }), ("tt.scratchLatency", { MainActor.assumeIsolated { t.scratchingKeepsTheBufferTiny() } }), ("quality.before", { MainActor.assumeIsolated { t.tagsShowBeforeTheEngineHasAStream() } }), ("ui.topBarContrast", { MainActor.assumeIsolated { t.topBarControlsReadOnEveryLightTheme() } }), ("ui.outputChip", { MainActor.assumeIsolated { t.outputChipAlwaysOpens() } }), ("quality.tags", t.qualityStripKeepsEveryTag), ("quality.hidden", t.qualityStripHidesWhatDoesNotApply), ("quality.honest", t.qualityStripNeverClaimsHiResFalsely), ("quality.wrapContrast", t.qualityStripWrapsAndKeepsContrast), ("perf.next", { MainActor.assumeIsolated { t.nextTrackDoesNotBlockTheMainThread() } })]
+    return [("search.queryText", t.queriesWriteBackAndChipsComeOut), ("search.tagHeading", t.aTagFilterHasItsOwnHeading), ("search.field", t.searchFieldIsARealField), ("edge.window", t.windowEdgeSettingAndOverlay), ("search.ranking", t.suggestionsAreRanked), ("search.artistTitle", t.artistAndTitleFindTheSong), ("search.chips", t.chipsFilterTheResults), ("search.recents", t.recentSearchesPersist), ("search.pages", t.emptyAndResultPagesHaveTheRightContent), ("search.genrePicks", t.genrePicksChangeAndFallBack), ("lyrics.motion", t.lyricsMotionMath), ("search.lifecycle", t.searchFieldBelongsToTheSearchPage), ("np.opensFromEveryPage", t.nowPlayingOpensFromEveryPage), ("tt.hitAndScratch", t.turntableAnswersOnlyOnTheRecordAndTheArm), ("np.fillTheRoom", t.layoutsFillTheirRoom), ("np.extraPanels", { MainActor.assumeIsolated { t.extraPanelsShowRealDataOnly() } }), ("transport.hairline", { MainActor.assumeIsolated { t.hairlineTransportKeepsHitTargetsAndContrast() } }), ("np.details", { MainActor.assumeIsolated { t.detailRibbonAndPanelsAreHonestAndTidy() } }), ("tt.scratchLatency", { MainActor.assumeIsolated { t.scratchingKeepsTheBufferTiny() } }), ("quality.before", { MainActor.assumeIsolated { t.tagsShowBeforeTheEngineHasAStream() } }), ("ui.topBarContrast", { MainActor.assumeIsolated { t.topBarControlsReadOnEveryLightTheme() } }), ("ui.outputChip", { MainActor.assumeIsolated { t.outputChipAlwaysOpens() } }), ("quality.tags", t.qualityStripKeepsEveryTag), ("quality.hidden", t.qualityStripHidesWhatDoesNotApply), ("quality.honest", t.qualityStripNeverClaimsHiResFalsely), ("quality.wrapContrast", t.qualityStripWrapsAndKeepsContrast), ("perf.next", { MainActor.assumeIsolated { t.nextTrackDoesNotBlockTheMainThread() } })]
 }

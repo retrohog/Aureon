@@ -61,6 +61,25 @@ enum ScrubMath {
     }
     /// Number of bars that fit, for a bar `pitch` points apart.
     static func columns(width: Double, pitch: Double) -> Int { pitch > 0 && width > 0 ? max(1, Int(width / pitch)) : 0 }
+    /// The fraction cut to half points (one pixel on a Retina screen), so that playing redraws only when the line moves.
+    static func stepped(_ fraction: Double, width: Double) -> Double {
+        width > 0 ? (fraction * width * 2).rounded(.down) / (width * 2) : fraction
+    }
+    /// Whether a move of the playhead, in points, is far enough to be animated: a seek, a new song, or a song so short that it races along.
+    static func glides(from: Double, to: Double) -> Bool { abs(to - from) > 1 }
+}
+
+/// Where the playhead was last drawn. Not observed: it only decides how the next move is drawn.
+final class ScrubTrail {
+    var width: CGFloat = 0
+    private var x: CGFloat?
+    private var glide = false
+
+    /// Asking again about the same place gives the same answer, however often the view is evaluated.
+    func glides(to new: CGFloat) -> Bool {
+        if new != x { glide = x.map { ScrubMath.glides(from: Double($0), to: Double(new)) } ?? false; x = new }
+        return glide
+    }
 }
 
 // MARK: - Drawing
@@ -138,15 +157,14 @@ struct WaveformLineArt: View, Equatable {
 
 // MARK: - Scrubber
 
-/// The waveform seek control: the played part lights up in the cover's accent, a playhead glides along at display rate between the engine's
-/// position updates, hovering shows the time under the pointer, dragging scrubs, and scrolling over it seeks (a trackpad gesture that starts on
+/// The waveform seek control: the played part lights up in the cover's accent, the playhead moves along in half-point steps, hovering shows the time under
+/// the pointer, dragging scrubs, and scrolling over it seeks (a trackpad gesture that starts on
 /// it, or the mouse wheel with ⌥). Any other scrolling is passed on to the page, through `ScrollRouter`.
 struct WaveformScrubber: View {
     /// `edge` is the bar's, a flat line along its top, `dial` the front panel's and `pill` the capsule's, whatever Seek bar says.
     enum Style { case bar, stage, line, slim, edge, dial, pill }
 
     @EnvironmentObject var m: PlayerModel
-    @EnvironmentObject var progress: ProgressModel
     @ObservedObject private var store = WaveformStore.shared
     var style: Style = .bar
     var tint: Color
@@ -155,6 +173,9 @@ struct WaveformScrubber: View {
     @StateObject private var dragging = Box(false)
     @StateObject private var commit = Box<DispatchWorkItem?>(nil)
     @StateObject private var pulse = Box(SeekPulse())
+    // `ProgressModel` is not observed: it changes ten times a second, far more often than the line moves by a pixel.
+    @StateObject private var head = Box<Playhead?>(nil)
+    @StateObject private var trail = Box(ScrubTrail())
     @State private var traceID = UUID()
     @Environment(\.probeToken) private var probeToken
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -179,19 +200,30 @@ struct WaveformScrubber: View {
     private var pitch: CGFloat { shown == .bar || shown == .slim ? 3 : 4 }
     private var barWidth: CGFloat { shown == .bar ? 1 : 1.5 }
 
+    private struct Playhead: Equatable { var fraction, duration: Double }
+
+    private func follow(position: Double, duration: Double) {
+        let f = ScrubMath.stepped(ScrubMath.fraction(position: position, duration: duration), width: Double(trail.v.width))
+        let next = Playhead(fraction: f, duration: duration)
+        if next != head.v { head.v = next }
+    }
+
     var body: some View {
+        let progress = m.progress
         let item = m.focusItem
         let _: Void = LayoutProbe.note(scrubber: traceID, style: "\(shown)", token: probeToken)
         let path = item.flatMap { $0.isStream ? nil : $0.path }
         let live = m.status.sourceInfo?.isLive == true && m.isActive
         let enabled = m.isActive && !live && progress.duration > 0
         let dur = max(progress.duration, 0.001)
-        let f = CGFloat(ScrubMath.fraction(position: m.scrub ?? progress.position, duration: dur))
+        let f = CGFloat(m.scrub.map { ScrubMath.fraction(position: $0, duration: dur) } ?? head.v?.fraction ?? ScrubMath.fraction(position: progress.position, duration: dur))
         let ov = store.overview(path)
         let wc = WaveformColors.current
 
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
+            let _: Void = trail.v.width = w
+            let glide = trail.v.glides(to: w * f)
             ZStack(alignment: .leading) {
                 if shown == .edge {
                     EdgeTrack(width: w, fraction: f, active: enabled && (hoverX.v != nil || dragging.v), enabled: enabled, live: live)
@@ -247,7 +279,7 @@ struct WaveformScrubber: View {
             }
             .frame(width: w, height: h)
             .contentShape(Rectangle())
-            .animation(dragging.v || reduceMotion ? nil : .linear(duration: 0.12), value: f)
+            .animation(glide && !dragging.v && !reduceMotion ? .linear(duration: 0.12) : nil, value: f)
             .animation(.easeOut(duration: 0.12), value: hoverX.v == nil)
             .onContinuousHover { phase in
                 switch phase { case .active(let p): hoverX.v = p.x; case .ended: hoverX.v = nil }
@@ -282,6 +314,9 @@ struct WaveformScrubber: View {
         .frame(height: trackHeight)
         .layoutProbe("scrubber")
         .onDisappear { LayoutProbe.drop(scrubber: traceID) }
+        // position is set before duration, so each callback has one new value in hand and reads the other
+        .onReceive(progress.positions) { follow(position: $0, duration: m.progress.duration) }
+        .onReceive(progress.durations) { follow(position: m.progress.position, duration: $0) }
         .onAppear { prefetch() }
         .onChangeCompat(of: path) { _, _ in prefetch() }
         .accessibilityElement()

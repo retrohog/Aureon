@@ -33,6 +33,43 @@ struct LayoutTests {
         expect(l.columns == [.artist] && l.columnOrder.first == .time && Set(l.columnOrder) == Set(SongColumn.allCases) && l.columnOrder.count == SongColumn.allCases.count, "every column is still in the list")
     }
 
+    func thePlayerBarShapeFollowsTheChoice() {
+        for t in Theme.all {
+            var o = BarOptions()
+            let own: PlayerBar.Shape = t.hasFrontPanel ? .frontPanel : t.hasCapsuleBar ? .capsule : .simple
+            expect(PlayerBar.shape(t, o) == own, "\(t.id): Standard is the theme's own bar")
+            o.style = .simple
+            expect(PlayerBar.shape(t, o) == .simple, "\(t.id): Simple is the plain bar")
+            o.style = .hiFi
+            expect(PlayerBar.shape(t, o) == .frontPanel, "\(t.id): Hi-fi is the front panel")
+            let ink = ReceiverBar.ink(t)
+            expect(WCAG.contrast(ink.inkRGB, ink.fillRGB) >= 4.5 && WCAG.contrast(ink.softRGB, ink.fillRGB) >= 4.5, "\(t.id): the panel's text reads")
+        }
+    }
+
+    func anOlderBarRecordKeepsTheStandardBar() {
+        func bar(_ json: String) -> BarOptions? { try? JSONDecoder().decode(BarOptions.self, from: Data(json.utf8)) }
+        expect(bar(#"{"sleep":false}"#)?.style == .standard && bar(#"{"style":"neon"}"#)?.style == .standard, "nothing saved or unknown is Standard")
+        expect(bar(#"{"style":"hiFi"}"#)?.style == .hiFi, "a saved choice comes back")
+        var l = WindowLayout(); l.bar.style = .hiFi
+        expect(LayoutPreset.allCases.allSatisfy { $0.applied(to: l).bar.style == .hiFi }, "a preset leaves the choice of bar alone")
+    }
+
+    @MainActor func undoAndResetRebuildOnce() {
+        let m = PlayerModel()
+        layoutKeepAlive.append(m)
+        defer { m.closeCustomise(); m.layout = WindowLayout(); m.look = LookSettings() }
+        m.toggleCustomise()
+        m.layout.corners = .round; m.look.density = .comfortable
+        var before = m.lookRevision
+        m.undoCustomise()
+        expect(m.lookRevision == before + 1, "undo of two things rebuilds once: \(m.lookRevision - before)")
+        m.layout.corners = .sharp; m.look.density = .comfortable
+        before = m.lookRevision
+        m.resetCustomise(.look)
+        expect(m.lookRevision == before + 1, "reset rebuilds once: \(m.lookRevision - before)")
+    }
+
     func theHomeSectionsFollowTheChoice() {
         var l = WindowLayout()
         let mix = ["mood", "new", "library"]
@@ -294,5 +331,6 @@ func layoutTests() -> [(String, TestFn)] {
     return [("layout.saving", t.savingAndLoading), ("layout.decoding", t.tolerantDecoding), ("layout.home", t.theHomeSectionsFollowTheChoice), ("layout.fitting", t.columnsAndSidebarFitTheRoom),
             ("layout.bar", { MainActor.assumeIsolated { t.theBarMakesRoomForWhatWasChosen() } }), ("layout.knob", t.theKnobTurnsWithThePointer), ("layout.dial", t.theDialWritesTimesThatDoNotCollide), ("layout.panel", t.thePanelFitsTheWindow),
             ("layout.paper", { MainActor.assumeIsolated { t.thePaperWindowHoldsItsControls() } }), ("layout.receiver", { MainActor.assumeIsolated { t.theFrontPanelHoldsItsControls() } }), ("layout.scroll", { MainActor.assumeIsolated { t.thePanelStaysWhereItWasScrolled() } }), ("layout.undo", t.undoGoesBackOneChangeAtATime),
+            ("layout.barshape", t.thePlayerBarShapeFollowsTheChoice), ("layout.barsaved", t.anOlderBarRecordKeepsTheStandardBar), ("layout.once", { MainActor.assumeIsolated { t.undoAndResetRebuildOnce() } }),
             ("layout.window", { MainActor.assumeIsolated { t.theWindowHoldsEveryArrangement() } })]
 }

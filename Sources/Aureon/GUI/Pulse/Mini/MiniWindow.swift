@@ -98,6 +98,7 @@ final class MiniPlayerController: NSObject, NSWindowDelegate, NSPopoverDelegate 
         p.orderOut(nil); p.contentView = nil
         panel = nil; shownLayout = nil
         restoreMain()
+        CloseHides.shared.bringBack()          // it may have been closed while the mini player was open
     }
 
     /// After a drag: the window is brought back onto a screen if it was let go mostly outside every one.
@@ -118,7 +119,8 @@ final class MiniPlayerController: NSObject, NSWindowDelegate, NSPopoverDelegate 
     }
 
     private func hideMain() {
-        guard mainWindowProvider != nil || !snapshot, let w = mainWindow(), w.isVisible, !w.styleMask.contains(.fullScreen) else { return }
+        // a window already put away is left alone, or another window of ours would be taken for it
+        guard mainWindowProvider != nil || !snapshot, !CloseHides.shared.isAway, let w = mainWindow(), w.isVisible, !w.styleMask.contains(.fullScreen) else { return }
         hiddenMain = w
         hiddenFrame = w.frame
         w.orderOut(nil)
@@ -220,6 +222,7 @@ final class MiniPlayerController: NSObject, NSWindowDelegate, NSPopoverDelegate 
         closePopover()
         if isFloatingOpen { closeFloating() }
         if mainWindowProvider == nil { NSApp.activate(ignoringOtherApps: true) }
+        CloseHides.shared.bringBack()          // by itself: with a booklet or editor open, `mainWindow()` would pick that one
         if let w = mainWindow(), !w.isVisible { w.makeKeyAndOrderFront(nil) }
     }
 

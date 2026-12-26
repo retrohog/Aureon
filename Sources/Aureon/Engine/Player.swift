@@ -66,10 +66,19 @@ struct PlayerStatus {
     var errors: [String] = []
 }
 
+/// A song, episode or station that could not be played.
+struct PlayFailure: Equatable {
+    var id: UUID?
+    var path: String
+    var reason: String
+}
+
 final class Player: @unchecked Sendable {
     private let lock = NSLock()
     private var _status = PlayerStatus()
     private var commands: [PlayerCommand] = []
+    private var failures: [PlayFailure] = []
+    private var reported = Set<UUID>()       // one report for each entry, however often the engine tries to open it
     private var entries: [QueueEntry] = []
     private var queueVersion = 0
     private var _settings = PlaybackSettings()
@@ -144,6 +153,10 @@ final class Player: @unchecked Sendable {
         return new
     }
     @discardableResult func append(_ paths: [String]) -> [QueueEntry] { insert(paths, at: nil) }
+    /// Puts entries back with the ids they had.
+    func insert(_ kept: [QueueEntry], at index: Int) {
+        lock.lock(); entries.insert(contentsOf: kept, at: min(max(0, index), entries.count)); queueVersion += 1; lock.unlock()
+    }
     @discardableResult func insert(_ paths: [String], at index: Int?) -> [QueueEntry] {
         let new = paths.map { QueueEntry(path: $0) }
         lock.lock(); entries.insert(contentsOf: new, at: min(max(0, index ?? entries.count), entries.count)); queueVersion += 1; lock.unlock()
@@ -190,7 +203,7 @@ final class Player: @unchecked Sendable {
     func start(startID: UUID? = nil, startSeconds: Double = 0, options: PlayerOptions) {
         stop()
         stopFlag.store(false, ordering: .relaxed)
-        lock.lock(); _status = PlayerStatus(); commands = []; lock.unlock()
+        lock.lock(); _status = PlayerStatus(); commands = []; reported = []; lock.unlock()
         underruns.n.store(0, ordering: .relaxed)
         userPaused = options.startPaused
         let t = Thread { [self] in
@@ -225,6 +238,17 @@ final class Player: @unchecked Sendable {
     }
     private func note(_ e: String) { update { if !$0.errors.contains(e) { $0.errors.append(e) } } }
 
+    private func noteFailure(_ e: QueueEntry?, _ reason: String) {
+        guard !stopFlag.load(ordering: .relaxed) else { return }       // a load that was cut short is not a failure
+        lock.lock(); defer { lock.unlock() }
+        if let id = e?.id, !reported.insert(id).inserted { return }
+        failures.append(PlayFailure(id: e?.id, path: e?.path ?? "", reason: reason))
+    }
+    private func forget(_ id: UUID) { lock.lock(); reported.remove(id); lock.unlock() }
+
+    /// What has failed since the last call.
+    func takeFailures() -> [PlayFailure] { lock.lock(); defer { lock.unlock() }; let f = failures; failures = []; return f }
+
     /// Seconds as frames. A remote client can send any number: one that is absurd is held to the ends of the track by the caller, never a crash.
     static func frames(_ seconds: Double, rate: Double) -> Int {
         seconds.isFinite ? Int(max(-1e15, min(1e15, seconds * rate))) : 0
@@ -236,6 +260,8 @@ final class Player: @unchecked Sendable {
 
     private func run(startID: UUID?, startSeconds: Double, options: PlayerOptions) {
         guard let sink: AudioSink = options.sinkFactory?(options) ?? CoreAudioSink(deviceID: options.deviceID) else {
+            let q = snapshot().entries
+            noteFailure(q.first { $0.id == startID } ?? q.first, "no sound output device")
             update { $0.errors.append("no output device"); $0.finished = true }
             return
         }
@@ -258,6 +284,7 @@ final class Player: @unchecked Sendable {
             } catch {
                 let q = snapshot().entries
                 note("\(((q.first { $0.id == id }?.path ?? "") as NSString).lastPathComponent): \(error.localizedDescription)")
+                noteFailure(q.first { $0.id == id }, error.localizedDescription)
                 guard let i = q.firstIndex(where: { $0.id == id }), i + 1 < q.count else { break }
                 next = q[i + 1].id; seconds = 0
             }
@@ -693,6 +720,7 @@ final class Player: @unchecked Sendable {
                     return
                 } catch {
                     note("skipped \((e.path as NSString).lastPathComponent): \(error.localizedDescription)")
+                    noteFailure(e, error.localizedDescription)
                     ni = (mode == .one ? ti : ni) + 1
                 }
             }
@@ -771,8 +799,8 @@ final class Player: @unchecked Sendable {
                     if Double(pos) / b.info.sampleRate > 3 && !b.info.isLive { try seekHeard(to: 0) }
                     else if let p = neighbour(of: b.entryID, -1) { return .continueAt(p.id, seconds: 0) }
                     else if !b.info.isLive { try seekHeard(to: 0) }
-                case .jump(let id): if entry(id) != nil { return .continueAt(id, seconds: 0) }
-                case .play(let id): if entry(id) != nil { userPaused = false; return .continueAt(id, seconds: 0) }
+                case .jump(let id): if entry(id) != nil { forget(id); return .continueAt(id, seconds: 0) }
+                case .play(let id): if entry(id) != nil { forget(id); userPaused = false; return .continueAt(id, seconds: 0) }
                 case .stop: stopFlag.store(true, ordering: .relaxed)
                 }
             }
@@ -925,6 +953,8 @@ final class Player: @unchecked Sendable {
                         if mixing == nil { srcPos += offeredFrames }
                         if offeredFrames == 0 {
                             if mixing != nil { finishMix(); continue }
+                            // a station has no end of its own: running dry means it was lost
+                            if bounds.last?.info.isLive == true { noteFailure(entry(srcID), "the station stopped answering") }
                             exhausted = true; src = nil; continue
                         }
                     } else { exhausted = true; continue }

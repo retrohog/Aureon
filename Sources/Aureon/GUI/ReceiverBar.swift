@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The player of the Receiver theme: the front panel of a hi-fi receiver. Needle meters, keys, a tuning dial that is the seek bar, and the volume knob.
+// The hi-fi player bar (the Receiver theme's own, or chosen in any theme): the front panel of a hi-fi receiver. Needle meters, keys, a tuning dial that is the seek bar, and the volume knob.
 
 extension Theme {
     var hasFrontPanel: Bool { family == "receiver" }
@@ -42,12 +42,18 @@ enum PanelKey: String, Identifiable {
 struct ReceiverBar: View {
     @EnvironmentObject var m: PlayerModel
 
+    /// The panel keeps its own light or dark face in every colour, so what sits on it takes inks made for that face, not the page's.
+    static func ink(_ t: Theme) -> BarInk {
+        t.isLight ? BarInk(fill: 0xDFD8CB, ink: 0x25211C, soft: 0x564C40, accent: t.accentRGB) : BarInk(fill: 0x2B2722, ink: 0xF3E6CF, soft: 0xBBAB93, accent: t.accentRGB)
+    }
+
     var body: some View {
         GeometryReader { g in row(ReceiverPlan.make(width: g.size.width, m.layout.bar)).frame(width: g.size.width, height: g.size.height) }
             .frame(height: ReceiverPlan.height)
             .background(PanelFace(light: m.theme.isLight).equatable())
             .onAppear { m.updateAnalysisActivity() }
             .onDisappear { m.updateAnalysisActivity() }
+            .environment(\.barInk, Self.ink(m.theme))
     }
 
     private func row(_ plan: ReceiverPlan) -> some View {
@@ -103,10 +109,11 @@ struct ReceiverBar: View {
     }
 
     private var knob: some View {
-        VStack(spacing: 0) {
+        let ink = Self.ink(m.theme).ink
+        return VStack(spacing: 0) {
             VolumeKnob(value: Binding(get: { Double(m.volume) }, set: { m.setVolume(Float($0)) }), enabled: m.hasVolume, limit: Double(m.volumeLimit), size: ReceiverPlan.knob)
                 .layoutProbe("volume")
-            Text(m.hasVolume ? "Volume \(Int((m.volume * 100).rounded()))" : "Set on the device").font(Typo.sans(12, .medium)).monospacedDigit().foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Text(m.hasVolume ? "Volume \(Int((m.volume * 100).rounded()))" : "Set on the device").font(Typo.sans(12, .medium)).monospacedDigit().foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.8)
                 .accessibilityHidden(true)
         }
     }
@@ -252,7 +259,7 @@ private struct TuningDial: View {
                 NowPlayingSummary(showsHeart: false, showsAdd: false, coverSide: 40).frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 3) {
                     BarTime(remaining: false)
-                    Text("/").font(Typo.sans(12.5)).foregroundStyle(Brand.inkSecondary).accessibilityHidden(true)
+                    Text("/").font(Typo.sans(12.5)).foregroundStyle(ReceiverBar.ink(m.theme).soft).accessibilityHidden(true)
                     BarTime(remaining: true)
                 }
                 .fixedSize()

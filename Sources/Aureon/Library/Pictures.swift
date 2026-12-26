@@ -179,6 +179,21 @@ enum ID3v2 {
         return out
     }
 
+    /// ID3v1: fixed fields in the last 128 bytes.
+    static func parseV1(_ file: Data) -> FileTags? {
+        guard file.count >= 128 else { return nil }
+        let b = [UInt8](file.suffix(128))
+        guard b.starts(with: Array("TAG".utf8)) else { return nil }
+        func text(_ from: Int, _ count: Int) -> String {
+            decodeText(Data(b[from..<(from + count)].prefix { $0 != 0 }), encoding: 0).trimmingCharacters(in: .whitespaces)
+        }
+        var out = FileTags()
+        out.tags.add("TITLE", text(3, 30)); out.tags.add("ARTIST", text(33, 30)); out.tags.add("ALBUM", text(63, 30)); out.tags.add("DATE", text(93, 4))
+        if b[125] == 0, b[126] != 0 { out.tags.add("TRACKNUMBER", String(b[126])) }
+        if Int(b[127]) < genres80.count { out.tags.add("GENRE", genres80[Int(b[127])]) }
+        return out
+    }
+
     private static func picture(_ f: Data, v22: Bool) -> EmbeddedPicture? {
         guard f.count > 4, let enc = f.first else { return nil }
         var p = 1, mime: String

@@ -71,6 +71,7 @@ enum PaletteCatalog {
                 PaletteItem(id: "act:importPlaylist", title: "Import a playlist", group: "Library", icon: "square.and.arrow.down", action: .addon(.playlistImport), keywords: "spotify apple music csv m3u"),
                 PaletteItem(id: "act:notch", title: "Notch player on or off", group: "Settings", icon: "menubar.rectangle", action: .toggleNotch, keywords: "island pill top of screen")]
         out.append(PaletteItem(id: "act:setup", title: "Run setup again", group: "Settings", icon: "wand.and.stars", action: .runSetup, keywords: "welcome first launch start"))
+        out.append(PaletteItem(id: "act:playerBar", title: "Player bar: Standard, Simple or Hi-fi", group: "Appearance", icon: "dial.medium", action: .go(.settings(.appearance)), keywords: "hifi receiver style classic retro meters needle knob dial"))
         out.append(PaletteItem(id: "act:rail", title: "Edit side rail", group: "Appearance", icon: "sidebar.left", action: .go(.settings(.sidebar)), keywords: "pin unpin reorder add remove left rail customise customize"))
         out += Theme.families.map { PaletteItem(id: "theme:" + $0.id, title: "Colour · " + $0.name, group: "Appearance", icon: "paintpalette", action: .theme($0.id), keywords: "colour color theme family " + $0.blurb) }
         out += [PaletteItem(id: "black:on", title: "Pure black · On", group: "Appearance", icon: "circle.fill", action: .pureBlack(true), keywords: "amoled oled black dark"),

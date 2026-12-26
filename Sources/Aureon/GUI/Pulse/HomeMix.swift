@@ -218,14 +218,23 @@ final class HomeModel: ObservableObject {
     /// A new seed at every launch.
     nonisolated(unsafe) static var launchSeed = UInt64.random(in: 1..<UInt64.max)
     private var seed = HomeModel.launchSeed
-    private var loadedFor = -1
+    private var loadedFor = ""
+    private var loadedAt = Date.distantPast
     private var task: Task<Void, Never>?
 
-    /// Reads the library's tracks (a few thousand rows at a time, in the background) and makes the mix. `tracks` is the library's count, so a changed
-    /// library is read again and an unchanged one is not.
-    func load(_ store: LibraryStore?, tracks: Int, force: Bool = false) {
-        guard let store, force || loadedFor != tracks else { return }
-        loadedFor = tracks
+    /// Plays and likes do not change the library's revision, so what was read also goes stale with time.
+    nonisolated static func needsLoad(_ key: String, loaded: String, age: TimeInterval) -> Bool { key != loaded || age > 300 }
+
+    /// Reads the library's tracks (a few thousand rows at a time, in the background) and makes the mix. A changed library is read again; an unchanged
+    /// one that was read lately is not.
+    func load(_ store: LibraryStore?, stats: LibraryStats) {
+        guard let store else { return }
+        let key = "\(stats.tracks)|\(stats.revision)"
+        guard Self.needsLoad(key, loaded: loadedFor, age: Date().timeIntervalSince(loadedAt)) else {
+            if !albums.isEmpty { remake(store) }          // the time of day may have moved on
+            return
+        }
+        loadedFor = key; loadedAt = Date()
         task?.cancel()
         task = Task.detached(priority: .utility) { [weak self] in
             var all: [TrackDTO] = []
@@ -238,7 +247,7 @@ final class HomeModel: ObservableObject {
             }
             guard !Task.isCancelled else { return }
             let albums = HomeModel.aggregate(all)
-            await MainActor.run { self?.albums = albums; self?.remake(store) }
+            await MainActor.run { self?.albums = albums; self?.remake(store, refetch: true) }
         }
     }
 
@@ -260,11 +269,12 @@ final class HomeModel: ObservableObject {
 
     func refreshMix(_ store: LibraryStore?) { seed = seed &* 6364136223846793005 &+ 1442695040888963407; remake(store) }
 
-    private func remake(_ store: LibraryStore?) {
+    /// `refetch` reads the shown albums again, as their tags may have changed.
+    private func remake(_ store: LibraryStore?, refetch: Bool = false) {
         let m = HomeRecommender.mix(albums: albums, now: Date(), seed: seed)
         mix = m
         guard let store else { return }
-        let want = Set(m.quick + m.shelves.flatMap(\.items)).subtracting(releases.keys)
+        let want = Set(m.quick + m.shelves.flatMap(\.items)).subtracting(refetch ? [] : Array(releases.keys))
         guard !want.isEmpty else { return }
         Task.detached(priority: .utility) { [weak self] in
             var found: [String: ReleaseDTO] = [:]

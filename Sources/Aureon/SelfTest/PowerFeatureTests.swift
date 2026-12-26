@@ -54,7 +54,7 @@ struct PowerFeatureTests {
         expect(names.firstIndex(of: "Track 2.flac")! < names.firstIndex(of: "Track 10.flac")!, "Finder order: \(names)")
         func entry(_ n: String) -> FolderEntry { e.first { $0.name == n }! }
         expect(entry("Booklet.pdf").kind == .booklet && entry("cover.jpg").kind == .image && entry("notes.txt").kind == .other)
-        expect(entry("song.mp3").kind == .audio && !entry("song.mp3").isPlayable && entry("song.mp3").isTaggable, "MP3 is listed and taggable, not played")
+        expect(entry("song.mp3").kind == .audio && entry("song.mp3").isPlayable && entry("song.mp3").isTaggable, "MP3 plays and is taggable")
         expect(entry("Track 2.flac").isPlayable && entry("Track 2.flac").isTaggable)
         let link = entry("link.flac")
         expect(link.isSymlink && !link.isBroken && link.target?.path == realPath(d.appendingPathComponent("Track 2.flac")).path, "a link shows its target: \(String(describing: link.target))")
@@ -74,11 +74,11 @@ struct PowerFeatureTests {
         let d = fresh("walk")
         let fm = FileManager.default
         for sub in ["A", "A/CD1", "B"] { try! fm.createDirectory(at: d.appendingPathComponent(sub), withIntermediateDirectories: true) }
-        for f in ["A/1.flac", "A/2.flac", "A/CD1/1.flac", "B/x.wav", "B/skip.mp3"] { touch(d.appendingPathComponent(f)) }
+        for f in ["A/1.flac", "A/2.flac", "A/CD1/1.flac", "B/x.wav", "B/skip.mp3", "B/notes.txt"] { touch(d.appendingPathComponent(f)) }
         try! fm.createSymbolicLink(atPath: d.appendingPathComponent("B/loop").path, withDestinationPath: d.path)
         try! fm.createSymbolicLink(atPath: d.appendingPathComponent("B/again").path, withDestinationPath: d.appendingPathComponent("A").path)
         let files = FolderScanner.audioFiles(under: d).map { u in String(u.path[u.path.range(of: d.lastPathComponent + "/")!.upperBound...]) }
-        expect(files == ["A/1.flac", "A/2.flac", "A/CD1/1.flac", "B/x.wav"], "each folder once, links do not repeat or loop, MP3 is not queued: \(files)")
+        expect(files == ["A/1.flac", "A/2.flac", "A/CD1/1.flac", "B/skip.mp3", "B/x.wav"], "each folder once, links do not repeat or loop: \(files)")
         expect(FolderScanner.audioFiles(under: d.appendingPathComponent("A"), recursive: false).count == 2)
         expect(FolderScanner.audioFiles(under: d, limit: 2).count == 2, "the limit holds")
         var calls = 0

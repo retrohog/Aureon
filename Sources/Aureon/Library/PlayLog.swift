@@ -60,6 +60,22 @@ final class PlayLog: @unchecked Sendable {
         wasPlaying = playing
     }
 
+    /// The report looks songs up by path, so a renamed file takes its plays along.
+    func moved(_ moves: [String: String]) {
+        lock.lock(); defer { lock.unlock() }
+        commit()
+        if let path = current?.path, let to = moves[path] { current?.path = to }
+        var list = load()
+        guard list.contains(where: { moves[$0.path] != nil }) else { return }
+        for i in list.indices { if let to = moves[list[i].path] { list[i].path = to } }
+        loaded = list
+        guard let file else { return }
+        let encoder = JSONEncoder()
+        var out = Data()
+        for e in list { if let d = try? encoder.encode(e) { out.append(d); out.append(0x0A) } }
+        try? out.write(to: file, options: .atomic)
+    }
+
     /// Every kept play, oldest first, including the one in progress.
     func entries() -> [PlayLogEntry] {
         lock.lock(); defer { lock.unlock() }

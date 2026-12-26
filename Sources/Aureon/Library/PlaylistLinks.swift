@@ -16,7 +16,12 @@ enum PlaylistLink: Equatable, Sendable {
         }
     }
 
-    var isTrack: Bool { if case .spotify("track", _) = self { return true }; return false }
+    var isTrack: Bool {
+        switch self {
+        case .spotify("track", _), .apple(_, "song", _): true
+        default: false
+        }
+    }
 }
 
 struct LinkAnswer: Sendable {
@@ -75,13 +80,19 @@ enum PlaylistLinks {
             return parts.count == 1 && parts[0].count <= 64 && plain(parts[0], "-_") ? .short(host: host, code: parts[0]) : nil
         case "music.apple.com":
             guard parts.count == 3 || parts.count == 4, parts[0].count == 2, parts[0].allSatisfy({ $0.isASCII && $0.isLetter }), let id = parts.last else { return nil }
-            let good: Bool
+            func number(_ s: String) -> Bool { !s.isEmpty && s.allSatisfy { $0.isASCII && $0.isNumber } }
+            let country = parts[0].lowercased()
             switch parts[1] {
-            case "playlist": good = id.hasPrefix("pl.") && plain(id, ".-_")
-            case "album": good = id.allSatisfy { $0.isASCII && $0.isNumber }
-            default: good = false
+            case "playlist": return id.hasPrefix("pl.") && plain(id, ".-_") ? .apple(country: country, kind: "playlist", id: id) : nil
+            case "song": return number(id) ? .apple(country: country, kind: "song", id: id) : nil
+            case "album":
+                guard number(id) else { return nil }
+                // a link to one song of an album carries the song's number as `i`
+                let query = word.prefix { $0 != "#" }.drop { $0 != "?" }.dropFirst().split(separator: "&")
+                guard let song = query.first(where: { $0.hasPrefix("i=") })?.dropFirst(2) else { return .apple(country: country, kind: "album", id: id) }
+                return number(String(song)) ? .apple(country: country, kind: "song", id: String(song)) : nil
+            default: return nil
             }
-            return good ? .apple(country: parts[0].lowercased(), kind: parts[1], id: id) : nil
         default:
             return nil
         }
@@ -143,6 +154,14 @@ enum PlaylistLinks {
         return (ImportedPlaylist(name: name, songs: songs), (header["trackCount"] as? NSNumber)?.intValue)
     }
 
+    static func appleSong(_ data: Data) throws -> ImportedPlaylist {
+        let first = (try script("serialized-server-data", in: data)["data"] as? [Any])?.first as? [String: Any]
+        let sections = (first?["data"] as? [String: Any])?["sections"] as? [[String: Any]] ?? []
+        let header = (sections.first { $0["itemKind"] as? String == "songDetailHeader" }?["items"] as? [[String: Any]])?.first
+        guard let header, let title = header["title"] as? String, !title.isEmpty else { throw AureonError.message(changed) }
+        return ImportedPlaylist(name: title, songs: [ImportedSong(title: title, artist: header["artists"] as? String ?? "", album: header["album"] as? String ?? "")])
+    }
+
     // MARK: Fetching
 
     private struct Page: Sendable {
@@ -194,6 +213,7 @@ enum PlaylistLinks {
         }
         let data = try await get(link.url, fetch).data
         if case .apple(_, let kind, _) = link {
+            if kind == "song" { return Page(playlist: try appleSong(data), from: "Apple Music link", isSong: true) }
             let read = try apple(data, album: kind == "album")
             let listed = read.playlist.songs.count
             let note = read.total.flatMap { $0 > listed ? "Apple Music listed only \(listed) of \($0) songs." : nil }
@@ -209,8 +229,7 @@ enum PlaylistLinks {
                      progress: @escaping @Sendable (_ done: Int, _ total: Int) async -> Void = { _, _ in }) async -> LinkImport {
         var songLinks = 0
         let links = pasted.filter { link in
-            if case .apple = link { return true }
-            if case .spotify(let kind, _) = link, kind != "track" { return true }
+            guard link.isTrack else { return true }
             songLinks += 1
             return songLinks <= maxSongLinks
         }
@@ -232,13 +251,13 @@ enum PlaylistLinks {
             }
         }
 
-        var out = LinkImport(), songs: [ImportedSong] = [], place = 0, lost = 0, songProblem: String?
+        var out = LinkImport(), songs: [ImportedSong] = [], songsFrom = "", place = 0, lost = 0, songProblem: String?
         func say(_ message: String) { if !out.messages.contains(message) { out.messages.append(message) } }
         for (link, result) in zip(links, results) {
             switch result {
             case .success(let page):
                 if page.isSong {
-                    if songs.isEmpty { place = out.lists.count }
+                    if songs.isEmpty { place = out.lists.count; songsFrom = page.from }
                     songs += page.playlist.songs
                 } else if page.playlist.songs.isEmpty {
                     say("No songs were found in this playlist.")
@@ -253,7 +272,7 @@ enum PlaylistLinks {
             }
         }
         if !songs.isEmpty {
-            out.lists.insert((ImportedPlaylist(name: "Pasted songs", songs: songs), "Spotify link"), at: place)
+            out.lists.insert((ImportedPlaylist(name: "Pasted songs", songs: songs), songsFrom), at: place)
             if lost > 0 { say("\(lost) song link\(lost == 1 ? " could not be read and was" : "s could not be read and were") left out.") }
         } else if let songProblem {
             say(songProblem)

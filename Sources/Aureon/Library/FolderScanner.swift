@@ -29,14 +29,12 @@ struct FolderEntry: Identifiable, Hashable, Sendable {
 enum FolderScanner {
     /// Everything the player decodes.
     static var playableExtensions: Set<String> { audioExtensions }
-    /// Audio shown in the browser: what plays, plus MP3, whose tags can be edited.
-    static var listedAudioExtensions: Set<String> { audioExtensions.union(["mp3"]) }
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "tif", "tiff", "heic", "webp"]
 
     static func kind(of url: URL, isDirectory: Bool) -> FolderEntry.Kind {
         if isDirectory { return .folder }
         let ext = url.pathExtension.lowercased()
-        if listedAudioExtensions.contains(ext) { return .audio }
+        if playableExtensions.contains(ext) { return .audio }
         if ext == "pdf" { return .booklet }
         if imageExtensions.contains(ext) { return .image }
         return .other

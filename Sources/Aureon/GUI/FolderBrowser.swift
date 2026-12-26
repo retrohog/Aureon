@@ -287,17 +287,13 @@ struct FolderBrowserPage: View {
             play: { files, start in
                 guard !files.isEmpty else { return }
                 if m.djMode { m.dj.loadDropped([start ?? files[0]]); return }
-                m.clear()
-                m.add(urls: files)
-                let target = start.flatMap { s in m.items.first { $0.url == s } } ?? m.items.first
-                if let t = target { m.play(t.id) }
+                m.replaceQueue(files: files, start: start)
             },
             enqueue: { files in m.add(urls: files) },
             playFolder: { folder in
                 Task { @MainActor in
                     let files = await FolderBrowserModel.shared.collect(folder)
-                    guard !files.isEmpty else { return }
-                    m.clear(); m.add(urls: files, play: true)
+                    m.replaceQueue(files: files)
                 }
             },
             enqueueFolder: { folder in

@@ -114,8 +114,8 @@ struct CueSheet: Equatable, Sendable {
         let leaf = (plain as NSString).lastPathComponent
         let stem = (leaf as NSString).deletingPathExtension
         var tries = [plain.hasPrefix("/") ? URL(fileURLWithPath: plain) : folder.appendingPathComponent(plain), folder.appendingPathComponent(leaf)]
-        for ext in ["flac", "wav", "m4a", "aif", "aiff", "caf", "alac", "dsf", "dff"] { tries.append(folder.appendingPathComponent(stem + "." + ext)) }
-        let playable: Set<String> = ["flac", "wav", "m4a", "aif", "aiff", "caf", "alac", "dsf", "dff"]
+        for ext in ["flac", "wav", "m4a", "mp3", "aac", "aif", "aiff", "caf", "alac", "dsf", "dff"] { tries.append(folder.appendingPathComponent(stem + "." + ext)) }
+        let playable: Set<String> = ["flac", "wav", "m4a", "mp3", "aac", "aif", "aiff", "caf", "alac", "dsf", "dff"]
         return tries.first { playable.contains($0.pathExtension.lowercased()) && exists($0.path) }
     }
 }

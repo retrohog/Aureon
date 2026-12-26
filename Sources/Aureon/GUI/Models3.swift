@@ -8,6 +8,9 @@ import AppKit
 final class ProgressModel: ObservableObject {
     @Published private(set) var position = 0.0
     @Published private(set) var duration = 0.0
+    // `$position` cannot be reached from outside: its setter is private
+    var positions: Published<Double>.Publisher { $position }
+    var durations: Published<Double>.Publisher { $duration }
     func update(position p: Double, duration d: Double) {
         if abs(p - position) > 0.0005 { position = p }
         if d != duration { duration = d }

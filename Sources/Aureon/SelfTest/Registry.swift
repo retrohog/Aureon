@@ -2,6 +2,8 @@
 func extraTests() -> [(String, TestFn)] {
     var t: [(String, TestFn)] = []
     t += powerFeatureTests()
+    t += libraryFixTests()
+    t += appBehaviourTests()
     t += lyricsTests()
     t += searchEdgeTests()
     t += soulseekTests()

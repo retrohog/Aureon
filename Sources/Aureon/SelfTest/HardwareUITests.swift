@@ -155,6 +155,17 @@ struct HardwareUITests {
         expect(ScrubMath.scrolled(from: 98, notches: 3, duration: 100) == 100 && ScrubMath.scrolled(from: 2, notches: -3, duration: 100) == 0)
         expect(ScrubMath.scrolled(from: 5, notches: .infinity, duration: 100) == 5)
         expect(ScrubMath.columns(width: 300, pitch: 3) == 100 && ScrubMath.columns(width: 0, pitch: 3) == 0 && ScrubMath.columns(width: 2, pitch: 3) == 1)
+        expect(ScrubMath.stepped(0.5004, width: 700) == 0.5 && ScrubMath.stepped(1, width: 700) == 1 && ScrubMath.stepped(0.3, width: 0) == 0.3)
+        // a four-minute song in 700 points, fed ten times a second: one step for each half point and none of them animated
+        var steps = Set<Double>()
+        for i in 0...2400 { steps.insert(ScrubMath.stepped(Double(i) / 2400, width: 700)) }
+        expect(steps.count == 1401, "\(steps.count)")
+        let trail = ScrubTrail()
+        expect(!trail.glides(to: 100) && !trail.glides(to: 100.5) && !trail.glides(to: 101), "playing does not animate")
+        expect(trail.glides(to: 300) && trail.glides(to: 300), "a seek does, however often it is asked about")
+        expect(!trail.glides(to: 300.5) && trail.glides(to: 0), "and so does a new song")
+        expect(BarTime.text(position: 61.2, duration: 240, remaining: false, timeLeft: true) == BarTime.text(position: 61.9, duration: 240, remaining: false, timeLeft: true))
+        expect(BarTime.text(position: 61, duration: 240, remaining: true, timeLeft: true) == "-2:59" && BarTime.text(position: 61, duration: 240, remaining: true, timeLeft: false) == "4:00")
     }
 
     // MARK: stage

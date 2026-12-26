@@ -44,6 +44,10 @@ enum TagReader {
         case "aif", "aiff", "wav", "wave", "aifc": return ID3v2.readContainer(path: path) ?? FileTags()
         case "wv": return APETags.read(path: path) ?? FileTags()
         case "opus": return OpusTags.read(path: path) ?? FileTags()
+        case "mp3", "aac":
+            guard let d = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return FileTags() }
+            // the old 128-byte tag counts only when there is no ID3v2, so a field cleared in the editor stays cleared
+            return ID3v2.parse(d) ?? ID3v2.parseV1(d) ?? FileTags()
         default:
             // unknown extension: sniff for a leading ID3v2 tag
             if let d = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe), let t = ID3v2.parse(d) { return t }

@@ -52,6 +52,12 @@ final class CollectionsModel: ObservableObject {
     }
     func rename(_ id: String, to name: String) { store?.renamePlaylist(id: id, name: name); refresh() }
     func delete(_ id: String) { store?.deletePlaylist(id: id); if selected == id { selected = nil }; refresh() }
+    func confirmDelete(_ playlist: PlaylistDTO) {
+        let a = NSAlert()
+        a.messageText = "Delete “\(playlist.name)”?"; a.informativeText = "The playlist is removed. The songs stay in your library."
+        a.addButton(withTitle: "Delete"); a.addButton(withTitle: "Cancel"); a.buttons[0].hasDestructiveAction = true
+        if a.runModal() == .alertFirstButtonReturn { delete(playlist.id) }
+    }
     @discardableResult
     func add(_ tracks: [TrackDTO], to id: String) -> Int { let n = store?.addToPlaylist(id: id, paths: tracks.map(\.path)) ?? 0; refresh(); return n }
     func remove(_ tracks: [TrackDTO], from id: String) { store?.removeFromPlaylist(id: id, paths: tracks.map(\.path)); refresh() }
@@ -117,6 +123,19 @@ struct TrackMenu: View {
     let tracks: [TrackDTO]
     var playlistID: String?
 
+    static func artistID(of t: TrackDTO) -> String? {
+        let named = t.credits.filter { !$0.partyID.isEmpty }
+        return (named.first { $0.role == "artist" } ?? named.first { $0.role == "albumArtist" })?.partyID
+    }
+
+    @MainActor private func go(_ page: Tab, _ id: String) {
+        m.tab = page
+        guard m.tab == page else { return }          // the equaliser may be asking about unsaved changes first
+        m.library.search = ""
+        m.library.clearFocus()
+        m.library.selectedID = id
+    }
+
     var body: some View {
         if let first = tracks.first {
             let all = tracks.allSatisfy { c.isLiked($0.path) }
@@ -128,6 +147,12 @@ struct TrackMenu: View {
             Divider()
             Button("Edit Tags…") { TagEditorWindow.open(paths: tracks.map(\.path), model: m) }
                 .disabled(!tracks.contains { TagEditing.isEditable($0.path) })
+            if tracks.count == 1 {
+                let artist = Self.artistID(of: first)
+                if first.releaseID != nil || artist != nil { Divider() }
+                if let album = first.releaseID { Button("Go to Album") { go(.albums, album) } }
+                if let artist { Button("Go to Artist") { go(.artists, artist) } }
+            }
             if let pid = playlistID {
                 Divider()
                 if tracks.count == 1 { Button("Move Up") { c.move(first, in: pid, by: -1) }; Button("Move Down") { c.move(first, in: pid, by: 1) } }
@@ -230,7 +255,7 @@ struct PlaylistCard: View {
             Button("Export…") { PlaylistPanels.export(name: playlist.name, tracks: m.library.store?.playlistTracks(id: playlist.id) ?? []) }
             RailPinButton(entry: .playlist(id: playlist.id, name: playlist.name))
             Divider()
-            Button("Delete Playlist", role: .destructive) { c.delete(playlist.id) }
+            Button("Delete Playlist", role: .destructive) { c.confirmDelete(playlist) }
         }
     }
 }
@@ -260,7 +285,7 @@ struct PlaylistDetail: View {
                             RuleButton(title: "Add to Queue", symbol: "text.badge.plus") { m.library.onAdd?(tracks, false) }
                             RuleButton(title: "Rename", symbol: "pencil") { if let n = promptForText(title: "Rename Playlist", initial: playlist.name, confirm: "Rename") { c.rename(playlist.id, to: n) } }
                             RuleButton(title: "Export", symbol: "square.and.arrow.up") { PlaylistPanels.export(name: playlist.name, tracks: tracks) }
-                            RuleButton(title: "Delete", symbol: "trash") { confirmDelete() }
+                            RuleButton(title: "Delete", symbol: "trash") { c.confirmDelete(playlist) }
                         }.padding(.top, 12)
                     }
                     Spacer(minLength: 0)
@@ -274,12 +299,6 @@ struct PlaylistDetail: View {
         .onAppear { c.refresh() }
     }
 
-    private func confirmDelete() {
-        let a = NSAlert()
-        a.messageText = "Delete “\(playlist.name)”?"; a.informativeText = "The playlist is removed. The songs stay in your library."
-        a.addButton(withTitle: "Delete"); a.addButton(withTitle: "Cancel"); a.buttons[0].hasDestructiveAction = true
-        if a.runModal() == .alertFirstButtonReturn { c.delete(playlist.id) }
-    }
 }
 
 /// What a page shows when it has nothing yet: what it is for and how to fill it.

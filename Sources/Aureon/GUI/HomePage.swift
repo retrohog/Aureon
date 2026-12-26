@@ -8,7 +8,7 @@ struct HomePage: View {
     @EnvironmentObject var radio: RadioModel
     @Environment(\.chromeInset) private var inset
     @EnvironmentObject private var chrome: ChromeState
-    @StateObject private var home = HomeModel()
+    @EnvironmentObject private var home: HomeModel
 
     var body: some View {
         let l = m.library
@@ -25,8 +25,8 @@ struct HomePage: View {
             let tint = m.hero.palette.accent.color.opacity(m.layout.coverTint ? (m.theme.hasCapsuleBar ? 0.12 : 0.22) : 0)
             LinearGradient(colors: m.theme.hasCapsuleBar ? [.clear, tint, .clear] : [tint, .clear], startPoint: .top, endPoint: .bottom).frame(height: 300).allowsHitTesting(false)
         }
-        .onAppear { home.load(l.store, tracks: l.stats.tracks) }
-        .onChangeCompat(of: l.stats.tracks) { _, n in home.load(l.store, tracks: n) }
+        .onAppear { home.load(l.store, stats: l.stats) }
+        .onChangeCompat(of: l.stats) { _, s in home.load(l.store, stats: s) }
     }
 
     @ViewBuilder private var mixContent: some View {
@@ -275,6 +275,7 @@ enum SettingsIndex {
         .init(title: "Pure black", section: .appearance, words: "amoled oled black"),
         .init(title: "Colour", section: .appearance, words: "theme family amoled graphite midnight ocean forest mint plum violet rose ember cocoa dune slate receiver hi-fi amber"),
         .init(title: "Brightness", section: .appearance, words: "lighter darker surfaces"),
+        .init(title: "Player bar", section: .appearance, words: "hi-fi hifi receiver player bar style simple classic retro meters needle knob dial standard"),
         .init(title: "Accent colour", section: .appearance, words: "highlight"),
         .init(title: "Density", section: .appearance, words: "compact comfortable spacing"),
         .init(title: "Font", section: .appearance, words: "family typeface figtree system weight light regular medium"),
@@ -454,6 +455,7 @@ struct AppearanceSettings: View {
                 Button("Customise the window") { if !m.customising { m.toggleCustomise() } }.buttonStyle(.rule)
             }
             Card(title: "Theme", subtitle: "Thirteen colours and true black AMOLED, each with a dark and a light side. The whole interface follows them") { ThemePicker() }
+            Card(title: "Player bar", subtitle: "Standard comes with the colour you chose, Simple is the plain bar, Hi-fi has needle meters, a tuning dial and a knob") { BarStyleChoice() }
             Card(title: "Window edge", subtitle: "A very faint shade that falls in from the rim of the window, on every page. Off by default") {
                 SegmentedChoice(selection: $m.look.windowEdge, items: WindowEdgeStrength.allCases, label: { $0.title }, singleLine: true)
             }

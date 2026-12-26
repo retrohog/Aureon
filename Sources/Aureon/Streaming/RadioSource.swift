@@ -119,6 +119,11 @@ final class RadioSource: FrameSource, @unchecked Sendable {
     private var codecName = "Radio"
     private var stopped = false
     private var reconnects = 0
+    private var playingSince: Date?        // the first audio of the current connection
+    /// A connection that played this long was a good one: the count of drops in a row starts again.
+    static let goodAfter: TimeInterval = 30
+    static let dropLimit = 6
+    static func drops(after previous: Int, playedFor seconds: TimeInterval) -> Int { seconds >= goodAfter ? 1 : previous + 1 }
     private var discontinuity = false
     private let ready = DispatchSemaphore(value: 0)
     private var readySignalled = false
@@ -193,6 +198,7 @@ final class RadioSource: FrameSource, @unchecked Sendable {
         var audio = Data()
         icy.feed(d, audio: { audio.append($0) }, title: { [weak self] t in self?.live.update { $0.title = t } })
         guard !audio.isEmpty else { return }
+        if playingSince == nil { playingSince = Date() }
         let flags: AudioFileStreamParseFlags = discontinuity ? .discontinuity : []
         discontinuity = false
         audio.withUnsafeBytes { raw in _ = AudioFileStreamParseBytes(p, UInt32(audio.count), raw.baseAddress, flags) }
@@ -202,8 +208,9 @@ final class RadioSource: FrameSource, @unchecked Sendable {
         if isStopped { return }
         if converter == nil { failure = e ?? AureonError.message("the station closed the connection"); signalReady(); return }
         // a radio stream should never end: try again a few times, then give up and let the player move on
-        reconnects += 1
-        if reconnects > 6 { fifo.finish(); return }
+        reconnects = Self.drops(after: reconnects, playedFor: playingSince.map { Date().timeIntervalSince($0) } ?? 0)
+        playingSince = nil
+        if reconnects > Self.dropLimit { fifo.finish(); return }
         q.asyncAfter(deadline: .now() + 1) { [weak self] in if let self, !self.isStopped { self.connect() } }
     }
 

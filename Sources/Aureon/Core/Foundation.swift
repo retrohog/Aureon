@@ -101,6 +101,7 @@ final class LosslessFile: FrameSource {
         } else if fileFmt.mFormatID == kAudioFormatLinearPCM {
             codec = "PCM"
         } else {
+            if fileFmt.mFormatID == kAudioFormatMPEGLayer3 { codec = "MP3" }          // its code reads ".mp3"
             codec += " (lossy)"; lossy = true
         }
 

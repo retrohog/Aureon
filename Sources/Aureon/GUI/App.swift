@@ -11,7 +11,8 @@ struct AureonApp: App {
                 .modifier(FirstLaunchSetup(setup: .shared, m: model))
                 .environmentObject(model)
                 .frame(minWidth: model.djMode ? model.djMinimum.width : 860, minHeight: model.djMode ? model.djMinimum.height : 540)     // the two decks and the mixer need the extra width; the window grows to it when DJ mode starts
-                .onOpenURL { url in if url.isFileURL { model.add(urls: [url], play: true) } else { PlayerLink(url)?.run(model) } }
+                .onOpenURL { url in CloseHides.shared.bringBack(); if url.isFileURL { model.add(urls: [url], play: true) } else { PlayerLink(url)?.run(model) } }
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])          // an opened file comes to this window, never to a second one
                 .onAppear { AppDelegate.model = model; SystemFeatures.start(model); model.mini.start(); NotchController.shared.start(model); model.restoreSession(); MiniCycleCheck.runIfAsked(model); SoulseekModel.shared.attach(player: model) }
         }
         .windowStyle(.hiddenTitleBar)
@@ -28,8 +29,12 @@ struct AureonApp: App {
                 Button("Add Music…") {
                     let p = NSOpenPanel()
                     p.allowsMultipleSelection = true; p.canChooseDirectories = true
-                    if p.runModal() == .OK { model.add(urls: p.urls) }
+                    if p.runModal() == .OK { model.addMusic(p.urls) }
                 }.keyboardShortcut("o")
+            }
+            CommandGroup(replacing: .help) {
+                Button("Report a Problem…") { NSWorkspace.shared.open(URL(string: "https://github.com/retrohog/Aureon/issues/new")!) }
+                Button("Aureon on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/retrohog/Aureon")!) }
             }
         }
     }
@@ -60,13 +65,14 @@ struct AureonApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated(unsafe) static weak var model: PlayerModel?
-    /// The app quits when its last window closes, but the launch animation's window is not the last window: if the app's own window is slow to appear (a cold first
-    /// launch) the splash must be able to finish and close without taking the app with it.
-    /// Also not while the mini player is on screen: it takes the Aureon window's place (the window is put away, not closed), and the app has to stay for it.
-    static func quitsWhenTheLastWindowCloses(appWindowAppeared: Bool, miniPlayerOpen: Bool = false) -> Bool { appWindowAppeared && !miniPlayerOpen }
+    /// Closing the window only puts it away (`CloseHides`): music and downloads go on until Quit. Only a scripted run (tests, snapshots) ends with its last
+    /// window, and not before the app's own window has appeared (closing the launch animation must not end it) or while the mini player has its place.
+    static func quitsWhenTheLastWindowCloses(appWindowAppeared: Bool, miniPlayerOpen: Bool = false, scripted: Bool = false) -> Bool { scripted && appWindowAppeared && !miniPlayerOpen }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         let mini = MainActor.assumeIsolated { AppDelegate.model?.mini.keepsAppAlive ?? false }
-        return Self.quitsWhenTheLastWindowCloses(appWindowAppeared: AppDelegate.model != nil, miniPlayerOpen: mini)
+        let env = ProcessInfo.processInfo.environment
+        return Self.quitsWhenTheLastWindowCloses(appWindowAppeared: AppDelegate.model != nil, miniPlayerOpen: mini,
+                                                 scripted: env["AUREON_SNAPSHOT"] != nil || env["AUREON_TESTING"] != nil)
     }
 
     /// Unsaved DSP settings are lost on quit: ask first.
@@ -85,8 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        MainActor.assumeIsolated { AppDelegate.model?.mini.appReopened() }
-        return true
+        MainActor.assumeIsolated {
+            AppDelegate.model?.mini.appReopened()
+            return !CloseHides.shared.bringBack()          // false: the window that was put away is back, no new one is wanted
+        }
     }
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated {

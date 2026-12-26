@@ -42,6 +42,15 @@ enum SearchRanking {
         return t.contains(q) ? 40 : 0
     }
 
+    /// A song or album also answers "artist title": the score of its title, else 70 when every word is in the title or the artists and at
+    /// least one of them is in the title.
+    static func score(_ title: String, artists: String, album: String = "", query: String) -> Int {
+        let own = score(title, query: query)
+        if own > 0 { return own }
+        let words = LibraryStore.fold(query).split(separator: " "), name = LibraryStore.fold(title), all = LibraryStore.fold([title, artists, album].joined(separator: " "))
+        return words.count > 1 && words.allSatisfy({ all.contains($0) }) && words.contains(where: { name.contains($0) }) ? 70 : 0
+    }
+
     static let typeWeight: [SearchSuggestion.Kind: Double] = [.artist: 1.25, .album: 1.12, .song: 1.0, .playlist: 0.9, .genre: 0.85]
 
     /// The rows of the suggestions list: up to three ways to complete the query (recent searches first, then names in the library), then up to six things.
@@ -60,8 +69,8 @@ enum SearchRanking {
         var names: [(String, Int)] = []
         if let r = results {
             names += r.parties.map { ($0.name, score($0.name, query: q)) }
-            names += r.releases.map { ($0.title, score($0.title, query: q)) }
-            names += r.tracks.map { ($0.title, score($0.title, query: q)) }
+            names += r.releases.map { ($0.title, score($0.title, artists: $0.artistNames.joined(separator: " "), query: q)) }
+            names += r.tracks.map { ($0.title, score($0.title, artists: $0.artistLine, album: $0.releaseTitle ?? "", query: q)) }
         }
         for (n, s) in names.filter({ $0.1 >= 60 }).sorted(by: { $0.1 > $1.1 }) { completion(n, "") }
 
@@ -69,8 +78,8 @@ enum SearchRanking {
         func add(_ s: Int, _ k: SearchSuggestion.Kind, _ row: SearchSuggestion) { if s > 0 { things.append((Double(s) * (typeWeight[k] ?? 1), row)) } }
         if let r = results {
             for p in r.parties { add(score(p.name, query: q), .artist, SearchSuggestion(kind: .artist, id: "a:" + p.id, title: p.name, subtitle: p.kind == "group" ? "Ensemble" : "Artist", ref: p.id)) }
-            for a in r.releases { add(score(a.title, query: q), .album, SearchSuggestion(kind: .album, id: "r:" + a.id, title: a.title, subtitle: "Album · " + (a.artistNames.first ?? ""), ref: a.id)) }
-            for t in r.tracks { add(score(t.title, query: q), .song, SearchSuggestion(kind: .song, id: "t:" + t.id, title: t.title, subtitle: "Song · " + t.artistLine, ref: t.path)) }
+            for a in r.releases { add(score(a.title, artists: a.artistNames.joined(separator: " "), query: q), .album, SearchSuggestion(kind: .album, id: "r:" + a.id, title: a.title, subtitle: "Album · " + (a.artistNames.first ?? ""), ref: a.id)) }
+            for t in r.tracks { add(score(t.title, artists: t.artistLine, album: t.releaseTitle ?? "", query: q), .song, SearchSuggestion(kind: .song, id: "t:" + t.id, title: t.title, subtitle: "Song · " + t.artistLine, ref: t.path)) }
         }
         for p in playlists { add(score(p.name, query: q), .playlist, SearchSuggestion(kind: .playlist, id: "p:" + p.id, title: p.name, subtitle: "Playlist · \(p.trackCount) songs", ref: p.id)) }
         for g in genres { add(score(g, query: q), .genre, SearchSuggestion(kind: .genre, id: "g:" + g, title: g, subtitle: "Genre", ref: g)) }
@@ -85,8 +94,8 @@ enum SearchRanking {
         var best: (Double, SearchTop)?
         func consider(_ s: Int, _ w: Double, _ t: SearchTop) { guard s > 0 else { return }; let v = Double(s) * w; if best == nil || v > best!.0 { best = (v, t) } }
         for p in r.parties { consider(score(p.name, query: query), 1.3, .artist(p)) }
-        for a in r.releases { consider(score(a.title, query: query), 1.15, .album(a)) }
-        for t in r.tracks { consider(score(t.title, query: query), 1.0, .track(t)) }
+        for a in r.releases { consider(score(a.title, artists: a.artistNames.joined(separator: " "), query: query), 1.15, .album(a)) }
+        for t in r.tracks { consider(score(t.title, artists: t.artistLine, album: t.releaseTitle ?? "", query: query), 1.0, .track(t)) }
         return best?.1 ?? r.tracks.first.map { .track($0) }
     }
 

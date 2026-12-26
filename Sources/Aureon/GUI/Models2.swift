@@ -111,7 +111,10 @@ final class LibraryModel: ObservableObject {
             let result = out
             var songs: [TrackDTO] = []
             if cat == .songs { var off = 0; while !Task.isCancelled { let page = store.allTracks(offset: off, limit: 2000); songs += page; if page.count < 2000 || songs.count >= 60_000 { break }; off += 2000 } }
-            if cat == .songs, !q.isEmpty { songs = songs.filter { ($0.title + " " + $0.artistLine + " " + ($0.releaseTitle ?? "")).localizedCaseInsensitiveContains(q) } }
+            if cat == .songs, !q.isEmpty {
+                let words = LibraryStore.fold(q).split(separator: " ")
+                songs = songs.filter { s in let text = LibraryStore.fold(s.title + " " + s.artistLine + " " + (s.releaseTitle ?? "")); return words.allSatisfy { text.contains($0) } }
+            }
             let finalSongs = songs
             if Task.isCancelled { return }
             let counts = store.stats()
@@ -267,8 +270,12 @@ final class LibraryModel: ObservableObject {
         loudnessDone = p.done; loudnessTotal = p.total
     }
 
+    /// Folders asked for while a scan was running; read when it finishes.
+    private var waiting: [String] = []
+
     private func scan(_ paths: [String]) {
-        guard let store, !importing else { return }
+        guard let store else { return }
+        if importing { waiting += paths.filter { !waiting.contains($0) }; return }
         importing = true; importProgress = "Scanning…"
         // watching starts before the scan, so a change made while it runs is reported afterwards instead of being missed
         let watching = Self.watchingAllowed ? ensureWatcher() : nil
@@ -289,6 +296,9 @@ final class LibraryModel: ObservableObject {
                 // new files may duplicate something already here: offer a check
                 if total.added > 0 { self.scanDuplicates(prompt: true) }
                 self.onLibraryChanged?()
+                let next = self.waiting
+                self.waiting = []
+                if !next.isEmpty { self.scan(next) }
             }
         }
     }
