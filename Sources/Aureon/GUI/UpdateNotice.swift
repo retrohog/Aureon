@@ -10,11 +10,12 @@ struct UpdateNotice: View {
     @ObservedObject private var updates = UpdateChecker.shared
     @ObservedObject private var setup = SetupModel.shared
     @ObservedObject private var nav = AddonNav.shared
+    @ObservedObject private var news = WhatsNewModel.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var ready = Box(false)          // the launch animation is over
 
     private var release: ReleaseInfo? {
-        guard !Self.quiet, ready.v, !setup.shown, !nav.fills else { return nil }
+        guard !Self.quiet, ready.v, !setup.shown, !news.up, !nav.fills else { return nil }
         return updates.notice
     }
 

@@ -235,6 +235,7 @@ func extraTests() -> [(String, TestFn)] {
           ("transition.mixerGuard", tr.mixerNeverClipsAndNeverSteps), ("transition.exact", tr.crossfadeIsExactOutsideTheOverlap), ("transition.status", tr.statusFollowsTheOverlap),
           ("transition.silence", tr.silenceIsTrimmed), ("transition.album", tr.albumsStayGapless), ("transition.formatChange", tr.formatChangeStaysGapless),
           ("transition.queueEdit", tr.removingTheNextTrackUndoesTheBufferedOverlap), ("transition.seek", tr.seekDuringTheOverlapStaysConsistent)]
+    let wn = WhatsNewTests(); t += [("whatsnew.due", wn.shownOncePerVersionWithNews), ("whatsnew.list", wn.theListIsThere)]
     let fs = FullScreenTests()
     t += [("fullscreen.idle", fs.startsByItselfOnlyWhenNothingIsInTheWay), ("fullscreen.awake", fs.onlyOtherAppsKeepItAway),
           ("fullscreen.rotate", fs.changingLooksVisitsEveryOne), ("fullscreen.bands", fs.theSpectrumBecomesFortyEightBands),

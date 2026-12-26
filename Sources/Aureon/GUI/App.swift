@@ -9,6 +9,7 @@ struct AureonApp: App {
         WindowGroup("Aureon") {
             ContentView()
                 .modifier(FirstLaunchSetup(setup: .shared, m: model))
+                .modifier(WhatsNewScreen(news: .shared, m: model))
                 .environmentObject(model)
                 .frame(minWidth: model.djMode ? model.djMinimum.width : 860, minHeight: model.djMode ? model.djMinimum.height : 540)     // the two decks and the mixer need the extra width; the window grows to it when DJ mode starts
                 .onOpenURL { url in CloseHides.shared.bringBack(); if url.isFileURL { model.add(urls: [url], play: true) } else { PlayerLink(url)?.run(model) } }
@@ -34,6 +35,7 @@ struct AureonApp: App {
                 }.keyboardShortcut("o")
             }
             CommandGroup(replacing: .help) {
+                Button("What's New") { WhatsNewModel.shared.present() }
                 Button("Report a Problem…") { NSWorkspace.shared.open(URL(string: "https://github.com/retrohog/Aureon/issues/new")!) }
                 Button("Aureon on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/retrohog/Aureon")!) }
             }

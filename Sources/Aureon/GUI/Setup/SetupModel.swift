@@ -53,6 +53,7 @@ final class SetupModel: ObservableObject {
         guard persists else { return }
         let d = UserDefaults.standard
         dueAtLaunch = !d.bool(forKey: flagKey)
+        WhatsNewModel.checkAtLaunch(updating: !dueAtLaunch)
         // before the model reads its settings
         NewLook.apply(to: d)
     }
