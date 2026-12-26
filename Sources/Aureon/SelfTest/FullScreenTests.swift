@@ -22,17 +22,6 @@ struct FullScreenTests {
         expect(!FullScreenRules.othersKeepDisplayAwake([(pid: 1, type: film, level: 255), (pid: 7, type: film, level: 0), (pid: 8, type: "PreventUserIdleSystemSleep", level: 255)], own: 1))
     }
 
-    func changingLooksVisitsEveryOne() {
-        var seen: [FullScreenLook] = [.lights]
-        for _ in 1..<FullScreenLook.allCases.count {
-            let next = FullScreenRules.next(after: seen.last!)
-            expect(next != seen.last!, "never the same again")
-            seen.append(next)
-        }
-        expect(Set(seen) == Set(FullScreenLook.allCases) && FullScreenRules.next(after: seen.last!) == .lights, "\(seen)")
-        expect(FullScreenRules.next(after: .lights, by: -1) == FullScreenLook.allCases.last!)
-    }
-
     func theSpectrumBecomesFortyEightBands() {
         var bars = [Float](repeating: -120, count: 192)
         expect(FullScreenRules.bands(bars) == [Double](repeating: 0, count: 48), "silence")
@@ -44,18 +33,13 @@ struct FullScreenTests {
     }
 
     func whatIsRememberedHasDefaults() {
-        expect(FullScreenPrefs.look(nil) == .lights && FullScreenPrefs.look("ridges of old") == .lights && FullScreenPrefs.look("needles") == .needles)
+        expect(FullScreenPrefs.look(nil) == .lights && FullScreenPrefs.look("ridges") == .lights && FullScreenPrefs.look("needles") == .lights && FullScreenPrefs.look("words") == .words)
+        expect(FullScreenLook.words.title == "Lyrics" && FullScreenPrefs.lyricsSize(nil) == .large && FullScreenPrefs.lyricsSize("small") == .small)
         expect(FullScreenPrefs.idle(nil) == 0 && FullScreenPrefs.idle(3) == 0 && FullScreenPrefs.idle(10) == 10)
-        expect(FullScreenPrefs.name(nil) && !FullScreenPrefs.rotate(nil))
+        expect(FullScreenPrefs.name(nil))
     }
 
-    func theNeedleFollowsTheDial() {
-        expect(abs(FullScreenRules.needleAngle(-20) + 0.63) < 1e-9 && abs(FullScreenRules.needleAngle(3) - 0.63) < 1e-9)
-        expect(abs(FullScreenRules.needleAngle(0) - 0.52 * 0.63) < 1e-9, "\(FullScreenRules.needleAngle(0))")
-        expect(FullScreenRules.needleAngle(-120) == FullScreenRules.needleAngle(-20) && FullScreenRules.needlePlace(20) == 1.03, "held at the ends")
-    }
-
-    func bigWordsFallBackToTheSongName() {
+    func lyricsFallBackToTheSongName() {
         func content(_ l: Lyrics?, _ t: Double) -> FullScreenWords.Content { FullScreenWords.content(l, time: t, title: "Song", artist: "Band") }
         let lines = [LyricLine(id: 0, time: 10, text: "first"), LyricLine(id: 1, time: 20, text: "")]
         let timed = Lyrics(lines: lines, synced: true, origin: .sidecar, source: "a.lrc")
@@ -118,27 +102,44 @@ struct FullScreenTests {
         expect(FullScreenHalo.pixels([]).isEmpty)
     }
 
-    func ridgesStandUpWithTheMusic() {
-        expect(FullScreenRidges.force(0.2) == 0 && FullScreenRidges.force(1) == 1)
-        let quiet = FullScreenRidges.points(3, level: 0.25, low: 0.2, mid: 0.2, high: 0.2)
-        let loud = FullScreenRidges.points(3, level: 1, low: 0.8, mid: 0.8, high: 0.8)
-        expect(quiet.count == 161 && quiet.max()! < 0.12, "quiet land is almost flat: \(quiet.max()!)")
-        expect(loud.max()! > 0.5, "loud land rises: \(loud.max()!)")
+    func aNewLineReadsWhenItIsSung() {
+        expect(FullScreenWords.fades(LyricsTiming.lead).new >= 0.8, "\(FullScreenWords.fades(LyricsTiming.lead))")
+        expect(FullScreenWords.fades(0) == (old: 1, new: 0) && FullScreenWords.fades(0.5) == (old: 0, new: 1), "from the old line to the new")
     }
 
-    func theLandRemembersOnlyWhatShows() {
-        let sound = FullScreenSound(), land = FullScreenRidges()
-        var most = 0
-        for i in 0..<20_000 {
-            let t = Double(i) * 0.05
-            sound.step([Double](repeating: i % 200 < 100 ? 0.8 : 0.1, count: 48), now: t)
-            land.step(sound, time: t, still: false)
-            most = max(most, land.records.count)
+    func smallerLyricsBreakAgain() {
+        let width: (String) -> Double = { Double($0.count) * 55 }
+        for line in ["Slow down", "every window on our street is singing back"] {
+            let large = FullScreenWords.fit(line, size: .large, width: width), plain = FullScreenWords.fit(line, width: width)
+            expect(large.size == plain.size && large.rows == plain.rows, "Large is the plain fit")
+            for size in [FullScreenWords.Size.small, .medium] {
+                let f = FullScreenWords.fit(line, size: size, width: width)
+                expect(abs(f.size - large.size * size.share) < 1 && f.rows.count <= large.rows.count, "\(size): \(f)")
+                expect(f.rows.joined(separator: " ") == line && f.rows.allSatisfy { width($0) * f.size / 100 <= FullScreenWords.box.width + 0.001 })
+            }
         }
-        expect(most <= FullScreenRidges.kept && land.distance > 100, "\(most)")
-        let before = land.distance
-        land.step(sound, time: 1_000_000, still: false)
-        expect(land.distance - before < 0.2, "a long gap is one short step")
+    }
+
+    func lettersBreakAnyTitle() {
+        expect(FullScreenLetters.rows("") == [] && FullScreenLetters.rows("  ") == [] && FullScreenLetters.rows("a") == ["A"])
+        expect(FullScreenLetters.rows("Let It Happen") == ["LET IT", "HAPPEN"], "\(FullScreenLetters.rows("Let It Happen"))")
+        for title in [String(repeating: "la ", count: 40), String(repeating: "x", count: 70), "one two three four five six seven eight nine ten eleven twelve"] {
+            let rows = FullScreenLetters.rows(title)
+            expect(rows.count >= 2 && rows.count <= 4 && rows.allSatisfy { !$0.isEmpty }, "\(rows)")
+            expect(rows.joined().count <= FullScreenLetters.longest)
+        }
+        expect(FullScreenLetters.units("AB C") == ["A", "B", " ", "C"])
+        expect(FullScreenLetters.units("\u{0928}\u{092E} \u{0915}") == ["\u{0928}\u{092E}", " ", "\u{0915}"], "joined letters stay a word")
+        expect(FullScreenLetters.units("\u{05D0}\u{05D1} \u{05D2}") == ["\u{05D2}", " ", "\u{05D0}\u{05D1}"], "right to left, the first word is on the right")
+    }
+
+    func theWaveRollsOutFromTheCentre() {
+        let calm = FullScreenWall.wave(far: 500, beats: [], force: 0)
+        expect(calm < 0.1 && FullScreenWall.force(0.2) == 0 && FullScreenWall.force(0.9) == 1)
+        let early = [(age: 0.1, power: 1.0)], late = [(age: 0.8, power: 1.0)]
+        expect(FullScreenWall.wave(far: 250, beats: early, force: 0.5) > FullScreenWall.wave(far: 640, beats: early, force: 0.5))
+        expect(FullScreenWall.wave(far: 640, beats: late, force: 0.5) > FullScreenWall.wave(far: 250, beats: late, force: 0.5))
+        expect(FullScreenWall.wave(far: 250, beats: [(age: 2, power: 1)], force: 0) == FullScreenWall.wave(far: 250, beats: [], force: 0), "spent")
     }
 
     func theBarStaysWhileItIsInUse() {

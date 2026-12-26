@@ -47,7 +47,6 @@ final class FullScreenController: ObservableObject {
     private var barHovered = false, barFocused = false, lastMove = 0.0
     /// Tab was pressed while the bar is up. Until then a button may hold the focus unasked, and must not take the keys or keep the bar.
     private var tabbed = false
-    private var song: UUID?
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     private var playing: Bool { model.map { $0.isActive && $0.status.state == .playing } ?? false }
@@ -69,13 +68,8 @@ final class FullScreenController: ObservableObject {
         let wanted = window == nil && playing && minutes > 0
         if !wanted { idleTimer?.invalidate(); idleTimer = nil }
         else if idleTimer == nil { idleTimer = timer(10, repeats: true) { $0.checkIdle() } }
-        guard window != nil, let m = model else { return }
+        guard window != nil, model != nil else { return }
         keepAwake()
-        let id = m.focusItem?.id
-        if id != song {
-            if song != nil, FullScreenPrefs.rotate(UserDefaults.standard.object(forKey: FullScreenPrefs.rotateKey)) { look = FullScreenRules.next(after: look) }
-            song = id
-        }
     }
 
     private func timer(_ seconds: Double, repeats: Bool = false, _ action: @escaping @MainActor (FullScreenController) -> Void) -> Timer {
@@ -99,7 +93,6 @@ final class FullScreenController: ObservableObject {
         previousWindow = NSApp.keyWindow
         openedPointer = pointer; openedAt = now
         look = FullScreenPrefs.look(UserDefaults.standard.object(forKey: FullScreenPrefs.lookKey))
-        song = model.focusItem?.id
 
         let w = FullScreenWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false

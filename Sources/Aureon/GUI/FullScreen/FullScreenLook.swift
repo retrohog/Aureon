@@ -3,19 +3,20 @@ import Foundation
 // The full-screen looks: which there are, what is remembered, and the rules that can be tested without a screen.
 
 enum FullScreenLook: String, CaseIterable, Identifiable {
-    case lights, wall, ridges, city, words, needles
+    case lights, wall, words, letters
     var id: String { rawValue }
-    var title: String { switch self { case .lights: "Lights"; case .wall: "Cover wall"; case .ridges: "Ridges"; case .city: "City"; case .words: "Big words"; case .needles: "Needles" } }
+    var title: String { switch self { case .lights: "Lights"; case .wall: "Cover wall"; case .words: "Lyrics"; case .letters: "Letters" } }
 }
 
 enum FullScreenPrefs {
-    static let lookKey = "aureon.fullscreen.look", idleKey = "aureon.fullscreen.idle", nameKey = "aureon.fullscreen.name", rotateKey = "aureon.fullscreen.rotate"
+    static let lookKey = "aureon.fullscreen.look", idleKey = "aureon.fullscreen.idle", nameKey = "aureon.fullscreen.name"
+    static let lyricsSizeKey = "aureon.fullscreen.lyrics.size"
     static let idleChoices = [0, 2, 5, 10]
 
     static func look(_ stored: Any?) -> FullScreenLook { (stored as? String).flatMap(FullScreenLook.init(rawValue:)) ?? .lights }
     static func idle(_ stored: Any?) -> Int { (stored as? Int).flatMap { idleChoices.contains($0) ? $0 : nil } ?? 0 }
     static func name(_ stored: Any?) -> Bool { stored as? Bool ?? true }
-    static func rotate(_ stored: Any?) -> Bool { stored as? Bool ?? false }
+    static func lyricsSize(_ stored: Any?) -> FullScreenWords.Size { (stored as? String).flatMap(FullScreenWords.Size.init(rawValue:)) ?? .large }
 }
 
 /// What decides whether a look may start by itself.
@@ -37,11 +38,6 @@ struct FullScreenIdle {
 
 enum FullScreenRules {
     static let barTime = 3.0, pointerSlack = 4.0, restAfter = 300.0
-
-    static func next(after look: FullScreenLook, by step: Int = 1) -> FullScreenLook {
-        let all = FullScreenLook.allCases, n = all.count
-        return all[((all.firstIndex(of: look)! + step) % n + n) % n]
-    }
 
     static func moved(from a: CGPoint, to b: CGPoint) -> Bool { hypot(Double(a.x - b.x), Double(a.y - b.y)) > pointerSlack }
 
@@ -66,22 +62,9 @@ enum FullScreenRules {
         let tau = target > value ? rise : fall
         return tau <= 0 ? target : value + (target - value) * (1 - exp(-max(0, dt) / tau))
     }
-
-    /// The printed marks of the dial and where each sits along its arc.
-    static let marks: [(db: Double, at: Double)] = [(-20, 0), (-10, 0.2), (-7, 0.32), (-5, 0.43), (-3, 0.55), (-2, 0.62), (-1, 0.69), (0, 0.76), (1, 0.84), (2, 0.92), (3, 1)]
-    static let needleSpan = 0.63
-
-    static func needlePlace(_ vu: Double) -> Double {
-        guard vu > marks[0].db else { return 0 }
-        for (a, b) in zip(marks, marks.dropFirst()) where vu <= b.db { return a.at + (b.at - a.at) * (vu - a.db) / (b.db - a.db) }
-        return min(1.03, 1 + (vu - 3) * 0.08)
-    }
-
-    /// Radians from upright.
-    static func needleAngle(_ vu: Double) -> Double { (needlePlace(vu) * 2 - 1) * needleSpan }
 }
 
-/// What Big words shows, and how a line is broken.
+/// What Lyrics shows, and how a line is broken.
 enum FullScreenWords {
     enum Content: Equatable { case line(String), title(String, artist: String), nothing }
 
@@ -93,8 +76,28 @@ enum FullScreenWords {
 
     static let box = (width: 1270.0, height: 620.0)
 
+    enum Size: String, CaseIterable, Identifiable {
+        case small, medium, large
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+        var share: Double { switch self { case .small: 0.45; case .medium: 0.7; case .large: 1 } }
+    }
+
+    /// How strong the leaving and the arriving line are, `since` seconds after the change. The new one is nearly full when it is sung.
+    static func fades(_ since: Double) -> (old: Double, new: Double) {
+        let out: Double = min(1, max(0, since / 0.2))
+        let left: Double = 1 - min(1, max(0, (since - 0.08) / 0.25))
+        return (1 - out, 1 - left * left)
+    }
+
+    /// Large is the largest that fits. The smaller sizes are fitted again under their share of that, so their rows fill out.
+    static func fit(_ line: String, size: Size, width: (String) -> Double, boxHeight: Double = box.height) -> (size: Double, rows: [String]) {
+        let large = fit(line, width: width, boxHeight: boxHeight)
+        return size == .large ? large : fit(line, width: width, boxHeight: boxHeight, largest: large.size * size.share)
+    }
+
     /// The largest size at which the line, broken over up to four rows, fits. `width` measures a row at size 100.
-    static func fit(_ line: String, width: (String) -> Double, boxWidth: Double = box.width, boxHeight: Double = box.height) -> (size: Double, rows: [String]) {
+    static func fit(_ line: String, width: (String) -> Double, boxWidth: Double = box.width, boxHeight: Double = box.height, largest: Double? = nil) -> (size: Double, rows: [String]) {
         var words = line.split(separator: " ").map(String.init)
         guard !words.isEmpty else { return (0, []) }
         // a very long line is joined in pairs first, so the search stays short
@@ -108,8 +111,11 @@ enum FullScreenWords {
         var best = (size: 0.0, rows: [line], spread: Double.infinity)
         func tryRows(_ from: Int, _ rows: [String], _ low: Double, _ high: Double) {
             if from == words.count {
-                let size = min(330, boxWidth / high * 100, boxHeight / (Double(rows.count) * 0.98))
-                if size > best.size + 0.5 || (size > best.size - 0.5 && high - low < best.spread) { best = (size, rows, high - low) }
+                let size = min(largest ?? 330, boxWidth / high * 100, boxHeight / (Double(rows.count) * 0.98))
+                // under a smaller limit many breaks reach it, and the fewest rows read best
+                let fewer = largest != nil && rows.count != best.rows.count
+                let better = fewer ? rows.count < best.rows.count : high - low < best.spread
+                if size > best.size + 0.5 || (size > best.size - 0.5 && better) { best = (size, rows, high - low) }
                 return
             }
             if rows.count == 4 { return }
@@ -123,14 +129,14 @@ enum FullScreenWords {
     }
 }
 
-/// What Cover wall and Ridges hear, kept in one place and stepped once a frame.
+/// What Cover wall and Letters hear, kept in one place and stepped once a frame.
 final class FullScreenSound {
     private(set) var level = 0.0, low = 0.0, mid = 0.0, high = 0.0
     /// The bass over about a second, and the level over a few: for what is large and must not flicker.
     private(set) var swell = 0.0, mist = 0.0
     /// Each band falling away over a quarter second.
     private(set) var peaks = [Double](repeating: 0, count: 48)
-    /// The two latest beats.
+    /// The three latest beats.
     private(set) var beats: [(at: Double, power: Double)] = []
     private var floor = 0.0
     private var last: Double?
@@ -152,7 +158,7 @@ final class FullScreenSound {
         // a beat is the bass jumping above where it has been; never more than two a second
         if !first, bass > 0.2, bass - floor > 0.07, now - (beats.last?.at ?? -10) > 0.5 {
             beats.append((now, level))
-            if beats.count > 2 { beats.removeFirst() }
+            if beats.count > 3 { beats.removeFirst() }
         }
         follow(&floor, bass, 0.4)
     }
@@ -171,6 +177,20 @@ enum FullScreenWall {
         let i = (col + max(1, count / rows(count)) * row) % count
         return i < 0 ? i + count : i
     }
+
+    /// How far a tile `far` from the centre comes forward (0 to 1): a low rest, and a ring rolling out from each beat of the given ages.
+    static func wave(far: Double, beats: [(age: Double, power: Double)], force: Double) -> Double {
+        var v: Double = 0.05 + 0.24 * force
+        for beat in beats {
+            let off: Double = (far - 190 - beat.age * 560) / 125
+            let fade: Double = max(0, 1 - beat.age / 1.8), rise: Double = min(1, beat.age * 14 + 0.3)
+            v += beat.power * exp(-off * off) * fade * rise
+        }
+        return min(1, max(0, v))
+    }
+
+    /// How hard the music drives the wall, from the heard level.
+    static func force(_ level: Double) -> Double { min(1, max(0, (level - 0.25) / 0.5)) }
 
     /// Indices into `albums` for the wall, never the playing album's; empty when fewer than `fewest` others are left.
     static func tiles(_ albums: [String], playing: String) -> [Int] {
@@ -242,58 +262,45 @@ enum FullScreenHalo {
     }
 }
 
-/// The land of Ridges: how far it has travelled, and what was playing when each ridge set out.
-final class FullScreenRidges {
-    static let every = 1.8, count = 11, kept = 14
+/// How Letters breaks a title into rows and pieces.
+enum FullScreenLetters {
+    static let longest = 90
 
-    struct Record { var k: Int; var level: Double; var points: [Double] }
-
-    private(set) var distance = 26.0
-    private(set) var records: [Record] = []
-    private var last: Double?
-
-    static func rnd(_ i: Int, _ s: Int) -> Double {
-        let x: Double = sin(Double(i) * 127.1 + Double(s) * 311.7) * 43758.5453
-        return x - Foundation.floor(x)
-    }
-
-    private static func noise(_ x: Double, _ s: Int) -> Double {
-        let base = Foundation.floor(x), f: Double = x - base, i = Int(base)
-        let a = rnd(i, s), b = rnd(i + 1, s)
-        return a + (b - a) * f * f * (3 - 2 * f)
-    }
-
-    /// 0 is near silence and 1 is full voice.
-    static func force(_ level: Double) -> Double { min(1, max(0, (level - 0.22) / 0.78)) }
-
-    /// Heights of ridge `k`: low bands make broad hills, high bands small sharp peaks.
-    static func points(_ k: Int, level: Double, low: Double, mid: Double, high: Double) -> [Double] {
-        let loud: Double = force(level)
-        let l: Double = min(1, low * 1.25), m: Double = min(1, mid * 1.2), h: Double = min(1, high * 1.6)
-        let shift: Double = rnd(k, 4)
-        return (0...160).map { i -> Double in
-            let x: Double = Double(i) / 160
-            let hills: Double = pow(noise(x * 4.3 + Double(k) * 2.3, k + 9), 1.5)
-            let rough: Double = noise(x * 13, k + 2)
-            let at: Double = x * 34 + shift
-            let whole = Foundation.floor(at)
-            let tooth: Double = max(0, 1 - abs(at - whole - 0.5) * 2)
-            let spike: Double = tooth * tooth * pow(rnd(Int(whole), k), 1.5)
-            let still: Double = 0.02 + 0.025 * noise(x * 9, k + 5)
-            let broad: Double = hills * (0.25 + 1.05 * l)
-            return still + loud * (broad + rough * 0.22 * m + spike * 0.42 * h)
+    /// Capitals in up to four rows of about equal length; a long title without spaces is cut by letters.
+    static func rows(_ title: String) -> [String] {
+        var text = title.uppercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if text.count > longest { text = String(text.prefix(longest - 1)) + "\u{2026}" }
+        guard !text.isEmpty else { return [] }
+        let words = text.split(separator: " ").map(String.init)
+        let count: Int = text.count
+        if words.count == 1 {
+            let n: Int = min(4, (count + 15) / 16), each: Int = (count + n - 1) / n
+            let letters = Array(text)
+            return stride(from: 0, to: count, by: each).map { String(letters[$0..<min($0 + each, count)]) }
         }
+        let want: Int = min(words.count, count > 48 ? 4 : count > 24 ? 3 : 2)
+        var rows: [String] = [], from = 0
+        for row in 1..<want {
+            let target: Int = count * row / want
+            var cut = from + 1, best = Int.max
+            for to in (from + 1)...(words.count - (want - row)) {
+                let off: Int = abs(words[0..<to].joined(separator: " ").count - target)
+                if off < best { best = off; cut = to }
+            }
+            rows.append(words[from..<cut].joined(separator: " "))
+            from = cut
+        }
+        rows.append(words[from...].joined(separator: " "))
+        return rows
     }
 
-    /// `time` is the look's own clock, which stands still while the music is paused.
-    func step(_ sound: FullScreenSound, time: Double, still: Bool) {
-        let dt: Double = min(0.1, max(0, time - (last ?? time)))
-        last = time
-        if !still { distance += (0.6 + 0.75 * sound.level) * dt }
-        let head = Int(Foundation.floor(distance / Self.every))
-        records.removeAll { $0.k <= head - Self.kept }
-        for k in (head - Self.kept + 1)...head where !records.contains(where: { $0.k == k }) {
-            records.append(Record(k: k, level: sound.level, points: Self.points(k, level: sound.level, low: sound.low, mid: sound.mid, high: sound.high)))
-        }
+    /// The pieces of a row that stretch on their own, left to right: letters, or whole words where letters join.
+    static func units(_ row: String) -> [String] {
+        func has(_ range: ClosedRange<UInt32>) -> Bool { row.unicodeScalars.contains { range.contains($0.value) } }
+        let leftward = has(0x0590...0x08FF) || has(0xFB1D...0xFEFC)
+        guard leftward || has(0x0900...0x1DFF) else { return row.map { String($0) } }
+        var words = row.split(separator: " ").map(String.init)
+        if leftward { words.reverse() }
+        return words.enumerated().flatMap { $0.offset == 0 ? [$0.element] : [" ", $0.element] }
     }
 }

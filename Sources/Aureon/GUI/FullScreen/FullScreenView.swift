@@ -24,7 +24,6 @@ struct FullScreenSample {
     var bands = [Double](repeating: 0, count: 48)
     /// A slow average, for anything large that changes brightness.
     var calm = 0.0
-    var vuL = -40.0, vuR = -40.0
     var still = false
 }
 
@@ -39,11 +38,9 @@ final class FullScreenSignal {
         let dt = min(0.1, max(0, now - (last ?? now)))
         last = now
         speed = first ? (playing ? 1 : 0) : FullScreenRules.ease(speed, toward: playing ? 1 : 0, dt: dt, rise: 0.6, fall: 0.6)
-        let live = playing || madeUp
-        var target = [Double](repeating: 0, count: 48), l = -40.0, r = -40.0
+        var target = [Double](repeating: 0, count: 48)
         if playing {
             target = FullScreenRules.bands(frame.bars)
-            l = Double(frame.meters.vuL); r = Double(frame.meters.vuR)
         } else if madeUp {
             let t = now.truncatingRemainder(dividingBy: 600)
             target = (0..<48).map { i -> Double in
@@ -52,7 +49,6 @@ final class FullScreenSignal {
                 let slow: Double = 0.1 * sin(t * 0.9 - x * 0.2)
                 return 0.3 + wave + slow
             }
-            l = -7 + 3 * sin(t * 2.1); r = -7 + 3 * sin(t * 1.8 + 1)
         }
         let bass = target.prefix(12).reduce(0, +) / 12
         sample.calm = first ? bass : FullScreenRules.ease(sample.calm, toward: bass, dt: dt, rise: still ? 1.2 : 0.6, fall: still ? 1.2 : 0.6)
@@ -65,10 +61,6 @@ final class FullScreenSignal {
             for i in 0..<48 { sample.bands[i] = first ? target[i] : FullScreenRules.ease(sample.bands[i], toward: target[i], dt: dt, rise: 0.06, fall: 0.3) }
             sample.time += dt * (madeUp && !playing ? 1 : speed)
         }
-        // the meters already move like needles
-        let tau = still ? 1.0 : (live ? 0 : 0.3)
-        sample.vuL = first ? l : FullScreenRules.ease(sample.vuL, toward: l, dt: dt, rise: tau, fall: tau)
-        sample.vuR = first ? r : FullScreenRules.ease(sample.vuR, toward: r, dt: dt, rise: tau, fall: tau)
         return sample
     }
 }
@@ -123,10 +115,8 @@ struct FullScreenStage: View {
         switch look {
         case .lights: LookLights(s: s, colors: colors)
         case .wall: LookWall(s: s, colors: colors)
-        case .ridges: LookRidges(s: s, colors: colors)
-        case .city: LookCity(s: s, colors: colors)
         case .words: LookWords(s: s, colors: colors, preview: preview)
-        case .needles: LookNeedles(s: s)
+        case .letters: LookLetters(s: s, colors: colors)
         }
     }
 }

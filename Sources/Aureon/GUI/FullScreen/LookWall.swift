@@ -3,7 +3,7 @@ import AppKit
 import Combine
 import QuartzCore
 
-// Cover wall: the library's covers drifting past, each lit by its own part of the music, with the playing cover in front.
+// Cover wall: the library's covers drifting past, lit and lifted by a wave on each beat, with the playing cover in front.
 
 private struct WallPicture: @unchecked Sendable {
     var album: String
@@ -157,11 +157,7 @@ private let wallHigh = 760.0
 
 private struct WallSquare {
     var image: CGImage
-    var x, y, v, ring: Double
-}
-
-private struct WallRing {
-    var radius, power: Double
+    var x, y, v: Double
 }
 
 private func smooth(_ x: Double) -> Double {
@@ -195,18 +191,17 @@ struct LookWall: View {
             let scale: CGFloat = size.height / 900
             let width: Double = Double(size.width / max(0.001, scale))
             g.scaleBy(x: scale, y: scale)
-            let rings = self.rings(now)
+            let beats = self.beats(now)
             if !wall.isEmpty {
                 var w = g
                 // the wall comes in gently once its covers are read
                 w.opacity = smooth((now - (st.appeared ?? now)) / 1.0)
                 if s.still || m.status.state != .playing { w.opacity = 1 }
-                ripples(w, rings: rings, width: width)
                 // the fuller wall fades in over the first one
                 let fuller: Double = s.still ? 1 : smooth((now - st.swapped) / 1.2)
-                if fuller < 1 && !oldWall.isEmpty { tiles(w, rings: rings, wall: oldWall, covers: old, width: width) }
+                if fuller < 1 && !oldWall.isEmpty { tiles(w, beats: beats, wall: oldWall, covers: old, width: width) }
                 if !oldWall.isEmpty { w.opacity *= fuller }
-                tiles(w, rings: rings, wall: wall, covers: covers, width: width)
+                tiles(w, beats: beats, wall: wall, covers: covers, width: width)
             } else if st.cover != nil {
                 // no wall: the cover's colours fill the screen
                 let centre = CGPoint(x: width / 2, y: wallHigh / 2)
@@ -220,27 +215,11 @@ struct LookWall: View {
         .onChangeCompat(of: store.covers.isEmpty) { _, empty in if empty { store.load(m) } }
     }
 
-    private func rings(_ now: Double) -> [WallRing] {
-        if s.still { return [] }
-        return state.v.sound.beats.map { beat -> WallRing in
-            let age: Double = now - beat.at
-            let power: Double = beat.power * min(1, age * 12) * max(0, 1 - age / 1.15)
-            return WallRing(radius: 150 + age * 760, power: power)
-        }
+    private func beats(_ now: Double) -> [(age: Double, power: Double)] {
+        state.v.sound.beats.map { (age: now - $0.at, power: FullScreenWall.force($0.power)) }
     }
 
-    private func ripples(_ g: GraphicsContext, rings: [WallRing], width: Double) {
-        let light: RGB = colors.b.mixed(with: RGB(1, 1, 1), 0.3)
-        let centre = CGPoint(x: width / 2, y: wallHigh / 2)
-        for ring in rings where ring.power > 0 {
-            let stops: [Gradient.Stop] = [.init(color: colors.b.color.opacity(0), location: 0), .init(color: light.color.opacity(0.55 * ring.power), location: 0.5),
-                                          .init(color: colors.b.color.opacity(0), location: 1)]
-            g.fill(Path(CGRect(x: 0, y: 0, width: width, height: wallHigh)),
-                   with: .radialGradient(Gradient(stops: stops), center: centre, startRadius: max(0, ring.radius - 120), endRadius: ring.radius + 120))
-        }
-    }
-
-    private func tiles(_ g: GraphicsContext, rings: [WallRing], wall: [Int], covers: [WallPicture], width: Double) {
+    private func tiles(_ g: GraphicsContext, beats: [(age: Double, power: Double)], wall: [Int], covers: [WallPicture], width: Double) {
         let sound = state.v.sound
         let rows = FullScreenWall.rows(wall.count)
         let step: Double = wallHigh / Double(rows)
@@ -260,28 +239,18 @@ struct LookWall: View {
                 if x < -step || x > width + step { continue }
                 let y: Double = cy + (rowY - cy) * swell
                 let which = FullScreenWall.cover(col: col, row: row, count: wall.count)
-                let v: Double
-                if s.still {
-                    v = min(1, max(0, (sound.level - 0.2) * 0.9))
-                } else {
-                    let band = (which * 7 % 16) * 3
-                    let heard: Double = (sound.peaks[band] + sound.peaks[band + 1] + sound.peaks[band + 2]) / 3
-                    v = min(1, max(0, (heard - 0.12) / 0.36))
-                }
-                let far: Double = hypot(x - cx, y - cy)
-                var lift: Double = 0
-                for ring in rings {
-                    let d: Double = (far - ring.radius) / 110
-                    lift = max(lift, ring.power * exp(-d * d))
-                }
-                list.append(WallSquare(image: covers[wall[which]].image, x: x, y: y, v: v, ring: lift))
+                let force: Double = FullScreenWall.force(sound.level)
+                var v: Double = s.still ? force * 0.5 : FullScreenWall.wave(far: hypot(x - cx, y - cy), beats: beats, force: force)
+                // tiles beside the playing cover sink back, which leaves room for its light
+                let out: Double = max(0, abs(x - cx) - 210), over: Double = max(0, abs(y - cy) - 210)
+                v *= smooth((hypot(out, over) - 10) / 170)
+                list.append(WallSquare(image: covers[wall[which]].image, x: x, y: y, v: v))
             }
         }
         // loud ones stand over their neighbours
         list.sort { $0.v < $1.v }
         for t in list {
-            let grown: Double = s.still ? 0.94 : 0.78 + 0.27 * t.v
-            let side: Double = tile * swell * (grown + 0.05 * t.ring)
+            let side: Double = tile * swell * (0.82 + 0.26 * t.v)
             let rect = CGRect(x: t.x - side / 2, y: t.y - side / 2, width: side, height: side)
             if let shade = wallShade {
                 let spread: Double = side * 256 / 176
@@ -293,7 +262,7 @@ struct LookWall: View {
             var clipped = g
             clipped.clip(to: shape)
             clipped.draw(Image(decorative: t.image, scale: 1), in: rect)
-            let dark: Double = 0.76 * pow(1 - t.v, 1.5) * (1 - 0.75 * t.ring)
+            let dark: Double = 0.8 * pow(1 - t.v, 1.4)
             g.fill(shape, with: .color(wallGround.opacity(dark)))
         }
     }

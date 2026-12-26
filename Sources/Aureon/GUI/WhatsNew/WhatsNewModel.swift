@@ -16,7 +16,7 @@ final class WhatsNewModel: ObservableObject {
     /// One list per major.minor.
     nonisolated static let news: [String: [WhatsNewItem]] = [
         "1.1": [
-            WhatsNewItem(symbol: "arrow.up.left.and.arrow.down.right", name: "Full screen", line: "Your music fills the display. The button is in the player bar."),
+            WhatsNewItem(symbol: "play.display", name: "Full screen", line: "Your music fills the display. The button is in the player bar."),
             WhatsNewItem(symbol: "text.badge.plus", name: "Playlist import", line: "Paste a Spotify or Apple Music link and get the missing songs too."),
             WhatsNewItem(symbol: "quote.bubble", name: "Lyrics", line: "Big on the full screen, in the size you choose."),
             WhatsNewItem(symbol: "list.bullet", name: "Queue", line: "Still there after you quit."),

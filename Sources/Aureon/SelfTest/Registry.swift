@@ -238,12 +238,13 @@ func extraTests() -> [(String, TestFn)] {
     let wn = WhatsNewTests(); t += [("whatsnew.due", wn.shownOncePerVersionWithNews), ("whatsnew.list", wn.theListIsThere)]
     let fs = FullScreenTests()
     t += [("fullscreen.idle", fs.startsByItselfOnlyWhenNothingIsInTheWay), ("fullscreen.awake", fs.onlyOtherAppsKeepItAway),
-          ("fullscreen.rotate", fs.changingLooksVisitsEveryOne), ("fullscreen.bands", fs.theSpectrumBecomesFortyEightBands),
-          ("fullscreen.prefs", fs.whatIsRememberedHasDefaults), ("fullscreen.needle", fs.theNeedleFollowsTheDial),
-          ("fullscreen.words", fs.bigWordsFallBackToTheSongName), ("fullscreen.fit", fs.longLinesBreakIntoAtMostFourRows),
+          ("fullscreen.bands", fs.theSpectrumBecomesFortyEightBands),
+          ("fullscreen.prefs", fs.whatIsRememberedHasDefaults),
+          ("fullscreen.words", fs.lyricsFallBackToTheSongName), ("fullscreen.fit", fs.longLinesBreakIntoAtMostFourRows),
           ("fullscreen.bar", fs.theBarStaysWhileItIsInUse),
           ("fullscreen.halo", fs.theLightTakesTheColoursOfTheEdges),
           ("fullscreen.wall", fs.theWallNeverRepeatsNearby), ("fullscreen.playing", fs.thePlayingAlbumIsNotATile),
-          ("fullscreen.ridges", fs.ridgesStandUpWithTheMusic), ("fullscreen.history", fs.theLandRemembersOnlyWhatShows)]
+          ("fullscreen.fades", fs.aNewLineReadsWhenItIsSung), ("fullscreen.sizes", fs.smallerLyricsBreakAgain),
+          ("fullscreen.letters", fs.lettersBreakAnyTitle), ("fullscreen.wave", fs.theWaveRollsOutFromTheCentre)]
     return t
 }

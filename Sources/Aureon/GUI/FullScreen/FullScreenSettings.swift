@@ -7,14 +7,22 @@ struct FullScreenSettings: View {
     @AppStorage(FullScreenPrefs.lookKey) private var lookID = FullScreenLook.lights.rawValue
     @AppStorage(FullScreenPrefs.idleKey) private var idle = 0
     @AppStorage(FullScreenPrefs.nameKey) private var showName = true
-    @AppStorage(FullScreenPrefs.rotateKey) private var rotate = false
+    @AppStorage(FullScreenPrefs.lyricsSizeKey) private var lyricsSize = FullScreenWords.Size.large.rawValue
     @ObservedObject private var screen = FullScreenController.shared
     @StateObject private var shown = Box(false)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
                 ForEach(FullScreenLook.allCases) { tile($0) }
+            }
+            if FullScreenPrefs.look(lookID) == .words {
+                HStack(spacing: 12) {
+                    Text("Text size").font(Typo.sans(14, .medium))
+                    Spacer(minLength: 8)
+                    SegmentedChoice(selection: $lyricsSize, items: FullScreenWords.Size.allCases.map(\.rawValue), label: { FullScreenPrefs.lyricsSize($0).title }, singleLine: true)
+                        .frame(maxWidth: 300).accessibilityElement(children: .contain).accessibilityLabel("Text size")
+                }
             }
             Rule()
             HStack(spacing: 12) {
@@ -28,8 +36,6 @@ struct FullScreenSettings: View {
             }
             Rule()
             row("Show song name", $showName)
-            Rule()
-            row("Change look with each song", $rotate)
             Button("Open full screen") { FullScreenController.shared.open() }.buttonStyle(.solid)
         }
         .onAppear { shown.v = true; m.fullScreenPreview = true }
