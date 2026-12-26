@@ -791,6 +791,8 @@ struct SongList: View {
     var sortHeader = false
     /// Set when the list is a playlist: adds "Remove from Playlist" to the context menu.
     var playlistID: String? = nil
+    /// Songs a playlist still waits for, by how many of its songs stand before them.
+    var coming: [Int: [PlaylistComing.Slot]] = [:]
     /// The letter groups are expensive for a big library: computed once per list, not on every redraw (the player state redraws this view often).
     @StateObject private var groups = Box<(key: Int, value: [(letter: String, items: [TrackDTO])])?>(nil)
     @StateObject private var width = Box<CGFloat>(1000)
@@ -820,12 +822,20 @@ struct SongList: View {
                         ForEach(Array(g.items.enumerated()), id: \.element.id) { i, t in row(t, shown: i, at: nil, playingPath: nowPath, cols) }
                     }
                 } else {
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in row(t, shown: i, at: i, playingPath: nowPath, cols) }
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                        waiting(i)
+                        row(t, shown: i, at: i, playingPath: nowPath, cols)
+                    }
+                    waiting(tracks.count)
                 }
-                if tracks.isEmpty { Text("No songs").foregroundStyle(Brand.inkSecondary).padding(.top, 40) }
+                if tracks.isEmpty, coming.isEmpty { Text("No songs").foregroundStyle(Brand.inkSecondary).padding(.top, 40) }
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { w in if sortHeader { width.v = w } }
+    }
+
+    private func waiting(_ before: Int) -> some View {
+        ForEach(coming[before] ?? []) { PlaylistComing(slot: $0) }
     }
 
     @ViewBuilder private func row(_ t: TrackDTO, shown i: Int, at known: Int?, playingPath: String?, _ columns: [SongColumn]) -> some View {

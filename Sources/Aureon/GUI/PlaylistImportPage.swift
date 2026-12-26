@@ -11,7 +11,8 @@ enum ImportFilter { case all, check, missing }
 final class PlaylistImportModel: ObservableObject {
     static let shared = PlaylistImportModel()
 
-    struct Entry { var result: ImportResult; let from: String }
+    /// `made` is the playlist this became.
+    struct Entry { var result: ImportResult; let from: String; var made: String? = nil }
     private struct Source { var playlist: ImportedPlaylist; var from: String; var hits: [Int: TrackDTO] }
     private struct Shelved { let revision: Int64; let index: PlaylistImport.Index; let byPath: [String: TrackDTO] }
     private struct Matched { var entries: [Entry]; var tracks: [String: TrackDTO]; var releases: [String: ReleaseDTO]; var library: Shelved }
@@ -21,22 +22,48 @@ final class PlaylistImportModel: ObservableObject {
     @Published var filter = ImportFilter.all
     @Published private(set) var busy: String?
     @Published var error: String?
-    /// The playlist whose missing songs the page shows instead of a file.
-    @Published var watching: String?
+    /// A playlist opened from its own page, shown in place of the file.
+    @Published var shown: Entry?
     private(set) var tracks: [String: TrackDTO] = [:]
     private(set) var releases: [String: ReleaseDTO] = [:]
     private var library: Shelved?
     private var run = 0
     private var fetching: Task<Void, Never>?
 
-    var entry: Entry? { entries.indices.contains(current) ? entries[current] : nil }
+    var entry: Entry? { shown ?? (entries.indices.contains(current) ? entries[current] : nil) }
+
+    /// Shows a playlist that still waits for songs, also after a restart.
+    func show(playlist id: String, name: String, store: LibraryStore?) {
+        if let i = entries.firstIndex(where: { $0.made == id }) { shown = nil; current = i; filter = .all; return }
+        guard let store, let fill = FillStoreAdapter(store).fills()[id] else { return }
+        learn(fill.lines.compactMap { $0 }, store: store)
+        let waiting = Dictionary(fill.songs.map { ($0.at, $0) }, uniquingKeysWith: { a, _ in a })
+        let lines = fill.lines.enumerated().map { i, path -> ImportResult.Line in
+            if let s = waiting[i] { return .init(song: ImportedSong(title: s.title, artist: s.artist, album: s.album, seconds: s.seconds), status: .missing, path: nil) }
+            guard let path, let t = tracks[path] else { return .init(song: ImportedSong(title: ""), status: .exact, path: nil) }
+            return .init(song: ImportedSong(title: t.title, artist: t.artistLine), status: .exact, path: path)
+        }
+        filter = .all
+        shown = Entry(result: ImportResult(name: name, lines: lines), from: "", made: id)
+    }
+
+    /// Songs and albums for files the matching did not see.
+    func learn(_ paths: [String], store: LibraryStore?) {
+        guard let store else { return }
+        for (path, t) in store.tracks(paths: paths.filter { tracks[$0] == nil }) {
+            tracks[path] = t
+            if let id = t.releaseID, releases[id] == nil { releases[id] = store.release(id: id) }
+        }
+    }
+
+    func made(_ playlist: String) { if entries.indices.contains(current) { entries[current].made = playlist } }
 
     func load(_ urls: [URL], pasted: String? = nil, store: LibraryStore?) {
         guard let store else { error = "The library could not be opened."; return }
         fetching?.cancel(); fetching = nil
         run += 1
         let turn = run
-        error = nil; watching = nil
+        error = nil; shown = nil
         if urls.isEmpty, let pasted, let links = PlaylistLinks.links(in: pasted) { follow(links, store: store, turn: turn); return }
         busy = "Reading the file…"
         Task {
@@ -174,7 +201,9 @@ struct PlaylistImportPage: View {
     @EnvironmentObject var m: PlayerModel
     @ObservedObject private var model = PlaylistImportModel.shared
     @ObservedObject private var nav = AddonNav.shared
+    @ObservedObject private var fill = PlaylistFillModel.shared
     @StateObject private var dropping = Box(false)
+    @StateObject private var typed = Box("")
 
     static let works = "Spotify data export or CSV, Apple Music and iTunes library XML, CSV, M3U, a Spotify or Apple Music link, or a pasted list of “Artist - Title” lines."
 
@@ -208,16 +237,15 @@ struct PlaylistImportPage: View {
         } isTargeted: { dropping.v = $0 }
         .onAppear { takeFile() }
         .onChangeCompat(of: nav.importFile) { takeFile() }
-        .onDisappear { model.leave(); model.watching = nil }
+        .onChangeCompat(of: fill.arrived) { model.learn(fill.arrived.values.flatMap(\.values), store: m.library.store) }
+        .onDisappear { model.leave(); model.shown = nil }
     }
 
     @ViewBuilder private func content(width: CGFloat) -> some View {
-        if let id = model.watching {
-            PlaylistFillView(playlist: id) { model.watching = nil; AddonNav.shared.page = nil }
-        } else if let entry = model.entry {
+        if let entry = model.entry {
             if width < 860 {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) { summary(entry); status; filters(entry); songs(entry, narrow: true); strip }
+                    VStack(alignment: .leading, spacing: 18) { summary(entry); status; card(entry, narrow: true, scrolls: false); strip }
                         .padding(20)
                 }
             } else {
@@ -225,8 +253,7 @@ struct PlaylistImportPage: View {
                     ScrollView { summary(entry).padding(.vertical, 28) }.frame(width: 300)
                     VStack(alignment: .leading, spacing: 14) {
                         status
-                        filters(entry)
-                        ScrollView { songs(entry, narrow: width < 1000) }
+                        card(entry, narrow: width < 1000, scrolls: true)
                         strip
                     }
                     .padding(.vertical, 28)
@@ -236,6 +263,16 @@ struct PlaylistImportPage: View {
         } else {
             empty
         }
+    }
+
+    private func card(_ entry: PlaylistImportModel.Entry, narrow: Bool, scrolls: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let id = entry.made { ImportProgress(playlist: id, songs: shownLines(entry).count) }
+            filters(entry)
+            if scrolls { ScrollView { songs(entry, narrow: narrow) } } else { songs(entry, narrow: narrow) }
+        }
+        .padding(22)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Brand.panel2.opacity(0.35)))
     }
 
     @ViewBuilder private var status: some View {
@@ -252,6 +289,7 @@ struct PlaylistImportPage: View {
                 Text("Drop a playlist file here").font(Typo.serif(22, .medium)).foregroundStyle(Brand.ink)
                 Text(Self.works).font(Typo.sans(14)).foregroundStyle(Brand.inkSecondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) { chooseButton.buttonStyle(.solid); pasteButton.buttonStyle(.rule) }
+                linkField
                 status
             }
             .padding(36).frame(maxWidth: 620)
@@ -259,6 +297,25 @@ struct PlaylistImportPage: View {
             .padding(28).frame(maxWidth: .infinity)
         }
         .overlay(alignment: .topTrailing) { closeButton.padding(16) }
+    }
+
+    private var linkField: some View {
+        HStack(spacing: 8) {
+            TextField("Paste a Spotify or Apple Music link", text: $typed.v)
+                .textFieldStyle(.plain).font(Typo.sans(14)).foregroundStyle(Brand.ink)
+                .padding(.horizontal, 16).frame(height: Metrics.pillHeight)
+                .background(Capsule().fill(Brand.panel2))
+                .onSubmit { follow(typed.v) }
+                // a link that arrives in one piece was pasted, and starts by itself
+                .onChangeCompat(of: typed.v) { old, new in if new.count - old.count > 8, PlaylistLinks.links(in: new) != nil { follow(new) } }
+            Button("Import") { follow(typed.v) }.buttonStyle(.rule).disabled(typed.v.isEmpty || model.busy != nil)
+        }
+    }
+
+    private func follow(_ text: String) {
+        guard model.busy == nil, !text.isEmpty else { return }
+        guard PlaylistLinks.links(in: text) != nil else { model.error = "That is not a Spotify or Apple Music link."; return }
+        model.load([], pasted: text, store: m.library.store)
     }
 
     private var closeButton: some View {
@@ -295,30 +352,52 @@ struct PlaylistImportPage: View {
     // MARK: the playlist
 
     private func summary(_ entry: PlaylistImportModel.Entry) -> some View {
-        let result = entry.result, total = result.lines.count, ready = result.paths.count
-        return VStack(alignment: .leading, spacing: 0) {
-            ImportCollage(releases: covers(result))
-            if model.entries.count > 1 { playlistMenu.padding(.top, 16) }
-            TextField("Playlist name", text: name).textFieldStyle(.plain).font(Typo.serif(34, .medium)).foregroundStyle(Brand.ink)
-                .padding(.top, model.entries.count > 1 ? 6 : 20).accessibilityLabel("Playlist name").help("The name the new playlist will have")
-            Text("\(total) song\(total == 1 ? "" : "s"), from \(entry.from)").font(Typo.sans(14.5)).foregroundStyle(Brand.inkSecondary).padding(.top, 4)
-            ImportTotals(result: result).padding(.top, 20)
-            if !result.missing.isEmpty {
-                Button("Save the missing list") { saveMissing(result) }.buttonStyle(.rule).controlSize(.small).padding(.top, 8)
-                    .help("Save the songs that were not found as a CSV file")
-            }
-            let gone = !result.missing.isEmpty
-            Button { make(result, download: gone) } label: {
-                Text(gone ? "Import and download missing" : "Make playlist with \(ready) song\(ready == 1 ? "" : "s")").font(Typo.sans(15, .medium)).frame(maxWidth: .infinity, minHeight: 46)
-            }
-            .buttonStyle(.solid).disabled((ready == 0 && !gone) || model.busy != nil).padding(.top, 16)
-            .help(gone ? "Make the playlist and get the missing songs from Soulseek" : ready == 0 ? "No songs to put in a playlist" : "Make the playlist and open it")
-            if gone {
-                Button("Import only") { make(result, download: false) }.buttonStyle(.rule).disabled(model.busy != nil).padding(.top, 8)
-                    .help("Make the playlist now and get the missing songs later")
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            ImportCollage(releases: covers(entry.result))
+            if model.shown == nil, model.entries.count > 1 { playlistMenu.padding(.top, 16) }
+            title(entry)
+            Text(subtitle(entry)).font(Typo.sans(14.5)).foregroundStyle(Brand.inkSecondary).padding(.top, 4)
+            if let id = entry.made { opened(id) } else { offers(entry.result) }
         }
         .frame(maxWidth: 300, alignment: .leading)
+    }
+
+    @ViewBuilder private func title(_ entry: PlaylistImportModel.Entry) -> some View {
+        if entry.made == nil {
+            TextField("Playlist name", text: name).textFieldStyle(.plain).font(Typo.serif(34, .medium)).foregroundStyle(Brand.ink)
+                .padding(.top, 20).accessibilityLabel("Playlist name").help("The name the new playlist will have")
+        } else {
+            Text(entry.result.name).font(Typo.serif(34, .medium)).foregroundStyle(Brand.ink).lineLimit(2).padding(.top, 20)
+        }
+    }
+
+    private func subtitle(_ entry: PlaylistImportModel.Entry) -> String {
+        let n = shownLines(entry).count
+        return "\(n) song\(n == 1 ? "" : "s")" + (entry.from.isEmpty ? "" : ", from \(entry.from)")
+    }
+
+    @ViewBuilder private func offers(_ result: ImportResult) -> some View {
+        let ready = result.paths.count, gone = !result.missing.isEmpty
+        Button { make(result, download: gone) } label: {
+            Text(gone ? "Import and download missing" : "Make playlist with \(ready) song\(ready == 1 ? "" : "s")").font(Typo.sans(15, .medium)).frame(maxWidth: .infinity, minHeight: 46)
+        }
+        .buttonStyle(.solid).disabled((ready == 0 && !gone) || model.busy != nil).padding(.top, 20)
+        .help(gone ? "Make the playlist and get the missing songs from Soulseek" : ready == 0 ? "No songs to put in a playlist" : "Make the playlist and open it")
+        if gone {
+            Button { make(result, download: false) } label: {
+                Text("Import only").font(Typo.sans(14, .medium)).foregroundStyle(Brand.inkSecondary).frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(model.busy != nil).padding(.top, 6)
+            .help("Make the playlist now and get the missing songs later")
+            Button("Save the missing list") { saveMissing(result) }.buttonStyle(.rule).controlSize(.small).frame(maxWidth: .infinity).padding(.top, 6)
+                .help("Save the songs that were not found as a CSV file")
+        }
+    }
+
+    @ViewBuilder private func opened(_ id: String) -> some View {
+        Button { open(id) } label: { Text("Open playlist").font(Typo.sans(15, .medium)).frame(maxWidth: .infinity, minHeight: 46) }
+            .buttonStyle(.solid).padding(.top, 20)
+        ImportSignIn(playlist: id).padding(.top, 12)
     }
 
     private var playlistMenu: some View {
@@ -338,20 +417,36 @@ struct PlaylistImportPage: View {
     private func covers(_ result: ImportResult) -> [ReleaseDTO] {
         var out: [ReleaseDTO] = [], seen = Set<String>()
         for line in result.lines {
-            if let r = model.release(line.path), seen.insert(r.id).inserted { out.append(r); if out.count == 9 { break } }
+            if let r = model.release(line.path), seen.insert(r.id).inserted { out.append(r); if out.count == 4 { break } }
         }
         return out
     }
 
     // MARK: the songs
 
+    private func shownLines(_ entry: PlaylistImportModel.Entry) -> [Int] {
+        entry.result.lines.indices.filter { !entry.result.lines[$0].song.title.isEmpty }
+    }
+
+    /// Still not in the library, counting what arrived since the playlist was made.
+    private func gone(_ line: ImportResult.Line, made: String?) -> Bool {
+        line.status == .missing && arrival(line, made: made) == nil
+    }
+
+    private func arrival(_ line: ImportResult.Line, made: String?) -> String? {
+        made.flatMap { fill.arrived[$0]?[key(line.song)] }
+    }
+
+    private func key(_ s: ImportedSong) -> String { FillSong(title: s.title, artist: s.artist, at: 0).key }
+
     private func filters(_ entry: PlaylistImportModel.Entry) -> some View {
         let lines = entry.result.lines
         let check = lines.filter { $0.status == .likely || $0.status == .otherVersion }.count
+        let missing = lines.filter { gone($0, made: entry.made) }.count
         return HStack(spacing: 4) {
             pill("All", .all)
             pill("To check, \(check)", .check)
-            pill("Not found, \(entry.result.count(.missing))", .missing)
+            pill("Not found, \(missing)", .missing)
             Spacer(minLength: 0)
             closeButton
         }
@@ -370,20 +465,28 @@ struct PlaylistImportPage: View {
 
     private func songs(_ entry: PlaylistImportModel.Entry, narrow: Bool) -> some View {
         let lines = entry.result.lines, filter = model.filter
-        let shown = lines.indices.filter { i in
+        let shown = shownLines(entry).filter { i in
             switch filter {
             case .all: return true
             case .check: return lines[i].status == .likely || lines[i].status == .otherVersion
-            case .missing: return lines[i].status == .missing
+            case .missing: return gone(lines[i], made: entry.made)
             }
         }
+        let rows = entry.made.flatMap { fill.cards[$0]?.rows } ?? []
+        let live = Dictionary(rows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         return LazyVStack(spacing: 0) {
-            ForEach(shown, id: \.self) { i in
-                ImportRow(line: lines[i], note: note(lines[i]), release: model.release(lines[i].path), narrow: narrow, store: m.library.store,
-                          pick: { model.pick($0, line: i, store: m.library.store) }, find: { find(lines[i].song) })
-            }
+            ForEach(shown, id: \.self) { i in row(entry, i, live: live, narrow: narrow) }
         }
         .id(model.current)
+    }
+
+    private func row(_ entry: PlaylistImportModel.Entry, _ i: Int, live: [String: PlaylistFillModel.Row], narrow: Bool) -> some View {
+        let line = entry.result.lines[i]
+        let path = line.path ?? arrival(line, made: entry.made)
+        let waiting = entry.made != nil && path == nil && line.status == .missing ? live[key(line.song)] : nil
+        return ImportRow(number: i + 1, line: line, note: note(line), release: model.release(path), narrow: narrow, made: entry.made, live: waiting,
+                         arrived: line.path == nil && path != nil, store: m.library.store,
+                         pick: { model.pick($0, line: i, store: m.library.store) }, find: { find(line.song) })
     }
 
     private func note(_ line: ImportResult.Line) -> String {
@@ -446,12 +549,14 @@ struct PlaylistImportPage: View {
             model.error = "The playlist could not be created."
             return
         }
-        if !result.missing.isEmpty {
-            PlaylistFillModel.shared.add(PlaylistFill.make(result.lines.map { ($0.song, $0.path, $0.status == .missing) }, on: download), playlist: made.id)
-            if download { model.watching = made.id; return }
-        }
+        guard !result.missing.isEmpty else { open(made.id); return }
+        model.made(made.id)
+        PlaylistFillModel.shared.add(PlaylistFill.make(result.lines.map { ($0.song, $0.path, $0.status == .missing) }, on: download), playlist: made.id)
+    }
+
+    private func open(_ id: String) {
         m.go(.tab(.playlists))
-        m.collections.open(made.id)
+        m.collections.open(id)
         AddonNav.shared.page = nil
     }
 
@@ -491,11 +596,11 @@ private struct ImportCollage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(0..<3, id: \.self) { row in
-                HStack(spacing: 0) { ForEach(0..<3, id: \.self) { column in cell(row * 3 + column) } }
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 0) { ForEach(0..<2, id: \.self) { column in cell(row * 2 + column) } }
             }
         }
-        .frame(width: 225, height: 225)
+        .frame(width: 260, height: 260)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityHidden(true)
     }
@@ -503,59 +608,119 @@ private struct ImportCollage: View {
     @ViewBuilder private func cell(_ i: Int) -> some View {
         if i < releases.count {
             CoverView(image: art.info[releases[i].id]?.image, palette: .neutral, corner: 0)
-                .frame(width: 75, height: 75)
+                .frame(width: 130, height: 130)
                 .onAppear { art.load(releases[i]) }
         } else {
-            Brand.panel2.frame(width: 75, height: 75)
+            Image(systemName: "music.note").font(Typo.sans(28)).foregroundStyle(Brand.inkSecondary)
+                .frame(width: 130, height: 130).background(Brand.panel2)
         }
     }
 }
 
-/// The proportion bar and the four counts.
-private struct ImportTotals: View {
-    let result: ImportResult
-
-    private var parts: [(name: String, tint: RGB, n: Int)] {
-        func kept(_ s: ImportResult.Status) -> Int { result.lines.filter { $0.status == s && $0.path != nil }.count }
-        return [("In your library", ImportTint.exact, kept(.exact)), ("Likely match", ImportTint.likely, kept(.likely)),
-                ("Another version", ImportTint.other, kept(.otherVersion)), ("Not found", ImportTint.missing, result.count(.missing))]
-    }
+/// How far the missing songs are, with Pause and Resume.
+private struct ImportProgress: View {
+    let playlist: String
+    let songs: Int
+    @ObservedObject var fill = PlaylistFillModel.shared
 
     var body: some View {
-        let all = parts
-        return VStack(spacing: 0) {
-            bar(all).frame(height: 14).clipShape(Capsule()).padding(.bottom, 10).accessibilityHidden(true)
-            ForEach(all.indices, id: \.self) { i in
-                HStack(spacing: 11) {
-                    Circle().fill(all[i].tint.color).frame(width: 12, height: 12)
-                    Text(all[i].name).font(Typo.sans(14.5)).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(all[i].n)").font(Typo.sans(14.5, .medium)).monospacedDigit()
-                }
-                .foregroundStyle(Brand.ink).frame(minHeight: 36)
-                .accessibilityElement(children: .combine)
+        let card = fill.cards[playlist]
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text(card?.line ?? "All \(songs) songs ready").font(Typo.sans(20, .medium)).foregroundStyle(Brand.ink)
+                Spacer(minLength: 0)
+                if let card { FillPauseButton(playlist: playlist, on: card.on) }
             }
+            ImportBar(value: card.map { Double($0.ready) / Double(max(1, $0.total)) } ?? 1).frame(height: 6)
         }
     }
+}
 
-    private func bar(_ all: [(name: String, tint: RGB, n: Int)]) -> some View {
-        let used = all.filter { $0.n > 0 }
-        let total = used.reduce(0) { $0 + $1.n }
-        return GeometryReader { g in
-            let room = g.size.width - CGFloat(max(0, used.count - 1)) * 3
-            HStack(spacing: 3) {
-                ForEach(used.indices, id: \.self) { i in
-                    used[i].tint.color.frame(width: max(0, room * CGFloat(used[i].n) / CGFloat(max(1, total))))
-                }
+struct FillPauseButton: View {
+    let playlist: String
+    let on: Bool
+
+    var body: some View {
+        RuleButton(title: on ? "Pause" : "Resume", symbol: on ? "pause.fill" : "play.fill") { PlaylistFillModel.shared.setOn(!on, playlist: playlist) }
+            .help(on ? "Start no more downloads for this playlist" : "Download the missing songs")
+    }
+}
+
+private struct ImportBar: View {
+    let value: Double
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Brand.ink.opacity(0.1))
+                Capsule().fill(Brand.accent).frame(width: g.size.width * CGFloat(min(1, max(0, value))))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Where a song still to come stands.
+struct FillStateView: View {
+    let playlist: String
+    let row: PlaylistFillModel.Row
+
+    var body: some View {
+        if let percent = row.percent {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(row.state).font(Typo.sans(12.5)).monospacedDigit().foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.8)
+                ImportBar(value: Double(percent) / 100).frame(height: 4)
+            }
+            .frame(width: 200)
+        } else if row.lost {
+            HStack(spacing: 8) {
+                FillTag(text: row.state, tint: ImportTint.missing)
+                RuleButton(title: "Try again") { PlaylistFillModel.shared.retry(playlist: playlist, at: row.id) }
+            }
+        } else {
+            FillTag(text: row.state)
+        }
+    }
+}
+
+private struct FillTag: View {
+    let text: String
+    var tint: RGB? = nil
+
+    var body: some View {
+        Text(text).font(Typo.sans(13, .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(tint.map(ImportTint.text) ?? Brand.inkSecondary)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(Capsule().fill(tint.map { $0.color.opacity(0.2) } ?? Brand.panel2))
+    }
+}
+
+/// Shown while songs wait and Soulseek is not there to give them.
+private struct ImportSignIn: View {
+    let playlist: String
+    @ObservedObject var fill = PlaylistFillModel.shared
+    @ObservedObject var slsk = SoulseekModel.shared
+    @EnvironmentObject var m: PlayerModel
+
+    var body: some View {
+        if fill.cards[playlist] != nil, !slsk.isConnected {
+            VStack(alignment: .leading, spacing: 8) {
+                Note(text: "Sign in to Soulseek to get the missing songs.", color: Brand.caution)
+                Button("Open Soulseek") { slsk.page = .connection; AddonNav.shared.page = nil; m.go(.tab(.soulseek)) }.buttonStyle(.rule).controlSize(.small)
             }
         }
     }
 }
 
 private struct ImportRow: View {
+    let number: Int
     let line: ImportResult.Line
     let note: String
     let release: ReleaseDTO?
     let narrow: Bool
+    let made: String?
+    let live: PlaylistFillModel.Row?
+    let arrived: Bool
     let store: LibraryStore?
     let pick: (TrackDTO?) -> Void
     let find: () -> Void
@@ -565,14 +730,14 @@ private struct ImportRow: View {
     var body: some View {
         let scale = max(1, CGFloat(Look.current.textScale))
         return HStack(spacing: narrow ? 10 : 16) {
+            Text("\(number)").font(Typo.sans(13)).monospacedDigit().foregroundStyle(Brand.inkSecondary).frame(width: 30 * scale)
             cover
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.song.title).font(Typo.sans(15, .medium)).foregroundStyle(Brand.ink).lineLimit(1)
                 Text(line.song.artist).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            badge.frame(width: (narrow ? 150 : 200) * scale, alignment: .leading)
-            action.frame(width: 70 * scale, alignment: .trailing)
+            state.fixedSize()
         }
         .frame(height: 60 * scale)
         .overlay(alignment: .top) { Brand.rule.frame(height: 1) }
@@ -593,29 +758,34 @@ private struct ImportRow: View {
         }
     }
 
-    private var badge: some View {
-        let tint = ImportTint.of(line.status)
-        return Text(note).font(Typo.sans(13, .medium)).foregroundStyle(ImportTint.text(tint)).lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(Capsule().fill(tint.color.opacity(0.2)))
+    @ViewBuilder private var state: some View {
+        if let made {
+            if let live { FillStateView(playlist: made, row: live) }
+            else if line.status == .missing && !arrived { FillTag(text: "Missing", tint: ImportTint.missing) }
+            else if line.path == nil && !arrived { FillTag(text: "Left out") }
+            else { FillTag(text: "In library", tint: ImportTint.exact) }
+        } else {
+            before
+        }
     }
 
-    @ViewBuilder private var action: some View {
+    @ViewBuilder private var before: some View {
         if line.status == .missing {
-            Button(action: find) {
-                Text("Find it").font(Typo.sans(13, .medium)).lineLimit(1).foregroundStyle(Brand.sheet)
-                    .padding(.horizontal, 12).frame(minHeight: 34)
-                    .background(Capsule().fill(Brand.ink)).contentShape(Capsule())
+            HStack(spacing: 8) {
+                FillTag(text: "Missing", tint: ImportTint.missing)
+                RuleButton(title: "Find it", action: find).help("Search for this song on Soulseek").accessibilityLabel("Find \(line.song.title) on Soulseek")
+            }
+        } else if line.status == .exact, line.path != nil {
+            FillTag(text: "In library", tint: ImportTint.exact)
+        } else {
+            Button { changing.v = true } label: {
+                FillTag(text: line.path == nil ? "Left out" : "Check", tint: line.path == nil ? nil : ImportTint.of(line.status))
             }
             .buttonStyle(.plain)
-            .help("Search for this song on Soulseek").accessibilityLabel("Find \(line.song.title) on Soulseek")
-        } else if line.status != .exact {
-            Button { changing.v = true } label: { Text("Change").font(Typo.sans(13, .medium)).foregroundStyle(Brand.accentText) }
-                .buttonStyle(.plain)
-                .help("Pick another song or leave it out").accessibilityLabel("Change the match for \(line.song.title)")
-                .popover(isPresented: $changing.v, arrowEdge: .leading) {
-                    ImportPicker(title: line.song.title, store: store) { changing.v = false; pick($0) }
-                }
+            .help(note + ". Pick another song or leave it out").accessibilityLabel("Change the match for \(line.song.title)")
+            .popover(isPresented: $changing.v, arrowEdge: .leading) {
+                ImportPicker(title: line.song.title, store: store) { changing.v = false; pick($0) }
+            }
         }
     }
 }

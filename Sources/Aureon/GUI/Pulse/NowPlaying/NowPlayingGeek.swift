@@ -95,7 +95,7 @@ struct NPGeek: View {
         NPFrame(c, content: { size in
             columns(size).padding(.horizontal, c.margin).padding(.top, 14 * c.s)
         }, dock: {
-            NPDock(c, seek: .slim)
+            NPDock(c, seek: .slim, edges: true)
         })
         .task {
             while !Task.isCancelled {

@@ -1,7 +1,7 @@
 import SwiftUI
 import SlskCore
 
-// Joins the fill queue (Library/PlaylistFill.swift) to the library and the Soulseek client, and draws how far it is.
+// Joins the fill queue (Library/PlaylistFill.swift) to the library and the Soulseek client, and says how far it is.
 
 /// The library side. Playlists keep their waiting songs themselves.
 final class FillStoreAdapter: FillLibrary {
@@ -72,9 +72,11 @@ private final class FillSlsk: FillNetwork {
 final class PlaylistFillModel: ObservableObject {
     static let shared = PlaylistFillModel()
 
-    struct Row: Equatable, Identifiable { var id: Int; var title: String; var artist: String; var state: String; var lost: Bool }
-    struct Card: Equatable { var line: String; var on: Bool; var rows: [Row] }
+    /// `id` is the song's place in the imported list; `percent` is there while it downloads.
+    struct Row: Equatable, Identifiable { var id: Int; var key: String; var title: String; var artist: String; var state: String; var lost: Bool; var percent: Int?; var quality: String? }
+    struct Card: Equatable { var line: String; var on: Bool; var ready: Int; var total: Int; var lines: [String?]; var rows: [Row] }
     @Published private(set) var cards: [String: Card] = [:]
+    @Published private(set) var arrived: [String: [String: String]] = [:]
 
     private var filler: PlaylistFiller?
     private weak var player: PlayerModel?
@@ -136,18 +138,21 @@ final class PlaylistFillModel: ObservableObject {
         }
     }
 
+    private func row(_ s: FillSong, _ filler: PlaylistFiller) -> Row {
+        let state: String, percent = s.transfer == nil || s.failed ? nil : filler.percent(s)
+        if s.failed { state = "Not found" }
+        else if s.file != nil { state = "Adding" }
+        else if let percent { state = "Downloading \(percent) %" + (s.quality.map { ", " + $0 } ?? "") }
+        else if filler.searching == s.key { state = "Searching" }
+        else { state = "Waiting" }
+        return Row(id: s.at, key: s.key, title: s.title, artist: s.artist, state: state, lost: s.failed, percent: percent, quality: s.quality)
+    }
+
     private func publish() {
         guard let filler else { return }
+        if arrived != filler.placed { arrived = filler.placed }
         let new = filler.fills.mapValues { f in
-            Card(line: f.line, on: f.on, rows: f.songs.map { s in
-                let state: String
-                if s.failed { state = "Not found" }
-                else if s.file != nil { state = "Adding" }
-                else if s.transfer != nil { state = "Downloading \(filler.percent(s)) %" }
-                else if filler.searching == s.key { state = "Searching" }
-                else { state = "Waiting" }
-                return Row(id: s.at, title: s.title, artist: s.artist, state: state, lost: s.failed)
-            })
+            Card(line: f.line, on: f.on, ready: f.ready, total: f.total, lines: f.lines, rows: f.songs.map { row($0, filler) })
         }
         guard new != cards else { return }
         let moved = new.mapValues(\.rows.count) != cards.mapValues(\.rows.count)
@@ -156,72 +161,3 @@ final class PlaylistFillModel: ObservableObject {
     }
 }
 
-/// The one line a playlist with songs still to come shows.
-struct PlaylistFillLine: View {
-    let playlist: String
-    @EnvironmentObject var m: PlayerModel
-    @ObservedObject var fill = PlaylistFillModel.shared
-
-    var body: some View {
-        if let card = fill.cards[playlist] {
-            HStack(spacing: 10) {
-                Text(card.line).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary)
-                Button("Show") { PlaylistImportModel.shared.watching = playlist; AddonNav.shared.open(.playlistImport, m) }
-                    .buttonStyle(.rule).controlSize(.small).help("See the songs still to come")
-            }
-        }
-    }
-}
-
-/// The songs a playlist still waits for, on the import page.
-struct PlaylistFillView: View {
-    let playlist: String
-    let close: () -> Void
-    @EnvironmentObject var m: PlayerModel
-    @EnvironmentObject var c: CollectionsModel
-    @ObservedObject var fill = PlaylistFillModel.shared
-    @ObservedObject var slsk = SoulseekModel.shared
-
-    var body: some View {
-        let card = fill.cards[playlist]
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Text(c.playlists.first { $0.id == playlist }?.name ?? "Playlist").font(Typo.serif(28, .medium)).foregroundStyle(Brand.ink).lineLimit(1)
-                Spacer(minLength: 0)
-                Button { close() } label: { Image(systemName: "xmark") }.buttonStyle(IconButtonStyle()).help("Close").accessibilityLabel("Close")
-            }
-            Text(card?.line ?? "All songs are in.").font(Typo.sans(14.5)).foregroundStyle(Brand.inkSecondary)
-            HStack(spacing: 8) {
-                if let card {
-                    Button(card.on ? "Pause" : "Resume") { fill.setOn(!card.on, playlist: playlist) }.buttonStyle(.solid)
-                        .help(card.on ? "Start no more downloads for this playlist" : "Download the missing songs")
-                }
-                Button("Open playlist") { close(); m.go(.tab(.playlists)); c.open(playlist) }.buttonStyle(.rule)
-            }
-            if card != nil, !slsk.isConnected {
-                HStack(spacing: 10) {
-                    Note(text: "Sign in to Soulseek to get the missing songs.", color: Brand.caution)
-                    Button("Open Soulseek") { slsk.page = .connection; close(); m.go(.tab(.soulseek)) }.buttonStyle(.rule).controlSize(.small)
-                }
-            }
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(card?.rows ?? []) { row in
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.title).font(Typo.sans(15, .medium)).foregroundStyle(Brand.ink).lineLimit(1)
-                                Text(row.artist).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(row.state).font(Typo.sans(13)).monospacedDigit().foregroundStyle(Brand.inkSecondary)
-                            if row.lost { Button("Try again") { fill.retry(playlist: playlist, at: row.id) }.buttonStyle(.rule).controlSize(.small) }
-                        }
-                        .padding(.vertical, 9)
-                        .overlay(alignment: .top) { Brand.rule.frame(height: 1) }
-                    }
-                }
-            }
-        }
-        .padding(28).frame(maxWidth: 760, maxHeight: .infinity, alignment: .topLeading).frame(maxWidth: .infinity)
-    }
-}

@@ -21,6 +21,20 @@ struct FillSong: Codable, Equatable {
     var own = false
     var tried: [String] = []
     var failed = false
+    /// What the chosen file is, for the page to say. Absent in data stored before.
+    var format: String? = nil
+    var depth: Int? = nil
+    var rate: Int? = nil
+    var bitrate: Int? = nil
+
+    /// "FLAC 24/96", or "MP3 320".
+    var quality: String? {
+        guard let format else { return nil }
+        if let depth, let rate {
+            return "\(format) \(depth)/" + (rate % 1000 == 0 ? "\(rate / 1000)" : String(format: "%.1f", Double(rate) / 1000))
+        }
+        return bitrate.map { "\(format) \($0)" } ?? format
+    }
 
     /// The same song twice, in one playlist or two, is fetched once.
     var key: String {
@@ -228,6 +242,8 @@ final class PlaylistFiller {
     private let network: () -> FillNetwork?
     private let now: () -> Date
     private(set) var fills: [String: PlaylistFill] = [:]
+    /// Songs that reached their playlist in this run: playlist, then song key, to the file.
+    private(set) var placed: [String: [String: String]] = [:]
     private var search: (key: String, id: Int, step: Int, until: Date)?
     private var step: [String: Int] = [:]
     private var files: [String: [FillFile]] = [:]
@@ -304,7 +320,7 @@ final class PlaylistFiller {
     /// Puts what has reached the library into its playlists.
     private func place() {
         // one arrival serves every playlist that waits for the same song
-        var arrived: [String: String] = [:]
+        var arrived: [String: String] = [:], done: [String: [String: String]] = [:]
         for f in library.fills().values { for s in f.songs { if let p = s.file, let k = library.known(p) { arrived[s.key] = k } } }
         edit { id, f in
             var i = 0
@@ -315,6 +331,7 @@ final class PlaylistFiller {
                     if !current.contains(path) { library.insert(path, playlist: id, at: PlaylistFill.slot(f.lines, at: s.at, current: current)) }
                     if f.lines.indices.contains(s.at) { f.lines[s.at] = path }
                     f.songs.remove(at: i)
+                    done[id, default: [:]][s.key] = path
                     continue
                 }
                 if let p = s.file {
@@ -324,6 +341,7 @@ final class PlaylistFiller {
                 i += 1
             }
         }
+        for (id, songs) in done { placed[id, default: [:]].merge(songs) { _, new in new } }
     }
 
     private func dropOrphans(_ net: FillNetwork?) {
@@ -403,6 +421,7 @@ final class PlaylistFiller {
             edit { id, f in
                 for i in f.songs.indices where id == playlist && f.songs[i].at == song.at {
                     f.songs[i].transfer = got.id; f.songs[i].size = file.size; f.songs[i].dest = got.dest; f.songs[i].own = !got.fresh
+                    f.songs[i].format = file.ext.uppercased(); f.songs[i].depth = file.bitDepth; f.songs[i].rate = file.sampleRate; f.songs[i].bitrate = file.bitrate
                     f.songs[i].tried.append(file.user)
                 }
             }

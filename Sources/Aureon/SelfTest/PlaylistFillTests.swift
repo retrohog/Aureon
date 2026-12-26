@@ -101,6 +101,7 @@ private func fillArrives() {
     b.run(1)
     expect(b.lib.lists["p"] == ["/m/2", "/m/3", "/m/0", "/dl/1.flac"], "added by hand: \(b.lib.lists["p"] ?? [])")
     expect(b.lib.stored.isEmpty, "nothing left to wait for")
+    expect(b.filler.placed["p"]?[FillSong(title: "One", artist: "Band", at: 1).key] == "/dl/1.flac", "what arrived is remembered for the page")
     expect(PlaylistFill.slot(["/a", nil, "/c"], at: 1, current: ["/c"]) == 0, "no earlier neighbour left")
 }
 
@@ -178,6 +179,14 @@ private func fillPersists() {
     l.stored["p"] = nil                                               // the playlist is deleted
     again.tick()
     expect(n.dropped == [1], "a download with no bytes yet goes with it")
+
+    var file = wanted("One", "Band")
+    file.format = "FLAC"; file.depth = 24; file.rate = 96_000
+    expect(file.quality == "FLAC 24/96", file.quality ?? "")
+    file.depth = nil; file.format = "MP3"; file.bitrate = 320
+    expect(file.quality == "MP3 320", file.quality ?? "")
+    let old = try? JSONDecoder().decode(FillSong.self, from: Data(#"{"title":"T","artist":"A","album":"","at":0,"own":false,"tried":[],"failed":false}"#.utf8))
+    expect(old != nil && old?.quality == nil, "data stored before still reads")
 
     #if canImport(CoreData)
     guard let store = try? LibraryStore(url: nil), let p = store.createPlaylist(name: "x") else { expect(false, "store"); return }

@@ -264,9 +264,11 @@ struct PlaylistDetail: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var c: CollectionsModel
     let playlist: PlaylistDTO
+    @ObservedObject var fill = PlaylistFillModel.shared
 
     var body: some View {
         let tracks = c.selectedTracks
+        let coming = fill.cards[playlist.id].map { PlaylistComing.slots($0, playlist: playlist.id, tracks: tracks) } ?? [:]
         let pal = ArtPalette.fallback(seed: playlist.name)
         PageScaffold(title: "", back: { c.selected = nil }, backTitle: "Playlists") {
             VStack(alignment: .leading, spacing: 24) {
@@ -279,6 +281,7 @@ struct PlaylistDetail: View {
                         Text("PLAYLIST").microLabel().foregroundStyle(Brand.cyan)
                         Text(playlist.name).font(Typo.serif(28, .regular)).tracking(-0.5).lineLimit(2)
                         Text("\(tracks.count) song\(tracks.count == 1 ? "" : "s")" + (tracks.isEmpty ? "" : " · \(Int((tracks.reduce(0) { $0 + $1.duration } / 60).rounded())) minutes")).microLabel().foregroundStyle(Brand.inkSecondary)
+                        PlaylistFillLine(playlist: playlist.id)
                         HStack(spacing: 8) {
                             RuleButton(title: "Play", symbol: "play.fill", filled: true) { m.play(tracks: tracks, at: 0) }
                             RuleButton(title: "Shuffle", symbol: "shuffle") { m.play(tracks: tracks.shuffled(), at: 0) }
@@ -290,16 +293,64 @@ struct PlaylistDetail: View {
                     }
                     Spacer(minLength: 0)
                 }
-                PlaylistFillLine(playlist: playlist.id)
-                if tracks.isEmpty {
+                if tracks.isEmpty, coming.isEmpty {
                     EmptyExplainer(icon: "text.badge.plus", title: "This playlist is empty",
                                    text: "Press the plus on any song and choose \(playlist.name), or add a whole album or artist from its page. Drag the songs to put them in order.")
-                } else { SongList(tracks: tracks, playlistID: playlist.id) }
+                } else { SongList(tracks: tracks, playlistID: playlist.id, coming: coming) }
             }
         }
         .onAppear { c.refresh() }
     }
 
+}
+
+/// The one line a playlist with songs still to come shows.
+struct PlaylistFillLine: View {
+    let playlist: String
+    @EnvironmentObject var m: PlayerModel
+    @EnvironmentObject var c: CollectionsModel
+    @ObservedObject var fill = PlaylistFillModel.shared
+
+    var body: some View {
+        if let card = fill.cards[playlist] {
+            HStack(spacing: 10) {
+                Button { show() } label: { Text(card.line).font(Typo.sans(13)).foregroundStyle(Brand.inkSecondary).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).help("See the songs still to come")
+                FillPauseButton(playlist: playlist, on: card.on)
+            }
+        }
+    }
+
+    private func show() {
+        let name = c.playlists.first { $0.id == playlist }?.name ?? "Playlist"
+        PlaylistImportModel.shared.show(playlist: playlist, name: name, store: m.library.store)
+        AddonNav.shared.open(.playlistImport, m)
+    }
+}
+
+/// A song still to come, dimmed in its place. It is not a song yet: nothing plays, drags or selects it.
+struct PlaylistComing: View {
+    struct Slot: Identifiable { var playlist: String; var row: PlaylistFillModel.Row; var id: Int { row.id } }
+    let slot: Slot
+
+    /// The songs waiting before each place in the playlist, so the real songs keep their numbers.
+    static func slots(_ card: PlaylistFillModel.Card, playlist: String, tracks: [TrackDTO]) -> [Int: [Slot]] {
+        let current = tracks.map(\.path)
+        return Dictionary(grouping: card.rows.map { Slot(playlist: playlist, row: $0) }) { PlaylistFill.slot(card.lines, at: $0.row.id, current: current) }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "music.note").font(Typo.sans(11)).foregroundStyle(Brand.inkSecondary).frame(width: 26).opacity(0.6)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(slot.row.title).font(Typo.sans(14)).foregroundStyle(Brand.ink).lineLimit(1)
+                Text(slot.row.artist).font(Typo.sans(12)).foregroundStyle(Brand.inkSecondary).lineLimit(1)
+            }
+            .opacity(0.55).frame(maxWidth: .infinity, alignment: .leading)
+            FillStateView(playlist: slot.playlist, row: slot.row).fixedSize()
+        }
+        .padding(.horizontal, 12).frame(minHeight: Look.current.density.rowHeight).padding(.vertical, 3)
+    }
 }
 
 /// What a page shows when it has nothing yet: what it is for and how to fill it.

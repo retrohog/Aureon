@@ -25,6 +25,8 @@ struct NPDockPlan: Equatable {
     var output = true
     var sleep = true
     var karaoke = true
+    /// Geek mode: the dock runs from one side panel's outer edge to the other's.
+    var edges = false
 
     static let titledWidth: CGFloat = 800
     /// Without a title row the volume joins the right side, which needs more room to keep its slider.
@@ -32,14 +34,20 @@ struct NPDockPlan: Equatable {
     static let volumeWidth: CGFloat = 112, volumeMinimum: CGFloat = 56
 
     /// `available` is the width between the margins, `titled` whether the column has a title row (mute and volume are then at the left).
-    static func make(available: CGFloat, s: CGFloat, titled: Bool) -> NPDockPlan {
+    static func make(available: CGFloat, s: CGFloat, titled: Bool, edges: Bool = false) -> NPDockPlan {
         let z = TransportMetrics.nowPlaying(s)
-        let column = min(titled ? titledWidth : plainWidth, available)
+        let column = edges ? available : min(titled ? titledWidth : plainWidth, available)
         let transport = 2 * z.hit + 2 * z.skipHit + z.playHit + 4 * 8 * s
         let side = (column - transport) / 2 - 8
         func buttons(_ n: Int) -> CGFloat { CGFloat(n) * z.hit + CGFloat(n - 1) * 4 }
         var count = titled ? 4 : 5                                   // lyrics, queue, output, sleep, and mute without a title row
         func room(_ n: Int) -> CGFloat { min(volumeWidth, side - (titled ? z.hit : buttons(n)) - 4) }
+        if edges {
+            // lyrics, queue, output, full screen, mute; sleep and karaoke are in the more menu
+            var plan = NPDockPlan(column: column, slider: room(5) >= volumeMinimum ? room(5) : nil, sleep: false, karaoke: false, edges: true)
+            plan.output = buttons(5) <= side
+            return plan
+        }
         // karaoke has other ways in, so it never costs the slider, output or sleep their place
         let karaoke = buttons(count + 1) <= side && (room(count + 1) >= volumeMinimum || room(count) < volumeMinimum)
         if karaoke { count += 1 }
@@ -121,7 +129,7 @@ struct NPDockRow: View {
         if titled {
             VolumeControl(width: plan.slider, readout: false, sizes: sizes, slider: plan.slider != nil).fixedSize().padding(.leading, pad)
         } else {
-            NPActions().padding(.leading, pad)
+            NPActions(edges: plan.edges).padding(.leading, pad)
         }
     }
 
@@ -136,9 +144,10 @@ struct NPDock: View {
     let c: NPCanvas
     var seek = NPSeek.Style.waveform
     var titled = false
-    init(_ c: NPCanvas, seek: NPSeek.Style = .waveform, titled: Bool = false) { self.c = c; self.seek = seek; self.titled = titled }
+    var edges = false
+    init(_ c: NPCanvas, seek: NPSeek.Style = .waveform, titled: Bool = false, edges: Bool = false) { self.c = c; self.seek = seek; self.titled = titled; self.edges = edges }
     var body: some View {
-        let plan = NPDockPlan.make(available: c.size.width - 2 * c.margin, s: c.s, titled: titled)
+        let plan = NPDockPlan.make(available: c.size.width - 2 * c.margin, s: c.s, titled: titled, edges: edges)
         VStack(spacing: 18 * c.s) {
             if titled { NPDockTitle().modifier(NPResting()) }
             NPSeek(style: seek)

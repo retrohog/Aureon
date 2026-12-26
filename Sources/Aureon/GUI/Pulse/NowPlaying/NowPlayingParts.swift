@@ -106,6 +106,8 @@ struct NPTags: View {
 // MARK: - Heart, add to playlist, more
 
 struct NPActions: View {
+    /// Geek mode keeps full screen on the right and puts karaoke and the sleep timer in the menu.
+    var edges = false
     @EnvironmentObject var m: PlayerModel
     @Environment(\.npScale) private var s
 
@@ -115,8 +117,8 @@ struct NPActions: View {
         HStack(spacing: 4) {
             NPHeart(path: path, sizes: sizes)
             if m.look.showPlaylistButton { NPPlaylistButton(path: path, sizes: sizes) }
-            FullScreenButton(sizes: sizes)
-            NPMoreMenu(sizes: sizes)
+            if !edges { FullScreenButton(sizes: sizes) }
+            NPMoreMenu(sizes: sizes, extras: edges)
         }
         .layoutProbe("actions")
     }
@@ -245,8 +247,10 @@ struct NPMoreMenu: View {
     @EnvironmentObject var m: PlayerModel
     @EnvironmentObject var stage: StageModel
     let sizes: PlayerSizes
+    var extras = false
     var body: some View {
         Menu {
+            if extras { NPExtraItems(); Divider() }
             Button("Analyser", systemImage: "waveform") { stage.toggle(.analyser) }
             Button("Booklet", systemImage: "book") { stage.toggle(.booklet) }
             Divider()
@@ -262,6 +266,24 @@ struct NPMoreMenu: View {
         .frame(width: sizes.hit, height: sizes.hit).softRound()
         .help("More").accessibilityLabel("More")
     }
+}
+
+/// Karaoke and the sleep timer as menu items, where the dock has no buttons for them.
+struct NPExtraItems: View {
+    @EnvironmentObject var m: PlayerModel
+    @ObservedObject var timer = SleepTimer.shared
+
+    var body: some View {
+        Button("Karaoke", systemImage: "music.mic") { AddonNav.shared.open(.karaoke, m) }.disabled(m.focusItem?.isStream != false)
+        Menu("Sleep timer") {
+            ForEach([15, 30, 45, 60], id: \.self) { n in Button("\(n) min") { timer.start(.minutes(n), m) } }
+            Button("End of song") { timer.start(.endOfSong, m) }.disabled(!playingSong)
+            Button("End of album") { timer.start(.endOfAlbum, m) }.disabled(!playingSong)
+            if timer.isOn { Divider(); Button("Turn off") { timer.cancel(m) } }
+        }
+    }
+
+    private var playingSong: Bool { m.isActive && m.current?.isStream == false }
 }
 
 // MARK: - Credits
@@ -474,6 +496,7 @@ struct NPCluster: View {
                 .buttonStyle(PlayerIconStyle(sizes: sizes, on: stage.panel == .queue)).help("Queue").accessibilityLabel("Queue").layoutProbe("queue")
             if plan.output { QuickPanelButton(anchor: .stage, sizes: sizes) }
             if plan.sleep { SleepTimerButton(sizes: sizes) }
+            if plan.edges { FullScreenButton(sizes: sizes) }
             if volume { VolumeControl(width: plan.slider, readout: false, sizes: sizes, slider: plan.slider != nil) }
         }
         .fixedSize()
