@@ -8,107 +8,42 @@
 <a href="RELEASE-NOTES-1.0.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.0" height="48" /></a>&nbsp;
 <a href="https://buymeacoffee.com/retrohog0327"><img src="assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
 
-<img src="assets/readme/facts.svg" alt="macOS 13 or later. Apple Silicon and Intel. Built with Swift. Free, MIT licence." width="620" />
-
 <br/><br/>
 
-<img src="Docs/images/1.0/shelf.webp" alt="Aureon: albums on a shelf as coloured spines, with Blue Train pulled out to show its cover and songs" width="100%" />
+<img src="assets/readme/page-1-path.svg" alt="Nothing touches your music. Every file plays at its own rate and depth, straight to your DAC: file, decode, Core Audio in exclusive mode." width="100%" align="top" /><img src="assets/readme/page-2-shelf.svg" alt="Albums, on a shelf. Each one is a coloured spine. Pull it out for the cover and the songs." width="100%" align="top" /><img src="assets/readme/page-3-receiver.svg" alt="Or a hi-fi. The Receiver theme: tune through a song, turn the volume, watch the needles." width="100%" align="top" /><img src="assets/readme/page-4-yours.svg" alt="Move it all. Sidebar, Home, player bar, song columns and colours. Save it as a layout." width="100%" align="top" /><img src="assets/readme/page-5-more.svg" alt="Nine Now Playing layouts, Soulseek built in, and a DJ console with two decks." width="100%" align="top" /><img src="assets/readme/page-6-plug.svg" alt="Plug in. Free, open source, for any Mac on macOS 13 or later." width="100%" align="top" />
 
 </div>
+
+<br/>
 
 **Aureon is a native macOS music player that does not touch your files on the way to the DAC.** Tracks are decoded at
 their own sample rate and bit depth into 32-bit integers, a lock-free ring buffer feeds the DAC callback, and the
 signal-path view shows every stage in the chain. Upsampling, EQ, crossfeed, room correction and DSD are there when you
 switch them on; when they are off they are out of the path, not set to neutral.
 
-> **Version 1.0.** What could not be verified without special hardware, accounts or signing is listed under
-> [Known issues](#known-issues) and [Not verified](#not-verified-on-real-hardware-or-accounts).
->
-> **Platforms:** **Apple Silicon and Intel Macs, macOS 13 Ventura or later**. The app is not notarised yet, so the first
-> launch needs right-click → **Open**.
-
-<br/>
-
-<a name="highlights"></a>
-
-<h3><img src="assets/readme/h-highlights.svg" alt="Highlights" width="100%" /></h3>
-
-<p align="center">
-<img src="assets/readme/c-bits.svg" alt="Bit-perfect by default. FLAC, ALAC, WAV, AIFF and WavPack at their own rate and depth, gapless, with exclusive mode." width="49%" />
-<img src="assets/readme/c-path.svg" alt="Signal path you can see. Every stage is shown, and the first one that changes a sample is marked." width="49%" />
-<img src="assets/readme/c-shelf.svg" alt="Your albums on a shelf. Every album is a coloured spine. Pull one out for its cover and songs." width="49%" />
-<img src="assets/readme/c-receiver.svg" alt="Themes with character. Paper follows your Mac between light and dark. Receiver turns the player into a hi-fi." width="49%" />
-<img src="assets/readme/c-sound.svg" alt="Sound shaping, if you want it. Upsampling, DSD output, EQ, headphone profiles, crossfeed, room correction and dither." width="49%" />
-<img src="assets/readme/c-layouts.svg" alt="Nine Now Playing layouts. Geek mode, VU meters, a turntable you can scratch, Cover flow, Poster and four more." width="49%" />
-<img src="assets/readme/c-slsk.svg" alt="Soulseek, built in. Search, download and share from inside the player. Off until you switch it on." width="49%" />
-<img src="assets/readme/c-dj.svg" alt="DJ console. Two decks, waveforms, effects and a mix recorder. Off until you turn it on." width="49%" />
-</p>
-
-<br/>
-
 <a name="whats-new"></a>
 
-<h3><img src="assets/readme/h-new.svg" alt="New in 1.0" width="100%" /></h3>
+## New in 1.0
 
-<table>
-<tr>
-<td valign="top" width="64"><img src="assets/readme/i-shelf.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Albums on a shelf</b><br/>A third view of your albums. Click a spine and it slides out with its cover, its songs and a Play button.</td>
-<td valign="top" width="64"><img src="assets/readme/i-custom.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Customise the window</b><br/>Move or hide the sidebar, arrange Home, choose the buttons of the player bar and the song columns, and save layouts.</td>
-</tr>
-<tr>
-<td valign="top" width="64"><img src="assets/readme/i-knob.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Paper and Receiver</b><br/>Paper is the new look, light by day and dark at night. Receiver has a tuning dial, needle meters and a volume knob.</td>
-<td valign="top" width="64"><img src="assets/readme/i-plug.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>New icon and launch</b><br/>A headphone cable that writes the letter a. At launch it plugs into a DAC that shows your own covers.</td>
-</tr>
-<tr>
-<td valign="top" width="64"><img src="assets/readme/i-slsk.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Faster Soulseek</b><br/>Slow senders no longer hold up the list, and a download that waits moves to someone faster by itself.</td>
-<td valign="top" width="64"><img src="assets/readme/i-dac.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Outputs that follow</b><br/>Change the output in Aureon or on the Mac and both agree at once, also while a song is opening.</td>
-</tr>
-<tr>
-<td valign="top" width="64"><img src="assets/readme/i-song.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Buttons on every song</b><br/>Play next, add to the queue, add to a playlist and like, on every page.</td>
-<td valign="top" width="64"><img src="assets/readme/i-queue.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>A tidier queue</b><br/>Drag to reorder. The panel lines up with the page and gives the space back when it closes.</td>
-</tr>
-<tr>
-<td valign="top" width="64"><img src="assets/readme/i-fast.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Quicker</b><br/>Large libraries open and search faster, and long download lists scroll smoothly.</td>
-<td valign="top" width="64"><img src="assets/readme/i-update.svg" alt="" width="44" /></td><td valign="top" width="42%"><b>Knows about updates</b><br/>Aureon looks for a new version each time it opens. A short setup comes up once.</td>
-</tr>
-</table>
+- **Paper**, a new look for day and night, and a new icon
+- **Album shelf**, the Receiver theme and a window you can arrange
+- **Faster Soulseek** that moves a slow download to someone else by itself
+- **Outputs** that change with the Mac, in both directions
+- **Play next, queue, playlist and like** on every song
 
-The full list, with every fix, is in the [release notes](RELEASE-NOTES-1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).
+[Everything in 1.0](RELEASE-NOTES-1.0.0.md). Older versions are on the [releases page](https://github.com/retrohog/Aureon/releases).
 
-<br/>
+<a name="install"></a>
 
-<a name="screenshots"></a>
+## Install
 
-<h3><img src="assets/readme/h-screenshots.svg" alt="Screenshots" width="100%" /></h3>
-
-<table>
-<tr>
-<td width="50%"><img src="Docs/images/1.0/customise.webp" alt="Home with the Customise panel open" /><br/><sub><b>Customise.</b> Every change shows at once, and Undo takes it back.</sub></td>
-<td width="50%"><img src="Docs/images/1.0/receiver.webp" alt="The Receiver theme at night" /><br/><sub><b>Receiver.</b> The seek bar is a tuning dial and the volume is a knob.</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="Docs/images/1.0/songs.webp" alt="The Songs page with the column menu open" /><br/><sub><b>Songs.</b> Pick the columns you want and drag them into order.</sub></td>
-<td width="50%"><img src="Docs/images/1.0/shelf-night.webp" alt="The album shelf in Paper after dark" /><br/><sub><b>Paper at night.</b> It follows your Mac between light and dark.</sub></td>
-</tr>
-</table>
-
-<sub>Pictures of the new design. Details can differ a little in the finished app.</sub>
-
-<br/>
-
-<a name="signal-path"></a>
-
-<img src="assets/readme/signal-path.svg" alt="Signal path: file, decode, optional DSP, Core Audio, DAC" width="100%" />
-
-With processing off the path is *decoder → lock-free ring buffer → DAC callback* and nothing else touches the samples. With
-DSP on, the callback pulls from an `AVAudioEngine` in manual-rendering mode. The audio render thread allocates nothing,
-takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md).
-
-<br/>
+1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest): **Aureon-1.0.0.dmg** for Apple Silicon, **Aureon-1.0.0-universal.dmg** for Intel Macs.
+2. Drag **Aureon** to **Applications**. The first time, right-click it and choose **Open**, because the app is not notarised yet.
+3. Allow access to your music folders when macOS asks.
 
 <a name="features"></a>
 
-<h3><img src="assets/readme/h-features.svg" alt="Features" width="100%" /></h3>
+## The details
 
 <details>
 <summary><b>Playback and audio engine</b>: lossless, DSD, gapless, loudness, exclusive mode, the Lab</summary>
@@ -248,45 +183,28 @@ Soulseek is off by default (**Settings → Soulseek**). You are responsible for 
 
 </details>
 
-The complete list, with what each feature has been verified against, is in [Docs/FEATURES.md](Docs/FEATURES.md).
+<a name="signal-path"></a>
 
+<details>
+<summary><b>Signal path</b></summary>
 <br/>
 
-<a name="install"></a>
+With processing off the path is *decoder → lock-free ring buffer → DAC callback* and nothing else touches the samples. With
+DSP on, the callback pulls from an `AVAudioEngine` in manual-rendering mode. The audio render thread allocates nothing,
+takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md).
 
-<h3><img src="assets/readme/h-install.svg" alt="Install" width="100%" /></h3>
-
-1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest) and drag **Aureon** to **Applications**: **Aureon-1.0.0.dmg** for Apple Silicon, or **Aureon-1.0.0-universal.dmg** for Intel Macs (it runs on both). Each has a matching `.pkg` installer.
-2. The app is not notarised yet. On first launch, right-click it and choose **Open**.
-3. Allow access to your music folders when macOS asks.
-
-**Build from source** (Swift 6 toolchain):
-
-```bash
-swift build -c release
-./Packaging/make_installer.sh --pkg ~/Desktop     # builds Aureon.app, a dmg and a pkg (the number is in Packaging/VERSION)
-```
-
-`Aureon hwdebug` reports what your DAC accepts.
-
-#### Which Macs
-
-<table>
-<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>1.0.0 (arm64 build)</td></tr>
-<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>1.0.0 (universal build). Not yet tested on Intel hardware</td></tr>
-<tr><td width="25%" valign="top"><b>Windows</b></td><td>In progress: a native Windows 11 app. No date yet</td></tr>
-</table>
-
-<br/>
+</details>
 
 <a name="known-issues"></a>
 
-<h3><img src="assets/readme/h-issues.svg" alt="Known issues" width="100%" /></h3>
+<details>
+<summary><b>Known issues, and what is not verified yet</b></summary>
+<br/>
 
 - **Casting and multi-room need time in real rooms.** If a zone crashes for you, please open an issue.
 - **The app is ad-hoc signed and not notarised.** The first launch needs right-click → **Open**, and macOS can ask again for access to your music folders after an update.
 
-### Not verified on real hardware or accounts
+#### Not verified on real hardware or accounts
 
 - **Integer mode and DoP are untested against a real USB DAC.** The built-in headphone output offers float formats only; `hwdebug` shows what your hardware accepts. DSD512 output and the MIDI presets are in the same position.
 - **The privileged helper has never been registered or run as root** (it needs a signed build and your approval).
@@ -300,11 +218,13 @@ swift build -c release
 - **WavPack and Opus** are tested with generated files.
 - **The headphone cue** in DJ mode has only been run with simulated devices.
 
-<br/>
+</details>
 
 <a name="roadmap"></a>
 
-<h3><img src="assets/readme/h-roadmap.svg" alt="Roadmap" width="100%" /></h3>
+<details>
+<summary><b>Roadmap</b></summary>
+<br/>
 
 <table>
 <tr><td width="25%" valign="top"><b>Windows</b></td><td>A native Windows 11 version of the same design.</td></tr>
@@ -314,11 +234,34 @@ swift build -c release
 <tr><td width="25%" valign="top"><b>Beat-matched transitions</b></td><td>Tempo- and key-aware transitions between queued songs, using the DJ analysis.</td></tr>
 </table>
 
+</details>
+
+<details>
+<summary><b>Which Macs, and building from source</b></summary>
 <br/>
+
+<table>
+<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>1.0.0 (arm64 build)</td></tr>
+<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>1.0.0 (universal build). Not yet tested on Intel hardware</td></tr>
+<tr><td width="25%" valign="top"><b>Windows</b></td><td>In progress: a native Windows 11 app. No date yet</td></tr>
+</table>
+
+**Build from source** (Swift 6 toolchain):
+
+```bash
+swift build -c release
+./Packaging/make_installer.sh --pkg ~/Desktop     # builds Aureon.app, a dmg and a pkg (the number is in Packaging/VERSION)
+```
+
+`Aureon hwdebug` reports what your DAC accepts.
+
+</details>
 
 <a name="documentation"></a>
 
-<h3><img src="assets/readme/h-docs.svg" alt="Documentation" width="100%" /></h3>
+<details>
+<summary><b>Documentation</b></summary>
+<br/>
 
 <table>
 <tr><td width="25%" valign="top"><a href="Docs/FEATURES.md">Features</a></td><td>Everything the app does, grouped by area, with a verification status for each</td></tr>
@@ -329,9 +272,13 @@ swift build -c release
 <tr><td width="25%" valign="top"><a href="Docs/SYSTEM-OPTIMIZATION.md">System optimisation</a></td><td>Scheduling and the privileged helper</td></tr>
 </table>
 
+</details>
+
+The complete feature list, with what each one has been verified against, is in [Docs/FEATURES.md](Docs/FEATURES.md). The app pictures on this page are drawings of the design; details can differ a little in the finished app.
+
 <a name="contributing"></a>
 
-<h3><img src="assets/readme/h-join.svg" alt="Contributing" width="100%" /></h3>
+## Contributing
 
 Found a bug, or something that does not feel right? Please [open an issue](https://github.com/retrohog/Aureon/issues) with what you did, what you expected and what happened, plus your Mac model and macOS version. Soulseek reports are especially useful, since that part is new.
 
