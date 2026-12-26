@@ -48,7 +48,8 @@ final class LibraryStore: @unchecked Sendable {
         let work = ent("Work", [("uid", s, false), ("key", s, false), ("title", s, false), ("catalogNumber", s, true), ("musicalKey", s, true), ("mbWorkID", s, true)])
         let movement = ent("Movement", [("uid", s, false), ("number", i, true), ("total", i, true), ("title", s, true)])
         let genre = ent("Genre", [("name", s, false)])
-        let playlist = ent("Playlist", [("uid", s, false), ("name", s, false), ("createdAt", d, true), ("updatedAt", d, true)])
+        let playlist = ent("Playlist", [("uid", s, false), ("name", s, false), ("createdAt", d, true), ("updatedAt", d, true),
+                                        ("fill", .binaryDataAttributeType, true)])          // the songs an import still waits for
         let entry = ent("PlaylistEntry", [("order", i, true), ("addedAt", d, true), ("path", s, true)])
         // likes of things that are not library tracks (podcast episodes), by path
         let outsideLike = ent("OutsideLike", [("path", s, false), ("likedAt", d, true)])
@@ -762,6 +763,17 @@ extension LibraryStore {
 
     func deletePlaylist(id: String) {
         ctx.performAndWait { if let p = one("Playlist", "uid == %@", id) { ctx.delete(p); try? ctx.save() } }
+    }
+
+    /// Kept on the playlist itself, so deleting the playlist takes the waiting songs with it.
+    func playlistFills() -> [String: Data] {
+        ctx.performAndWait {
+            Dictionary(fetch("Playlist", NSPredicate(format: "fill != nil")).compactMap { p in str(p, "uid").flatMap { id in (p.value(forKey: "fill") as? Data).map { (id, $0) } } }, uniquingKeysWith: { a, _ in a })
+        }
+    }
+
+    func setPlaylistFill(id: String, _ data: Data?) {
+        ctx.performAndWait { if let p = one("Playlist", "uid == %@", id) { set(p, "fill", data); try? ctx.save() } }
     }
 
     private func orderedEntries(_ p: NSManagedObject) -> [NSManagedObject] {

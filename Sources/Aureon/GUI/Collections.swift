@@ -290,6 +290,7 @@ struct PlaylistDetail: View {
                     }
                     Spacer(minLength: 0)
                 }
+                PlaylistFillLine(playlist: playlist.id)
                 if tracks.isEmpty {
                     EmptyExplainer(icon: "text.badge.plus", title: "This playlist is empty",
                                    text: "Press the plus on any song and choose \(playlist.name), or add a whole album or artist from its page. Drag the songs to put them in order.")

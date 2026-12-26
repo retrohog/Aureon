@@ -218,6 +218,7 @@ public final class SlskClient: @unchecked Sendable {
     }
     private var downloads: [Download] = []
     private var finding: [UInt32: Download] = [:]               // searches for other sources, by token
+    private var asks: [UInt32: [SlskSearchResponse]] = [:]      // searches made for a caller of `ask`, by token
     private var lastFind = Date.distantPast
     private var uploads: [Upload] = []
     private var nextTransferID = 1
@@ -273,10 +274,37 @@ public final class SlskClient: @unchecked Sendable {
     }
 
     public func download(user: String, path: String, size: UInt64) {
-        q.async {
+        q.async { _ = self.add(user: user, path: path, size: size) }
+    }
+
+    /// `download` for a caller that follows the transfer: its number, whether it is new, and where the file will land.
+    public func fetch(user: String, path: String, size: UInt64) -> (id: Int, fresh: Bool, dest: URL) {
+        q.sync { self.add(user: user, path: path, size: size) }
+    }
+
+    /// The downloads as they are now, and whether they are held back.
+    public func downloadList() -> (downloads: [SlskTransferInfo], paused: Bool, online: Bool) {
+        q.sync { (self.downloads.map(\.info), Date() < self.pausedUntil, self.state.isOnline) }
+    }
+
+    /// A search of its own: the answers are kept apart from the listener's results.
+    public func ask(_ query: String) -> UInt32 {
+        q.sync {
+            let t = self.token()
+            self.asks[t] = []
+            self.findUntil = max(self.findUntil, Date().addingTimeInterval(30))
+            self.sendServer(SlskMessages.fileSearch(token: t, query: query), "FileSearch \"\(query)\" token \(t)")
+            self.diag.searchesSent += 1; self.dirty = true
+            return t
+        }
+    }
+
+    public func answers(_ token: UInt32) -> [SlskSearchResponse] { q.sync { self.asks.removeValue(forKey: token) ?? [] } }
+
+    private func add(user: String, path: String, size: UInt64) -> (id: Int, fresh: Bool, dest: URL) {
             if let old = self.downloads.first(where: { $0.info.user == user && $0.info.path == path && $0.info.state != .finished }) {
                 if case .needsAttention = old.info.state { self.restart(old) }
-                return
+                return (old.info.id, false, old.dest)
             }
             let dest = SlskPaths.destination(remote: path, in: self.config.downloadsDir)
             let part = self.config.incompleteDir.appendingPathComponent(SlskPaths.partName(user: user, remote: path))
@@ -288,7 +316,7 @@ public final class SlskClient: @unchecked Sendable {
             self.downloads.append(d)
             self.persist(info, dest: dest)
             self.pump()
-        }
+            return (info.id, true, dest)
     }
 
     public func cancel(id: Int) {
@@ -319,10 +347,13 @@ public final class SlskClient: @unchecked Sendable {
     private func restart(_ d: Download) { d.tried = []; d.info.attempts = 0; d.info.state = .waiting; d.retryAt = nil; persist(d.info, dest: d.dest); pump() }
     /// Cancels every download that has not finished (waiting, queued, connecting, moving, retrying or failed): the links close, the unfinished files in the
     /// incomplete folder are deleted and the entries are removed. Finished downloads and uploads are left alone.
-    public func cancelAllDownloads() {
-        q.async {
-            let doomed = self.downloads.filter { $0.info.state != .finished }
-            self.downloads.removeAll { $0.info.state != .finished }
+    public func cancelAllDownloads() { q.async { self.discard { $0.info.state != .finished } } }
+    /// Cancels one download and takes it off the list.
+    public func drop(id: Int) { q.async { self.discard { $0.info.id == id && $0.info.state != .finished } } }
+
+    private func discard(_ which: (Download) -> Bool) {
+            let doomed = self.downloads.filter(which)
+            self.downloads.removeAll(where: which)
             for d in doomed {
                 d.link?.close(); d.link = nil; d.token = nil; d.info.state = .needsAttention("Cancelled")
                 for p in self.peers.values where p.dl === d { p.writer?.finish { _ in }; p.writer = nil; p.dl = nil; p.link.close() }
@@ -333,7 +364,6 @@ public final class SlskClient: @unchecked Sendable {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.3) { for u in parts { try? FileManager.default.removeItem(at: u) } }
             self.log.add("·", "Cancelled \(doomed.count) download\(doomed.count == 1 ? "" : "s")")
             self.dirty = true; self.pump()
-        }
     }
     public func clearFinished() { q.async { for d in self.downloads where d.info.state == .finished { self.store.remove(id: d.info.id) }; self.downloads.removeAll { $0.info.state == .finished }; self.uploads.removeAll { $0.info.state == .finished }; self.dirty = true } }
 
@@ -734,6 +764,7 @@ public final class SlskClient: @unchecked Sendable {
     // MARK: search results
 
     private func take(_ r: SlskSearchResponse, current: UInt32) {
+        if asks[r.token] != nil { if !store.isBanned(r.user) { asks[r.token]?.append(r) }; return }
         if let d = finding[r.token] { d.found += sources(of: d.info, in: [r]); return }
         guard r.token == searchToken, Date() < searchUntil, !store.isBanned(r.user) else { return }
         lastAnswer = Date(); resultsVersion += 1; dirty = true
@@ -932,7 +963,7 @@ public final class SlskClient: @unchecked Sendable {
         guard d.asked.count < 6, Date().timeIntervalSince(lastFind) > config.searchGap, Date().timeIntervalSince(d.searchedAt ?? .distantPast) > 600 else { return }
         let words = Self.searchWords(d.info.path)
         guard !words.isEmpty else { return }
-        lastFind = Date(); d.searchedAt = Date(); findUntil = Date().addingTimeInterval(60)
+        lastFind = Date(); d.searchedAt = Date(); findUntil = max(findUntil, Date().addingTimeInterval(60))
         let t = token(); finding[t] = d
         sendServer(SlskMessages.fileSearch(token: t, query: words), "Looking for others with \(d.info.name), token \(t)")
         for wait in [4.0, 15] { q.asyncAfter(deadline: .now() + min(wait, config.slowAfter)) { self.lookElsewhere(d) } }

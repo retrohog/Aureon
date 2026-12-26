@@ -21,6 +21,8 @@ final class PlaylistImportModel: ObservableObject {
     @Published var filter = ImportFilter.all
     @Published private(set) var busy: String?
     @Published var error: String?
+    /// The playlist whose missing songs the page shows instead of a file.
+    @Published var watching: String?
     private(set) var tracks: [String: TrackDTO] = [:]
     private(set) var releases: [String: ReleaseDTO] = [:]
     private var library: Shelved?
@@ -34,7 +36,7 @@ final class PlaylistImportModel: ObservableObject {
         fetching?.cancel(); fetching = nil
         run += 1
         let turn = run
-        error = nil
+        error = nil; watching = nil
         if urls.isEmpty, let pasted, let links = PlaylistLinks.links(in: pasted) { follow(links, store: store, turn: turn); return }
         busy = "Reading the file…"
         Task {
@@ -206,11 +208,13 @@ struct PlaylistImportPage: View {
         } isTargeted: { dropping.v = $0 }
         .onAppear { takeFile() }
         .onChangeCompat(of: nav.importFile) { takeFile() }
-        .onDisappear { model.leave() }
+        .onDisappear { model.leave(); model.watching = nil }
     }
 
     @ViewBuilder private func content(width: CGFloat) -> some View {
-        if let entry = model.entry {
+        if let id = model.watching {
+            PlaylistFillView(playlist: id) { model.watching = nil; AddonNav.shared.page = nil }
+        } else if let entry = model.entry {
             if width < 860 {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) { summary(entry); status; filters(entry); songs(entry, narrow: true); strip }
@@ -303,11 +307,16 @@ struct PlaylistImportPage: View {
                 Button("Save the missing list") { saveMissing(result) }.buttonStyle(.rule).controlSize(.small).padding(.top, 8)
                     .help("Save the songs that were not found as a CSV file")
             }
-            Button { make(result) } label: {
-                Text("Make playlist with \(ready) song\(ready == 1 ? "" : "s")").font(Typo.sans(15, .medium)).frame(maxWidth: .infinity, minHeight: 46)
+            let gone = !result.missing.isEmpty
+            Button { make(result, download: gone) } label: {
+                Text(gone ? "Import and download missing" : "Make playlist with \(ready) song\(ready == 1 ? "" : "s")").font(Typo.sans(15, .medium)).frame(maxWidth: .infinity, minHeight: 46)
             }
-            .buttonStyle(.solid).disabled(ready == 0 || model.busy != nil).padding(.top, 16)
-            .help(ready == 0 ? "No songs to put in a playlist" : "Make the playlist and open it")
+            .buttonStyle(.solid).disabled((ready == 0 && !gone) || model.busy != nil).padding(.top, 16)
+            .help(gone ? "Make the playlist and get the missing songs from Soulseek" : ready == 0 ? "No songs to put in a playlist" : "Make the playlist and open it")
+            if gone {
+                Button("Import only") { make(result, download: false) }.buttonStyle(.rule).disabled(model.busy != nil).padding(.top, 8)
+                    .help("Make the playlist now and get the missing songs later")
+            }
         }
         .frame(maxWidth: 300, alignment: .leading)
     }
@@ -421,12 +430,25 @@ struct PlaylistImportPage: View {
         catch { model.error = "The list could not be saved." }
     }
 
-    private func make(_ result: ImportResult) {
+    /// A second import of the same list gets its own name.
+    nonisolated static func freeName(_ wanted: String, taken: Set<String>) -> String {
+        let base = wanted.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = base.isEmpty ? "Imported playlist" : base
+        var out = name, n = 2
+        while taken.contains(out) { out = "\(name) \(n)"; n += 1 }
+        return out
+    }
+
+    private func make(_ result: ImportResult, download: Bool) {
         let found = result.paths.compactMap { model.tracks[$0] }
-        let title = result.name.trimmingCharacters(in: .whitespaces)
-        guard !found.isEmpty, let made = m.collections.create(name: title.isEmpty ? "Imported playlist" : title, with: found) else {
+        let title = Self.freeName(result.name, taken: Set(m.collections.playlists.map(\.name)))
+        guard !found.isEmpty || !result.missing.isEmpty, let made = m.collections.create(name: title, with: found) else {
             model.error = "The playlist could not be created."
             return
+        }
+        if !result.missing.isEmpty {
+            PlaylistFillModel.shared.add(PlaylistFill.make(result.lines.map { ($0.song, $0.path, $0.status == .missing) }, on: download), playlist: made.id)
+            if download { model.watching = made.id; return }
         }
         m.go(.tab(.playlists))
         m.collections.open(made.id)

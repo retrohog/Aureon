@@ -477,6 +477,7 @@ final class SoulseekModel: ObservableObject {
     func attach(player: PlayerModel) {
         playerRef = player; libraryRef = player.library
         if ProcessInfo.processInfo.environment["AUREON_SLSK_FIXTURE"] != nil { loadFixture(); return }
+        PlaylistFillModel.shared.start(player)
         if enabled, connectAtLaunch, !username.isEmpty { connect() }
         protectTimer?.invalidate()
         protectTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.protectPlayback() } }
@@ -656,7 +657,7 @@ final class SoulseekModel: ObservableObject {
     /// Set when Cancel all was asked and downloads are running: the top bar shows the question.
     @Published var confirmCancelAll = false
     func requestCancelAll() { if cancellableCount == 0 { return }; if snapshot.downloads.contains(where: { $0.state.isActive }) { confirmCancelAll = true } else { cancelAllNow() } }
-    func cancelAllNow() { confirmCancelAll = false; client?.cancelAllDownloads() }
+    func cancelAllNow() { confirmCancelAll = false; PlaylistFillModel.shared.setOn(false); client?.cancelAllDownloads() }
     func retry(_ id: Int) { client?.retry(id: id) }
     func clearFinished() { client?.clearFinished() }
     func browse(_ user: String) { browseUser = user; page = .browse; client?.browse(user: user) }
@@ -695,7 +696,9 @@ final class SoulseekModel: ObservableObject {
     /// When the oldest file that is not in the library yet came in.
     private var importWaiting: Date?
     private func downloaded(_ info: SlskTransferInfo, _ url: URL) {
-        guard addToLibrary, let lib = libraryRef else { return }
+        // a song a playlist waits for goes in even when other downloads stay out
+        let waited = PlaylistFillModel.shared.finished(info, url)
+        guard addToLibrary || waited, let lib = libraryRef else { return }
         if importWaiting == nil { importWaiting = Date() }
         // an album goes in at once rather than song by song, but a place in someone's queue can take hours, so only moving files are waited for, and not for long
         importTimer?.invalidate()

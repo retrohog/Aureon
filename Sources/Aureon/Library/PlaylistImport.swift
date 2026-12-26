@@ -209,7 +209,7 @@ enum PlaylistImport {
         s.utf8.allSatisfy { $0 < 128 } ? s.lowercased() : s.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
     }
 
-    private static func words(_ s: String) -> [String] {
+    static func words(_ s: String) -> [String] {
         var out: [String] = [], w = String.UnicodeScalarView()
         for c in fold(s).unicodeScalars {
             if c.isASCII ? (c >= "a" && c <= "z") || (c >= "0" && c <= "9") : CharacterSet.alphanumerics.contains(c) { w.append(c) }
@@ -300,7 +300,7 @@ enum PlaylistImport {
     }
 
     /// A live album often leaves "live" out of its song titles.
-    private static func liveAlbum(_ album: String) -> Bool {
+    static func liveAlbum(_ album: String) -> Bool {
         let w = " " + words(album).joined(separator: " ") + " "
         return [" live at ", " live in ", " live from ", " live on ", " unplugged "].contains { w.contains($0) } || album.lowercased().contains("(live") || album.lowercased().contains("[live")
     }
