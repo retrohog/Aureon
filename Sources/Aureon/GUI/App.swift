@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated {
+            KaraokeBackup.shared.stop()
             if let m = AppDelegate.model { SystemFeatures.willQuit(m); m.saveSession() }
             WindowMemoryController.shared.saveNow()
         }

@@ -46,6 +46,83 @@ private func textAndForm() {
     expect(KaraokeCardForm.of(width: 1148, height: 230, scale: 1.3) == .line, "large text")
 }
 
+private func lanes() {
+    let v = KaraokeLane.voice, mu = KaraokeLane.music
+    expect(v.gain(1) == 1 && mu.gain(1) == 1 && v.gain(0) == 0 && mu.gain(0) == 1 && mu.gain(2) == 0 && v.gain(2) == 1)
+    expect(v.level(gain: 0) == 0 && v.level(gain: 0.5) == 0.5 && v.level(gain: 3) == 1, "dragging the voice lane")
+    expect(mu.level(gain: 0) == 2 && mu.level(gain: 0.5) == 1.5 && mu.level(gain: -1) == 2, "dragging the music lane")
+    expect(v.toggled(1) == 0 && v.toggled(0) == 1 && v.toggled(0.5) == 0, "clicking Voice")
+    expect(mu.toggled(1) == 2 && mu.toggled(2) == 1 && mu.toggled(0) == 2, "clicking Music")
+    expect(v.stepped(1, by: -0.1) == v.level(gain: 0.9) && mu.stepped(2, by: 0.1) == mu.level(gain: 0.1) && v.stepped(0, by: -0.1) == 0, "arrow keys")
+}
+
+private func voiceSound(rate: Double, seconds: Double, amp: Float = 0.2, noise: Float = 0) -> [Float] {
+    var seed: UInt32 = 12345, phase = 0.0
+    return (0..<Int(rate * seconds)).map { i in
+        let t = Double(i) / rate
+        phase += 2 * Double.pi * (220 + 4 * sin(2 * Double.pi * 5.5 * t)) / rate
+        seed = seed &* 1664525 &+ 1013904223
+        let n = (Float(seed >> 8) / Float(1 << 23) - 1) * noise
+        return amp * Float(sin(phase) + 0.5 * sin(2 * phase) + 0.25 * sin(3 * phase)) / 1.75 + n
+    }
+}
+
+/// The time at which singing first became `want`, fed 10 ms at a time.
+private func turns(_ d: inout SingDetector, _ x: [Float], rate: Double, to want: Bool) -> Double? {
+    let n = Int(rate / 100)
+    for i in stride(from: 0, to: x.count, by: n) {
+        d.feed(Array(x[i..<min(x.count, i + n)]))
+        if d.singing == want { return Double(i + n) / rate }
+    }
+    return nil
+}
+
+private func detector() {
+    for rate in [48_000.0, 16_000.0, 44_100.0] {
+        var d = SingDetector(rate: rate)
+        expect(turns(&d, [Float](repeating: 0, count: Int(rate)), rate: rate, to: true) == nil && d.level == 0, "silence at \(rate)")
+        expect(turns(&d, voiceSound(rate: rate, seconds: 3, amp: 0, noise: 0.1), rate: rate, to: true) == nil, "noise is not singing at \(rate)")
+        d = SingDetector(rate: rate)
+        let on = turns(&d, voiceSound(rate: rate, seconds: 1), rate: rate, to: true)
+        expect(on != nil && on! <= 0.12 && d.level > 0, "a sung tone within 120 ms at \(rate): \(String(describing: on))")
+        expect(turns(&d, [Float](repeating: 0, count: Int(rate * 0.1)), rate: rate, to: false) == nil, "a 100 ms pause at \(rate)")
+        expect(turns(&d, voiceSound(rate: rate, seconds: 10), rate: rate, to: false) == nil, "a held note at \(rate)")
+        let off = turns(&d, [Float](repeating: 0, count: Int(rate)), rate: rate, to: false)
+        expect(off != nil && off! >= 0.15 && off! <= 0.3, "off after about 200 ms at \(rate): \(String(describing: off))")
+        d = SingDetector(rate: rate)
+        _ = turns(&d, voiceSound(rate: rate, seconds: 3, amp: 0, noise: 0.02), rate: rate, to: true)
+        expect(turns(&d, voiceSound(rate: rate, seconds: 1, noise: 0.02), rate: rate, to: true) != nil, "a tone over noise at \(rate)")
+    }
+}
+
+private func backupRules() {
+    var b = SingBackup()
+    expect(b.step(now: 0, singing: true, due: false, delay: 1) == .you, "singing is yours at once")
+    expect(b.step(now: 0.5, singing: false, due: false, delay: 1) == .you, "between lines nothing changes")
+    expect(b.step(now: 1.0, singing: false, due: true, delay: 1) == .you)
+    expect(b.step(now: 1.9, singing: false, due: true, delay: 1) == .you, "counted from the start of the words")
+    expect(b.step(now: 2.0, singing: false, due: true, delay: 1) == .artist)
+    expect(b.step(now: 2.5, singing: false, due: false, delay: 1) == .artist, "the artist keeps it between lines")
+    expect(b.step(now: 3.0, singing: true, due: true, delay: 1) == .you)
+    expect(b.step(now: 3.9, singing: false, due: true, delay: 1) == .you, "counted from the last singing")
+    expect(b.step(now: 4.0, singing: false, due: true, delay: 1) == .artist)
+    expect(b.step(now: 4.2, singing: false, due: true, delay: nil) == .nobody, "Never")
+    expect(SingDelay.atOnce.seconds == 0.25 && SingDelay.moment.seconds == 1 && SingDelay.never.seconds == nil)
+
+    b.reset()
+    _ = b.step(now: 10, singing: true, due: true, delay: 0.25)
+    b.mark(line: 2, word: 0, artist: true)
+    _ = b.step(now: 10.3, singing: false, due: true, delay: 0.25)
+    b.mark(line: 2, word: 0, artist: true); b.mark(line: 2, word: 1, artist: true)
+    _ = b.step(now: 10.4, singing: false, due: true, delay: 0.25)
+    b.mark(line: 2, word: 2, artist: false)
+    expect(b.who(line: 2, word: 0) == .you && b.who(line: 2, word: 1) == .artist && b.who(line: 2, word: 2) == .nobody && b.who(line: 3, word: 0) == .nobody, "who carried which word")
+    expect(b.step(now: 10.35, singing: false, due: true, delay: 0.25) == .artist, "a small step back is no jump")
+    expect(b.step(now: 12, singing: false, due: true, delay: 0.25) == .nobody && b.who(line: 2, word: 0) == .nobody, "a jump forward starts again")
+    _ = b.step(now: 12.1, singing: true, due: true, delay: 0.25)
+    expect(b.step(now: 5, singing: false, due: false, delay: 0.25) == .nobody, "a jump back starts again")
+}
+
 func karaokeCardTests() -> [(String, TestFn)] {
-    [("karaoke.card.holds", holdsAndAsks), ("karaoke.card.ready", finishingAndNextSong), ("karaoke.card.notNow", notNowAndFailures), ("karaoke.card.layout", textAndForm)]
+    [("karaoke.card.holds", holdsAndAsks), ("karaoke.card.ready", finishingAndNextSong), ("karaoke.card.notNow", notNowAndFailures), ("karaoke.card.layout", textAndForm), ("karaoke.lanes", lanes), ("karaoke.backup.detector", detector), ("karaoke.backup.rules", backupRules)]
 }

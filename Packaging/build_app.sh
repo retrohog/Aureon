@@ -78,7 +78,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
-  <key>NSMicrophoneUsageDescription</key><string>Aureon records audio for the measuring tools on the Lab page (room correction, level matching and the bit-perfect test) and for the DJ console's mic channel. Some Audio Unit plugins also ask for audio input.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Aureon records audio for the measuring tools on the Lab page (room correction, level matching and the bit-perfect test) and for the DJ console's mic channel, and listens while you use karaoke backup, so the singer can step in when you stop. Some Audio Unit plugins also ask for audio input.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Aureon lets your phone or tablet control playback and browse your library over the local network, finds other Aureon servers, finds Chromecast, Sonos and DLNA speakers to play to, and syncs your library to the companion app.</string>
   <key>NSDesktopFolderUsageDescription</key><string>Aureon reads and plays music that you keep in your Desktop folder.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Aureon reads and plays music that you keep in your Documents folder.</string>

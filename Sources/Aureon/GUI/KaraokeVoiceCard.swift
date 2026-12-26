@@ -114,7 +114,7 @@ struct KaraokePlug: Equatable {
     }
 }
 
-/// The full card where it fits beside the words, otherwise one line above the cable.
+/// The full card where it fits beside the words, otherwise one line above the lanes.
 enum KaraokeCardForm: Equatable {
     case card, line
     static let width: CGFloat = 350
@@ -129,12 +129,10 @@ enum KaraokeCardForm: Equatable {
 final class KaraokePlugStore: ObservableObject {
     static let shared = KaraokePlugStore()
     @Published private(set) var plug = KaraokePlug()
-    /// The next change of level is the app's own, so the plug slides to it.
-    @Published private(set) var slides = false
     private var voice: VoiceRemoval { .shared }
 
     func drag(to v: Double, _ m: PlayerModel) {
-        apply(m, slide: false) { $0.drag(to: v, model: voice.model, song: voice.song) }
+        apply(m) { $0.drag(to: v, model: voice.model, song: voice.song) }
     }
     func settle(_ m: PlayerModel) {
         apply(m) { $0.settle(level: Double(m.vocalLevel), model: voice.model, song: voice.song, path: m.focusItem?.path) }
@@ -158,14 +156,11 @@ final class KaraokePlugStore: ObservableObject {
         if next != plug { plug = next }
     }
 
-    private func apply(_ m: PlayerModel, slide: Bool = true, _ step: (inout KaraokePlug) -> KaraokePlug.Move) {
+    private func apply(_ m: PlayerModel, _ step: (inout KaraokePlug) -> KaraokePlug.Move) {
         var move = KaraokePlug.Move(level: Double(m.vocalLevel))
         change { move = step(&$0) }
         // only real changes reach the player: each one replaces the audio already buffered
-        if m.vocalLevel != Float(move.level) {
-            slides = slide
-            m.vocalLevel = Float(move.level)
-        } else if !slide { slides = false }
+        if m.vocalLevel != Float(move.level) { m.vocalLevel = Float(move.level) }
         if move.prepare { voice.prepare() }
     }
 }
@@ -300,7 +295,7 @@ struct KaraokeVoiceCard: View {
         case .ask: "A one-time download, about \(KaraokePlug.sizeText(voice.downloadSize))."
         case let .downloading(done, total): "\(KaraokePlug.sizeText(done)) of about \(KaraokePlug.sizeText(total))"
         case .unpacking: "Almost there."
-        case .preparing: store.plug.wish.map { "Then the plug moves to \(KaraokeFill.spoken($0))." } ?? "This takes a moment, once for each song."
+        case .preparing: store.plug.wish.map { "Then it switches to \(KaraokeFill.spoken($0))." } ?? "This takes a moment, once for each song."
         case .ready: "Saved. Next time is instant."
         case let .failed(_, line): line
         }

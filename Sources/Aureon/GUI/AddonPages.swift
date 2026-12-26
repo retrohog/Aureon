@@ -10,7 +10,7 @@ enum AddonPage: String { case karaoke, recap, playlistImport }
     @Published var page: AddonPage? {
         didSet {
             if page != .karaoke, fills { fills = false }
-            if oldValue == .karaoke, page != .karaoke { model?.vocalLevel = 1 }          // no other page can bring the singer back
+            if oldValue == .karaoke, page != .karaoke { KaraokeBackup.shared.stop(); model?.vocalLevel = 1 }          // no other page can bring the singer back
             if page == nil, importFile != nil { importFile = nil }
         }
     }
