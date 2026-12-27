@@ -41,6 +41,7 @@ enum PaletteCatalog {
             case .home: "home overview recently added"
             case .audio: "sound output pipeline dsd upsampling replaygain dither"
             case .dsp: "equaliser equalizer eq plug-ins audio unit"
+            case .gear: "dac amp headphones eq autoeq squiglink"
             case .rooms: "output device speakers cast airplay zone remote chromecast sonos"
             case .rip: "cd ripping"
             case .convert: "transcode convert flac"

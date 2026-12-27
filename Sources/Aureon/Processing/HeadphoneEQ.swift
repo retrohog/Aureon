@@ -79,6 +79,54 @@ enum AutoEQParser {
     }
 }
 
+/// An EQ the person opens from a file: parametric text (Equalizer APO, AutoEQ, REW, Squiglink) or a Poweramp preset.
+enum EQFile {
+    static let maxBytes = 1_000_000
+    private static let graphic = "This file is a graphic EQ. Export it as parametric EQ and open it again."
+
+    static func read(data: Data, name: String) throws -> HeadphoneProfile {
+        guard data.count <= maxBytes else { throw AureonError.message("This file is larger than 1 MB.") }
+        var text = String(decoding: data, as: UTF8.self)
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let p: HeadphoneProfile?
+        if text.hasPrefix("{") || text.hasPrefix("[") {
+            p = try poweramp(Data(text.utf8), name: name)
+        } else {
+            let isGraphic = text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("graphiceq:") }
+            if isGraphic { throw AureonError.message(graphic) }
+            p = AutoEQParser.parse(text, name: name)
+        }
+        guard let p, p.filters.contains(where: { $0.enabled && $0.fc > 0 && $0.q > 0 }) else { throw AureonError.message("No EQ filters were found in this file.") }
+        guard p.preampDB.isFinite, p.filters.allSatisfy({ $0.fc.isFinite && $0.gainDB.isFinite && $0.q.isFinite }) else { throw AureonError.message("This file has a value that is not a number.") }
+        return p
+    }
+
+    private static func poweramp(_ data: Data, name: String) throws -> HeadphoneProfile? {
+        let json = try? JSONSerialization.jsonObject(with: data)
+        guard let preset = (json as? [String: Any]) ?? (json as? [[String: Any]])?.first,
+              let bands = preset["bands"] as? [[String: Any]] else { throw AureonError.message("This file is not an EQ preset that can be read.") }
+        if preset["parametric"] as? Bool == false { throw AureonError.message(graphic) }
+        func number(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
+        let title = preset["name"] as? String ?? ""
+        var p = HeadphoneProfile(name: title.isEmpty ? name : title)
+        p.preampDB = number(preset["preamp"]) ?? 0
+        // Poweramp does not publish its type numbers: only those seen to be these filters in real presets are read
+        let kinds: [Int: EQFilter.Kind] = [3: .peak, 4: .lowShelf, 5: .highShelf]
+        for band in bands {
+            let type = band["type"] as? Int ?? -1
+            let gain = number(band["gain"]) ?? 0
+            if gain == 0, (0...5).contains(type) { continue }          // unused tone controls and flat bands
+            guard let kind = kinds[type], let fc = number(band["frequency"]), let q = number(band["q"]) else {
+                throw AureonError.message("This preset has a filter type that cannot be read. Export it as parametric EQ text and open that.")
+            }
+            guard band["channels"] as? Int ?? 0 == 0 else { throw AureonError.message("This preset has a different EQ for left and right, which cannot be read.") }
+            p.filters.append(EQFilter(kind: kind, fc: fc, gainDB: gain, q: q))
+        }
+        return p
+    }
+}
+
 /// One second-order section (RBJ audio-EQ-cookbook design).
 struct BiquadSection {
     var b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0     // normalised: a0 = 1

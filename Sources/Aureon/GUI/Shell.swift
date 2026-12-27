@@ -227,6 +227,7 @@ struct ContentView: View {
         case .dsp: PageScaffold(title: "DSP", subtitle: "Parametric EQ and plug-ins", ruled: false) { DSPTab() }
         case .deepDive: PageScaffold(title: "Deep Dive", subtitle: "Credits, biographies and releases", ruled: false) { DeepDiveTab() }
         case .rooms: RoomsPage()
+        case .gear: PageScaffold(title: "", bare: true) { GearPage(gear: m.gear, speakers: m.speakers, hp: m.headphones) }
         case .settings: SettingsPage()
         }
     }

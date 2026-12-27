@@ -80,7 +80,7 @@ enum Tab: String, CaseIterable, Identifiable {
     case albums = "Albums", artists = "Artists", songs = "Songs", composers = "Composers", works = "Works", conductors = "Conductors", ensembles = "Ensembles"
     case deepDive = "Deep Dive"
     case rooms = "Rooms"
-    case audio = "Audio", dsp = "DSP"
+    case audio = "Audio", dsp = "DSP", gear = "My gear"
     case rip = "Rip CD", convert = "Convert", cloud = "Cloud"
     case folders = "Folders", abx = "ABX Test"
     case lab = "Lab"
@@ -94,7 +94,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .albums: "square.stack"; case .artists: "music.mic"; case .songs: "music.note"
         case .liked: "heart"; case .playlists: "music.note.list"
         case .composers: "music.quarternote.3"; case .works: "book"; case .conductors: "wand.and.rays"; case .ensembles: "person.3"
-        case .deepDive: "sparkle.magnifyingglass"; case .rooms: "hifispeaker.2"; case .audio: "waveform"; case .dsp: "slider.vertical.3"; case .rip: "opticaldisc"; case .convert: "arrow.triangle.2.circlepath"; case .cloud: "icloud"; case .folders: "folder"; case .abx: "ear"; case .lab: "testtube.2"; case .soulseek: "arrow.down.circle"; case .settings: "gearshape"
+        case .deepDive: "sparkle.magnifyingglass"; case .rooms: "hifispeaker.2"; case .audio: "waveform"; case .dsp: "slider.vertical.3"; case .gear: "headphones"; case .rip: "opticaldisc"; case .convert: "arrow.triangle.2.circlepath"; case .cloud: "icloud"; case .folders: "folder"; case .abx: "ear"; case .lab: "testtube.2"; case .soulseek: "arrow.down.circle"; case .settings: "gearshape"
         }
     }
 
@@ -105,7 +105,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .albums, .artists, .songs, .liked, .playlists, .folders: .library
         case .composers, .works, .conductors, .ensembles: .classical
         case .deepDive: .discover
-        case .rooms, .audio, .dsp: .sound
+        case .rooms, .audio, .dsp, .gear: .sound
         case .rip, .convert, .cloud, .abx, .lab, .soulseek: .tools
         case .settings: .footer
         }
@@ -548,6 +548,7 @@ final class PlayerModel: ObservableObject {
     let remote = RemoteModel()
     let system = SystemModel()
     let headphones = HeadphoneModel()
+    let gear = GearStore()
     @Published var visualizerEnabled = true { didSet { defaults.set(visualizerEnabled, forKey: "aureon.visualizer"); updateAnalysisActivity() } }
     private var lastQueueRev = -1
     private var cancellables = Set<AnyCancellable>()
@@ -776,6 +777,14 @@ final class PlayerModel: ObservableObject {
         p.takesOver = profiles[d.uid]?.takesOver ?? d.isPluggedIn
         guard profiles[d.uid] != p else { return }
         profiles[d.uid] = p
+        DACProfiles.save(profiles, defaults)
+    }
+
+    /// Aureon's headphone EQ off for one output, whether or not it is the one in use.
+    func turnOffHeadphoneEQ(output uid: String) {
+        if selectedDevice?.uid == uid { settings.rt.headphoneEQ.enabled = false; return }
+        guard profiles[uid] != nil else { return }
+        profiles[uid]?.headphoneEQ.enabled = false
         DACProfiles.save(profiles, defaults)
     }
 

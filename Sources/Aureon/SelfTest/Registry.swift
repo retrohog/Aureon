@@ -38,6 +38,7 @@ func extraTests() -> [(String, TestFn)] {
     t += insightTests()
     t += networkFeatureTests()
     t += serviceTests()
+    t += gearTests()
     t += labTests()
     t += dsdOutputTests()
     t += creditGraphTests()
@@ -50,6 +51,7 @@ func extraTests() -> [(String, TestFn)] {
     t += karaokeCardTests()
     t += recapPageTests()
     t += playlistImportPageTests()
+    t += gearDACTests()
     let d = DSDTests()
     t += [("dsd.dsfDoPExact", d.dsfParsesAndDoPPacksExactly), ("dsd.dffEqualsDsf", d.dffAndDsfGiveIdenticalBits),
           ("dsd.dopMarkerContinuity", d.dopMarkerContinuesAcrossTracks), ("dsd.toPcmSignal", d.dsdToPcmRecoversTheSignal),
