@@ -326,6 +326,7 @@ final class LevelFollower: @unchecked Sendable {
         let write: (@Sendable (Float) -> Void)?
         fileprivate var ramp: LevelRamp?
         fileprivate var written: Float = -1
+        fileprivate var writtenAt = -Double.infinity
         init(name: String, isMain: Bool, curve: VolumeCurve?, gain: SmoothGain, write: (@Sendable (Float) -> Void)?) {
             self.name = name; self.isMain = isMain; self.curve = curve; self.gain = gain; self.write = write
         }
@@ -334,12 +335,17 @@ final class LevelFollower: @unchecked Sendable {
     static let tick = 0.008
     /// Hardware volume steps smaller than this are not worth a CoreAudio call (the last one of a slide is always written).
     static let writeResolution: Float = 0.002
+    /// Our own writes are reported back as changes, a little late and rounded to the device's steps. Changes this close to them are not the listener's.
+    static let echo: Float = 0.012, echoSeconds = 0.25
 
     private let queue = DispatchQueue(label: "aureon.levelFollower", qos: .userInitiated)
     private let outputs: [Output]
     private let manualClock: Bool
     private var offsets: [Double]
     private var masterDB: Double?
+    private var linked = true
+    private var ceiling: Float = 1
+    private var clock = 0.0                                   // only with `manualClock`
     private var timer: DispatchSourceTimer?
     private var lastTick: UInt64 = 0
     private(set) var writes = 0                               // hardware writes made, for tests and diagnostics (queue only)
@@ -355,13 +361,36 @@ final class LevelFollower: @unchecked Sendable {
 
     /// Before the stream starts: puts every output on its level at once.
     func prime(masterScalar: Float?) {
-        queue.sync { masterDB = masterScalar.map { mainCurve.db(at: $0) }; retarget(immediate: true) }
+        queue.sync { putMaster(masterScalar); retarget(immediate: true) }
     }
 
     /// The master (main output) volume changed.
     func setMaster(scalar: Float) {
-        queue.async { [self] in masterDB = mainCurve.db(at: scalar); retarget(immediate: false) }
+        queue.async { [self] in putMaster(scalar); retarget(immediate: false) }
     }
+
+    /// An output's own volume was changed outside Aureon (the volume keys, Control Center). It stays where it was put, and the others move to keep the balance.
+    func moved(_ index: Int, to scalar: Float) {
+        queue.async { [self] in
+            guard outputs.indices.contains(index), scalar.isFinite else { return }
+            let o = outputs[index]
+            if abs(scalar - o.written) < Self.echo || o.ramp.map({ !$0.settled }) == true || now - o.writtenAt < Self.echoSeconds { return }
+            if o.isMain {
+                putMaster(scalar)
+            } else {
+                guard linked, masterDB != nil else { return }
+                let main = mainCurve, db = (o.curve ?? .generic).db(at: scalar)
+                let wanted = scalar <= 0 ? main.minDB : db - (index < offsets.count ? offsets[index] : 0)
+                masterDB = min(max(wanted, main.minDB), main.db(at: ceiling))
+                o.ramp = LevelRamp(at: db); o.written = scalar
+            }
+            retarget(immediate: false)
+        }
+    }
+
+    /// Whether the other outputs lead too, and the loudest the main output may be set to because one of them was turned up.
+    func setLinked(_ on: Bool) { queue.async { [self] in linked = on } }
+    func setCeiling(_ scalar: Float) { queue.async { [self] in ceiling = scalar.isFinite ? min(max(scalar, 0), 1) : 1 } }
 
     /// Roles or trims changed.
     func setOffsets(_ new: [Double]) {
@@ -380,7 +409,7 @@ final class LevelFollower: @unchecked Sendable {
     func advance(_ seconds: Double) {
         queue.sync {
             var left = seconds
-            while left > 1e-12 { let dt = min(left, Self.tick); step(dt); left -= dt }
+            while left > 1e-12 { let dt = min(left, Self.tick); clock += dt; step(dt); left -= dt }
         }
     }
 
@@ -388,6 +417,16 @@ final class LevelFollower: @unchecked Sendable {
     func hardwareDB(of index: Int) -> Double? { queue.sync { outputs.indices.contains(index) ? outputs[index].ramp?.current : nil } }
 
     // MARK: queue-only
+
+    private var now: Double { manualClock ? clock : Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
+
+    /// The main output is already at this volume: it is noted, not written.
+    private func putMaster(_ scalar: Float?) {
+        masterDB = scalar.map { mainCurve.db(at: $0) }
+        guard let main = outputs.first(where: { $0.isMain }) else { return }
+        main.ramp = masterDB.map { LevelRamp(at: $0) }
+        main.written = scalar ?? -1
+    }
 
     private func plan() -> [OutputLevel] {
         SpeakerCalibration.solve(masterDB: masterDB, outputs.indices.map { i in
@@ -399,11 +438,11 @@ final class LevelFollower: @unchecked Sendable {
         var sliding = false
         for (o, level) in zip(outputs, plan()) {
             if immediate { o.gain.reset(to: SmoothGain.linear(db: level.digitalDB)) } else { o.gain.setTarget(db: level.digitalDB) }
-            guard !o.isMain, let write = o.write, let hw = level.hardwareDB else { o.ramp = nil; continue }
-            if immediate || o.ramp == nil {
+            guard let write = o.write, let hw = level.hardwareDB else { o.ramp = nil; continue }
+            if o.ramp == nil || (immediate && !o.isMain) {
                 o.ramp = LevelRamp(at: hw)
                 put(o, hw, write)
-            } else {
+            } else if abs(o.ramp!.target - hw) > 1e-6 {
                 o.ramp!.retarget(to: hw)
                 sliding = sliding || !o.ramp!.settled
             }
@@ -413,7 +452,7 @@ final class LevelFollower: @unchecked Sendable {
 
     private func put(_ o: Output, _ db: Double, _ write: @Sendable (Float) -> Void) {
         let s = (o.curve ?? .generic).scalar(forDB: db)
-        write(s); o.written = s; writes += 1
+        write(s); o.written = s; o.writtenAt = now; writes += 1
     }
 
     private func step(_ dt: Double) {
@@ -423,7 +462,7 @@ final class LevelFollower: @unchecked Sendable {
             r.advance(by: dt)
             o.ramp = r
             let s = (o.curve ?? .generic).scalar(forDB: r.current)
-            if r.settled || abs(s - o.written) >= Self.writeResolution { write(s); o.written = s; writes += 1 }
+            if r.settled || abs(s - o.written) >= Self.writeResolution { write(s); o.written = s; o.writtenAt = now; writes += 1 }
             moving = moving || !r.settled
         }
         if !moving { timer?.cancel(); timer = nil }

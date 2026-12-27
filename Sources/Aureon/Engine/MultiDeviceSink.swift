@@ -27,9 +27,9 @@ enum SpeakerRole: String, Codable, CaseIterable, Identifiable {
         case .main: "Plays both channels as recorded."
         case .left: "Plays the left channel on every output of this device."
         case .right: "Plays the right channel on every output of this device."
-        case .center: "Plays what the two channels have in common, which is where vocals and dialogue sit."
+        case .center: "Plays the voice: what the two channels have in common, without the low notes and without what sits to the sides."
         case .surround: "Plays the music whole at the low notes, so the beat stays, and adds the room above them: what differs between the channels, with the centre kept low. Sits 6 dB behind the stereo speakers."
-        case .bass: "Plays only the low notes, from both channels combined."
+        case .bass: "Plays only the low notes, from both channels combined. On the Mac's own speakers and headphone jack it adds overtones, so small speakers can be heard doing it."
         }
     }
     var symbol: String {
@@ -74,7 +74,7 @@ extension SpeakerSetup {
 
 /// What each member does, worked out from the setup. Pure arithmetic, so it can be tested.
 enum SpeakerPlan {
-    struct Entry: Equatable { var role: SpeakerRole; var gain: Float; var delayFrames: Int; var highPass: Bool }
+    struct Entry: Equatable { var role: SpeakerRole; var gain: Float; var delayFrames: Int; var highPass: Bool; var small = false }
     static let speedOfSound = 343.0
 
     /// The delay each output needs so that all of them play at the same moment: the one that is slowest to get sound out needs none, the others wait for it.
@@ -144,17 +144,26 @@ final class RoleProcessor: @unchecked Sendable {
     let role: SpeakerRole
     private var low: LR4, highA: LR4, highB: LR4
     private var ambienceMid: LR4, ambienceSide: LR4          // the high-pass of the centre and of the sides, for the ambience role
-    private let highPass: Bool
+    private var voiceMid: (low: LR4, high: LR4), voiceSide: (low: LR4, high: LR4)
+    private var midPower = 0.0, sidePower = 0.0
+    private let powerStep: Double
+    private var overtoneLow: LR4, overtoneHigh: LR4
+    private let highPass: Bool, small: Bool
     /// How much of the centre the ambience role keeps above the crossover: about -12 dB, so the sides lead there but the beat is still in the room.
     static let ambienceCentre = 0.25
     /// Where the ambience role starts to differ from the stereo speakers: everything below 150 Hz is kept exactly as it is.
     static let ambienceCrossover = 200.0
+    /// What the centre role plays: the range of a voice.
+    static let voiceBand = 150.0...7_000.0
 
     init(entry: SpeakerPlan.Entry, crossover: Double, rate: Double) {
-        role = entry.role; highPass = entry.highPass
+        role = entry.role; highPass = entry.highPass; small = entry.small
         low = LR4(low: true, freq: crossover, rate: rate)
         highA = LR4(low: false, freq: crossover, rate: rate); highB = highA
         ambienceMid = LR4(low: false, freq: Self.ambienceCrossover, rate: rate); ambienceSide = ambienceMid
+        voiceMid = (LR4(low: true, freq: Self.voiceBand.upperBound, rate: rate), LR4(low: false, freq: Self.voiceBand.lowerBound, rate: rate)); voiceSide = voiceMid
+        powerStep = 1 - exp(-1 / (rate * 0.03))
+        overtoneLow = LR4(low: true, freq: crossover * 4, rate: rate); overtoneHigh = highA
     }
 
     @inline(__always) func process(_ l: Float, _ r: Float) -> (Float, Float) {
@@ -163,14 +172,22 @@ final class RoleProcessor: @unchecked Sendable {
         case .main: break
         case .left: b = a
         case .right: a = b
-        case .center: a = (a + b) * 0.5; b = a
+        case .center:
+            // a voice is mixed the same into both channels: the more they differ, the less of what is left is the voice
+            let mid = voiceMid.low.process(voiceMid.high.process((a + b) * 0.5)), side = voiceSide.low.process(voiceSide.high.process((a - b) * 0.5))
+            midPower += (mid * mid - midPower) * powerStep; sidePower += (side * side - sidePower) * powerStep
+            a = mid * max(0, (midPower - sidePower) / (midPower + sidePower + 1e-12)).squareRoot(); b = a
         case .surround:
             // Ambience keeps the music whole where it carries the beat and the weight, and adds the room above the crossover. Below the crossover it plays the centre
             // exactly as the stereo speakers do (same phase, so the two reinforce and never cancel); above it the sides (what differs between the channels: width and
             // reverb) lead and the centre is held back (to about -12 dB at the top of the range, easing in through the middle). Nothing is inverted, delayed or decorrelated.
             let mid = (a + b) * 0.5, side = (a - b) * 0.5
             a = mid - (1 - Self.ambienceCentre) * ambienceMid.process(mid) + ambienceSide.process(side); b = a
-        case .bass: a = low.process((a + b) * 0.5); b = a
+        case .bass:
+            a = low.process((a + b) * 0.5)
+            // a small speaker cannot move enough air for the lowest notes; from their overtones the ear still hears the note
+            if small { a = Double(SmoothGain.guardPeak(Float(0.7 * a + overtoneLow.process(overtoneHigh.process(abs(a)))))) }
+            b = a
         }
         if highPass { a = highA.process(a); b = highB.process(b) }
         return (Float(a), Float(b))
@@ -257,7 +274,7 @@ final class StereoRing: @unchecked Sendable {
 // MARK: - The sink
 
 /// What a `RoleProcessor` was built for: when none of it changed, the running one (and its filter state) stays.
-struct ProcessorShape: Equatable { var role: SpeakerRole; var highPass: Bool; var crossover: Double; var rate: Double }
+struct ProcessorShape: Equatable { var role: SpeakerRole; var highPass: Bool; var small: Bool; var crossover: Double; var rate: Double }
 
 final class MultiDeviceSink: AudioSink, @unchecked Sendable {
     /// One device taking part.
@@ -275,6 +292,7 @@ final class MultiDeviceSink: AudioSink, @unchecked Sendable {
         var map: UnsafeMutablePointer<Int>?
         var primed = false
         var originalVolume: Float?
+        var originalMute: Bool?
         init(device: OutputDevice, member: SpeakerMember, ring: StereoRing?) { self.device = device; self.member = member; self.ring = ring; delay = StereoDelay(maxFrames: 262_144) }
     }
 
@@ -284,6 +302,9 @@ final class MultiDeviceSink: AudioSink, @unchecked Sendable {
     private var parts: [Part] = []
     private let lock = NSLock()
     private var follower: LevelFollower!
+    private let watchQueue = DispatchQueue(label: "aureon.volumeWatch", qos: .userInitiated)
+    private var watches: [VolumeWatch] = []
+    private var muted = false, linked = true             // `watchQueue` only
     private var rate = 44_100.0
     private(set) var skipped: [String] = []
     /// How late each output plays what it is given (seconds, nil when it will not say), measured when the stream is configured and again on every format change.
@@ -323,7 +344,7 @@ final class MultiDeviceSink: AudioSink, @unchecked Sendable {
             let hasVolume = dev.hasHardwareVolume
             let curve: VolumeCurve? = hasVolume ? (dev.volumeCurve() ?? VolumeCurve.generic) : nil
             var writer: (@Sendable (Float) -> Void)?
-            if i > 0, hasVolume { writer = { v in dev.writeVolume(v) } }
+            if hasVolume { writer = { v in dev.writeVolume(v) } }
             outputs.append(LevelFollower.Output(name: dev.name, isMain: i == 0, curve: curve, gain: p.level, write: writer))
         }
         follower = LevelFollower(outputs: outputs, offsets: initial)
@@ -338,6 +359,18 @@ final class MultiDeviceSink: AudioSink, @unchecked Sendable {
     /// Keeps the other outputs in balance with the main output while its volume is changed: each follows in decibels (not in scalar steps,
     /// which are different loudness on different devices) and slides to its level in a few milliseconds.
     func matchOthers(to volume: Float) { follower.setMaster(scalar: volume) }
+
+    /// The loudest the main output may be set to when another one is turned up.
+    func setCeiling(_ scalar: Float) { follower.setCeiling(scalar) }
+
+    /// Runs on `watchQueue`. Whichever output was turned up, down or muted, the rest go with it.
+    private func volumeChanged(_ i: Int) {
+        guard parts.indices.contains(i) else { return }
+        if let v = parts[i].device.readVolume() { follower.moved(i, to: v) }
+        guard linked, let m = parts[i].device.isMuted, m != muted else { return }
+        muted = m
+        for (j, p) in parts.enumerated() where j != i { p.device.setMuted(m) }
+    }
 
     /// What each output is aiming at now, in order (the main output first).
     var outputLevels: [OutputLevel] { follower.levels }
@@ -357,13 +390,19 @@ final class MultiDeviceSink: AudioSink, @unchecked Sendable {
         if !skipped.isEmpty { lines.append("Not connected, left out: " + skipped.joined(separator: ", ")) }
         // an output that joins in must not come in at whatever level it was last left at: it comes in at its calibrated level before any sound reaches it
         let main = primaryOutput.device.readVolume()
-        for p in parts.dropFirst() { p.originalVolume = p.device.readVolume() }
+        for p in parts.dropFirst() where watches.isEmpty { p.originalVolume = p.device.readVolume(); p.originalMute = p.device.isMuted }
         publish(setup)
         if main == nil {
             // nothing to follow: the others are held to a cautious level
             for p in parts.dropFirst() { if let v = Self.joiningVolume(current: p.originalVolume, main: nil) { p.device.writeVolume(v) } }
         }
         follower.prime(masterScalar: main)
+        if watches.isEmpty {
+            let mute = primaryOutput.device.isMuted ?? false
+            watchQueue.sync { muted = mute }
+            for p in parts.dropFirst() { p.device.setMuted(mute) }
+            watches = parts.enumerated().map { i, p in VolumeWatch(p.device, queue: watchQueue) { [weak self] in self?.volumeChanged(i) } }
+        }
         lines.append(main != nil ? "Outputs levelled against the main output's volume (\(Int((main ?? 0) * 100)) %)" + (setup.autoLevel ? ", balanced by role" : "") : "The main output does not report a volume: the others were limited to a low level")
         return SinkReport(lines: lines, bitPerfect: false)
     }
@@ -382,11 +421,15 @@ final class MultiDeviceSink: AudioSink, @unchecked Sendable {
         let entries = SpeakerPlan.entries(current, rate: rate, bassManagement: s.bassManagement, extraLatencyFrames: parts.indices.map { $0 == 0 ? ringLatency : 0 }, latencySeconds: outputLatencies, maxDelaySeconds: 1.0)
         for (i, p) in parts.enumerated() {
             // a new processor restarts the filters: only when something it was built for changed (a level or a delay never does)
-            let shape = ProcessorShape(role: entries[i].role, highPass: entries[i].highPass, crossover: s.crossoverHz, rate: rate)
-            if p.shape != shape { p.processor.publish(RoleProcessor(entry: entries[i], crossover: s.crossoverHz, rate: rate)); p.shape = shape }
+            var entry = entries[i]
+            entry.small = p.device.isBuiltIn
+            let shape = ProcessorShape(role: entry.role, highPass: entry.highPass, small: entry.small, crossover: s.crossoverHz, rate: rate)
+            if p.shape != shape { p.processor.publish(RoleProcessor(entry: entry, crossover: s.crossoverHz, rate: rate)); p.shape = shape }
             p.delay.setFrames(entries[i].delayFrames)
         }
         follower.setOffsets(SpeakerCalibration.offsetsDB(current, autoLevel: s.autoLevel))
+        follower.setLinked(s.autoLevel)
+        watchQueue.async { [weak self] in self?.linked = s.autoLevel }
     }
 
     func start(renderer: Renderer) throws {
@@ -487,9 +530,11 @@ final class MultiDeviceSink: AudioSink, @unchecked Sendable {
 
     func shutdown() {
         stop()
+        watches = []
         follower.stop()
         for p in parts.dropFirst() {
             if let v = p.originalVolume { p.device.writeVolume(v) }
+            if let m = p.originalMute { p.device.setMuted(m) }
             p.device.restore()
         }
         primaryOutput.shutdown()

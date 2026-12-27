@@ -509,7 +509,7 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var hasVolume = false
     @Published private(set) var volume: Float = 0
     /// A ceiling for the volume controls (Settings → General). 1 = no limit.
-    @Published var volumeLimit: Float = 1 { didSet { defaults.set(volumeLimit, forKey: "aureon.volumeLimit"); if hasVolume, volume > volumeLimit { setVolume(volumeLimit) }; keepProfile() } }
+    @Published var volumeLimit: Float = 1 { didSet { defaults.set(volumeLimit, forKey: "aureon.volumeLimit"); speakers.setCeiling(volumeLimit); if hasVolume, volume > volumeLimit { setVolume(volumeLimit) }; keepProfile() } }
     /// One profile per output, by the device's persistent identifier. Used from the moment the last session is back.
     @Published private(set) var profiles: [String: DACProfile] = [:]
     private var profilesReady = false, loadingProfile = false
@@ -556,6 +556,8 @@ final class PlayerModel: ObservableObject {
     private var lastDeepDiveID: UUID?
     private let defaults = UserDefaults.standard
     private var volumeDevice: OutputDevice?
+    private var volumeWatch: VolumeWatch?
+    private var watchedVolume: AudioDeviceID?
     private var timer: Timer?
     private var persistWork: DispatchWorkItem?
     private var started = false
@@ -812,6 +814,15 @@ final class PlayerModel: ObservableObject {
         let v = volumeDevice?.readVolume()
         hasVolume = v != nil
         volume = v ?? 0
+        guard watchedVolume != volumeDevice?.id else { return }
+        watchedVolume = volumeDevice?.id
+        volumeWatch = volumeDevice.map { d in VolumeWatch(d, queue: .main) { [weak self] in MainActor.assumeIsolated { self?.volumeMoved() } } }
+    }
+
+    /// The volume keys or Control Center moved the output's volume: the slider shows it.
+    private func volumeMoved() {
+        guard hasVolume, let v = volumeDevice?.readVolume(), v != volume else { return }
+        volume = v
     }
 
     var selectedDevice: OutputDeviceInfo? { devices.first { $0.id == deviceID } }
@@ -1121,7 +1132,7 @@ final class PlayerModel: ObservableObject {
     var options: PlayerOptions {
         var o = PlayerOptions(); o.hog = exclusive; o.rateSwitch = followRate; o.deviceID = deviceID == 0 ? nil : deviceID
         o.tuning = system.quietMode ? system.quiet : nil
-        if let f = zone.sinkFactory ?? cast.sinkFactory ?? speakers.sinkFactory(primary: deviceID) { o.sinkFactory = f }
+        if let f = zone.sinkFactory ?? cast.sinkFactory ?? speakers.sinkFactory(primary: deviceID, ceiling: volumeLimit) { o.sinkFactory = f }
         o.promoteEngineThread = system.promoteEngine
         if ProcessInfo.processInfo.environment["AUREON_NULLSINK"] != nil { o.sinkFactory = { _ in NullSink() } }
         o.ioCycleUsage = system.useCycleUsage ? Float(system.cycleUsage) : nil

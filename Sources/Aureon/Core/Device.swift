@@ -80,6 +80,9 @@ final class OutputDevice {
         return [kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeThunderbolt, kAudioDeviceTransportTypeFireWire].contains(t)
     }
 
+    /// The Mac's own speakers or headphone jack.
+    var isBuiltIn: Bool { getValue(id, addr(kAudioDevicePropertyTransportType), default: UInt32(0)) == kAudioDeviceTransportTypeBuiltIn }
+
     /// The integer bit depths its stream offers, for example [16, 24, 32].
     var integerDepths: [Int] {
         guard let stream = outputStreams.first else { return [] }
@@ -208,6 +211,19 @@ final class OutputDevice {
         return ok
     }
 
+    private func muteAddress() -> AudioObjectPropertyAddress? {
+        for e: UInt32 in [0, 1] {
+            var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioObjectPropertyScopeOutput, mElement: e)
+            var settable: DarwinBoolean = false
+            if AudioObjectHasProperty(id, &a), AudioObjectIsPropertySettable(id, &a, &settable) == noErr, settable.boolValue { return a }
+        }
+        return nil
+    }
+
+    /// nil when the device has no mute of its own.
+    var isMuted: Bool? { muteAddress().flatMap { getValue(id, $0, default: UInt32(0)) }.map { $0 != 0 } }
+    func setMuted(_ on: Bool) { if let a = muteAddress() { _ = setValue(id, a, UInt32(on ? 1 : 0)) } }
+
     // MARK: IO buffer size
 
     var ioBufferFrames: Int { Int(getValue(id, addr(kAudioDevicePropertyBufferFrameSize), default: UInt32(0)) ?? 0) }
@@ -245,4 +261,23 @@ func listOutputDevices() -> [OutputDeviceInfo] {
             guard let d = OutputDevice(id: id), !d.outputStreams.isEmpty else { return nil }
             return OutputDeviceInfo(id: id, name: d.name, rates: d.supportedRates, uid: d.uid, channels: d.outputChannelCount, isPluggedIn: d.isPluggedIn)
         }
+}
+
+/// Tells when a device's volume or mute changes, whoever changed it: the volume keys, Control Center, another app or Aureon itself.
+final class VolumeWatch {
+    private let id: AudioObjectID
+    private let queue: DispatchQueue
+    private let block: AudioObjectPropertyListenerBlock
+    private var watched: [AudioObjectPropertyAddress] = []
+
+    init(_ device: OutputDevice, queue: DispatchQueue, changed: @escaping @Sendable () -> Void) {
+        id = device.id; self.queue = queue; block = { _, _ in changed() }
+        for selector in [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute] {
+            for element: UInt32 in [0, 1, 2] {
+                var a = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeOutput, mElement: element)
+                if AudioObjectHasProperty(id, &a), AudioObjectAddPropertyListenerBlock(id, &a, queue, block) == noErr { watched.append(a) }
+            }
+        }
+    }
+    deinit { for var a in watched { AudioObjectRemovePropertyListenerBlock(id, &a, queue, block) } }
 }

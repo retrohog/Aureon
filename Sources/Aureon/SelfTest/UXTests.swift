@@ -93,7 +93,6 @@ struct UXTests {
             var out = (Float(0), Float(0)); for _ in 0..<4000 { out = p.process(l, r) }; return out
         }
         expect(run(.main, 0.3, -0.2) == (0.3, -0.2) && run(.left, 0.3, -0.2) == (0.3, 0.3) && run(.right, 0.3, -0.2) == (-0.2, -0.2))
-        expect(abs(run(.center, 0.5, 0.5).0 - 0.5) < 1e-6 && run(.center, 0.5, -0.5).0 == 0, "centre: what both channels share")
         expect(abs(run(.surround, 0.5, 0.5).0 - 0.5) < 0.001 && abs(run(.surround, 0.5, -0.5).0) < 0.001, "ambience: the low notes as the stereo speakers play them (the beat stays), and no steady difference signal")
         expect(abs(run(.bass, 0.4, 0.4).0 - 0.4) < 0.001, "bass passes steady (low) signals")
         expect(abs(run(.main, 0.4, 0.4, hp: true).0) < 0.001, "high-passed speakers drop them")

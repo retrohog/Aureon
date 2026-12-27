@@ -374,6 +374,36 @@ struct CalibrationTests {
     }
 
     /// The same thing on the follower's own clock: the slide is spread over a short time, in order, and ends where it should.
+    /// The volume keys move one output: whichever it is, the others keep their distance from it.
+    func anyOutputLeads() {
+        let A = Self.curveA, B = Self.curveB, main = WriteLog(), other = WriteLog()
+        let gains = (0..<2).map { _ in SmoothGain(gain: 1, rate: 48_000) }
+        let f = LevelFollower(outputs: [
+            LevelFollower.Output(name: "main", isMain: true, curve: A, gain: gains[0], write: { main.add($0) }),
+            LevelFollower.Output(name: "laptop", isMain: false, curve: B, gain: gains[1], write: { other.add($0) }),
+        ], offsets: [0, -6], manualClock: true)
+        func settle() { f.flush(); f.advance(1); f.flush() }
+        f.prime(masterScalar: 0.5); settle()
+        expect(main.all.isEmpty && other.all.count == 1, "the main output is where the listener left it")
+        other.clear()
+        f.moved(1, to: B.scalar(forDB: A.db(at: 0.5) - 6) + 0.005); settle()
+        expect(main.all.isEmpty && other.all.isEmpty, "our own write coming back moves nothing")
+        f.moved(1, to: 0.8); settle()
+        expect(other.all.isEmpty, "the output that was turned up is left alone: \(other.all)")
+        expect(main.all.last.map { abs($0 - A.scalar(forDB: B.db(at: 0.8) + 6)) < 1e-4 } == true, "and the main output goes with it: \(main.all)")
+        main.clear()
+        f.moved(0, to: 0.4); settle()
+        expect(main.all.isEmpty && other.all.last.map { abs($0 - B.scalar(forDB: A.db(at: 0.4) - 6)) < 1e-4 } == true, "the main output leads as before: \(other.all)")
+        f.setCeiling(0.6); f.moved(1, to: 1); settle()
+        expect(main.all.allSatisfy { $0 <= 0.6 + 1e-4 } && !main.all.isEmpty, "never past the listener's volume limit: \(main.all)")
+        main.clear()
+        f.moved(1, to: 0); settle()
+        expect(main.all.last == 0, "silence is silence everywhere: \(main.all)")
+        main.clear(); f.setLinked(false)
+        f.moved(1, to: 0.5); settle()
+        expect(main.all.isEmpty, "not when the balance is switched off")
+    }
+
     func followerRunsOnItsOwnClock() {
         let B = Self.curveB
         let (f, _, log) = rig(manual: false)
@@ -491,6 +521,36 @@ struct MultiOutputTests {
     }
     private func rms(_ x: [Double]) -> Double { (x.reduce(0) { $0 + $1 * $1 } / Double(max(1, x.count))).squareRoot() }
     private func dot(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).reduce(0) { $0 + $1.0 * $1.1 } }
+
+    /// The settled level of a role for a sine at `hz`, as a share of `left`/`right` = 0.5.
+    private func level(_ p: RoleProcessor, hz: Double, left: Double, right: Double) -> [Double] {
+        (0..<48_000).compactMap { i in
+            let s = 0.5 * sin(2 * .pi * hz * Double(i) / rate), y = p.process(Float(left * s), Float(right * s)).0
+            return i >= 24_000 ? Double(y) : nil
+        }
+    }
+
+    func centreIsTheVoice() {
+        func gain(_ hz: Double, _ l: Double, _ r: Double) -> Double { rms(level(processor(.center), hz: hz, left: l, right: r)) / (0.5 / 2.0.squareRoot()) }
+        expect(abs(gain(1_000, 1, 1) - 1) < 0.03, "what both channels share is played whole: \(gain(1_000, 1, 1))")
+        expect(gain(1_000, 1, -1) < 0.001 && gain(1_000, 1, 0) < 0.01, "what sits to one side is not: \(gain(1_000, 1, 0))")
+        expect(gain(50, 1, 1) < 0.02 && gain(14_000, 1, 1) < 0.1, "nor is what no voice reaches: \(gain(50, 1, 1)), \(gain(14_000, 1, 1))")
+    }
+
+    func smallSpeakersAreHeardPlayingBass() {
+        func tone(_ x: [Double], _ hz: Double) -> Double {
+            var c = 0.0, s = 0.0
+            for (i, v) in x.enumerated() { let w = 2 * Double.pi * hz * Double(i) / rate; c += v * cos(w); s += v * sin(w) }
+            return 2 * (c * c + s * s).squareRoot() / Double(x.count)
+        }
+        var entry = SpeakerPlan.Entry(role: .bass, gain: 1, delayFrames: 0, highPass: false)
+        let plain = level(RoleProcessor(entry: entry, crossover: 100, rate: rate), hz: 60, left: 1, right: 1)
+        entry.small = true
+        let small = level(RoleProcessor(entry: entry, crossover: 100, rate: rate), hz: 60, left: 1, right: 1)
+        expect(tone(plain, 120) < 0.001 && tone(small, 120) > 0.08, "overtones only for small speakers: \(tone(plain, 120)), \(tone(small, 120))")
+        let quiet = level(RoleProcessor(entry: entry, crossover: 100, rate: rate), hz: 2_000, left: 1, right: 1)
+        expect(rms(quiet) < 0.001 && small.allSatisfy { abs($0) <= 1 }, "the rest of the music still stays out, and nothing clips")
+    }
 
     func outputsAreAlignedByTheirLatency() {
         // a built-in speaker at 12 ms and a Bluetooth speaker at 180 ms: the built-in one waits 168 ms
@@ -613,5 +673,5 @@ private func absurdSeekTimesAreHeld() {
 
 func multiOutputTests() -> [(String, TestFn)] {
     let t = MultiOutputTests()
-    return [("audio.outputUnplugged", anotherOutputIsChosenWhenOneIsUnplugged), ("audio.followSystem", theSystemsOutputIsFollowed), ("audio.seekRange", absurdSeekTimesAreHeld), ("audio.alignLatency", t.outputsAreAlignedByTheirLatency), ("audio.delayLine", t.theDelayLineDelaysExactlyAndCrossFades), ("audio.ambienceBeat", t.ambienceKeepsTheBeat), ("audio.ambienceLevel", t.ambienceSitsBehindTheMusic)]
+    return [("audio.outputUnplugged", anotherOutputIsChosenWhenOneIsUnplugged), ("audio.followSystem", theSystemsOutputIsFollowed), ("audio.seekRange", absurdSeekTimesAreHeld), ("audio.centreRole", t.centreIsTheVoice), ("audio.bassRole", t.smallSpeakersAreHeardPlayingBass), ("audio.alignLatency", t.outputsAreAlignedByTheirLatency), ("audio.delayLine", t.theDelayLineDelaysExactlyAndCrossFades), ("audio.ambienceBeat", t.ambienceKeepsTheBeat), ("audio.ambienceLevel", t.ambienceSitsBehindTheMusic)]
 }

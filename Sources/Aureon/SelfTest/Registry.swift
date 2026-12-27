@@ -152,7 +152,7 @@ func extraTests() -> [(String, TestFn)] {
     let cal = CalibrationTests()
     t += [("calibration.roles", cal.roleBalance), ("calibration.curves", cal.volumeCurves), ("calibration.plan", cal.levelPlan), ("calibration.ramp", cal.hardwareRamp),
           ("calibration.gain", cal.smoothGain), ("calibration.threads", cal.smoothGainAcrossThreads), ("calibration.stage", cal.outputStage),
-          ("calibration.follower", cal.followerSlides), ("calibration.clock", cal.followerRunsOnItsOwnClock), ("calibration.saves", cal.setupSaves),
+          ("calibration.follower", cal.followerSlides), ("calibration.anyOutputLeads", cal.anyOutputLeads), ("calibration.clock", cal.followerRunsOnItsOwnClock), ("calibration.saves", cal.setupSaves),
           ("calibration.sender", cal.coalescingSender), ("calibration.zoneLevels", cal.zoneRoomLevels)]
     let mix = DJMixerTests()
     t += [("mixer.crossfade", mix.crossfaderGainsSelectTheDecks), ("mixer.masterEQ", mix.masterEqAndTrim), ("mixer.limiter", mix.limiterHoldsTheCeiling), ("mixer.cue", mix.cueBusCarriesOnlyTheCuedDeck),

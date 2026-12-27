@@ -26,11 +26,12 @@ final class SpeakerModel: ObservableObject {
     /// True when the setup is on and at least two of its devices are present.
     func isActive(devices: [OutputDeviceInfo]) -> Bool { setup.enabled && setup.members.filter { m in devices.contains { $0.uid == m.uid } }.count >= 2 }
 
-    func sinkFactory(primary: AudioDeviceID) -> ((PlayerOptions) -> AudioSink?)? {
+    func sinkFactory(primary: AudioDeviceID, ceiling: Float) -> ((PlayerOptions) -> AudioSink?)? {
         guard setup.enabled else { return nil }
         let s = setup
         return { [weak self] _ in
             guard let sink = MultiDeviceSink(setup: s, primaryID: primary) else { return nil }
+            sink.setCeiling(ceiling)
             DispatchQueue.main.async { self?.sink = sink }
             return sink
         }
@@ -44,6 +45,7 @@ final class SpeakerModel: ObservableObject {
 
     /// The volume of the main output changed: the others follow it, each slid to its calibrated level.
     func matchVolume(_ v: Float) { sink?.matchOthers(to: v) }
+    func setCeiling(_ v: Float) { sink?.setCeiling(v) }
 
     /// What the automatic balance adds for this member on top of the user's own level, in dB (0 when it is switched off).
     func balanceDB(_ m: SpeakerMember) -> Double { setup.autoLevel ? SpeakerCalibration.roleOffsetDB(m.role) : 0 }
@@ -149,7 +151,7 @@ struct SpeakerSetupCard: View {
                 }
                 Toggle("Balance the speakers by their jobs and keep them balanced when the volume changes", isOn: $sp.setup.autoLevel)
                 Note(text: "Every output has a job. Stereo plays the left and right channels; Centre plays what both have in common (voices); Ambience adds the room around the music (width and reverb above the low notes, which it plays as the stereo speakers do, so the beat stays); Bass plays only the low notes. Aureon asks each output how late it plays and delays the earlier ones, so a built-in speaker and a Bluetooth one still arrive together; “Extra delay” trims that by ear, and can be negative. Tell Aureon how far each speaker is from where you sit and it delays the nearer ones so the sound from all of them arrives together; “extra delay” fine-tunes by ear. The laptop's speakers are small: they do centre and ambience well, bass poorly.")
-                Note(text: "When the volume is changed, every output follows in decibels and slides to its level in a few milliseconds, so none jumps ahead of the others. “Level” is for what Aureon cannot know, such as one speaker simply being more sensitive than another. The outputs share one stream, so Aureon plays all of them at one sample rate they all support, and the sound is no longer bit-perfect. The main output (the one chosen in the sidebar) sets the timing; the others follow it and are kept in step automatically.")
+                Note(text: "Change the volume of any of these outputs, in Aureon, with the volume keys or in Control Center, and all of them move together and stay in balance. A knob on the speaker itself cannot be seen by the Mac: leave it in one place, set “Level” once so both sound equally loud, and use the Mac's volume from then on. The outputs share one stream, so Aureon plays all of them at one sample rate they all support, and the sound is no longer bit-perfect. The main output (the one chosen in the sidebar) sets the timing; the others follow it and are kept in step automatically.")
             }
         }
     }
@@ -179,7 +181,7 @@ struct SpeakerSetupCard: View {
             }
             HStack {
                 Text("Level").frame(width: 90, alignment: .leading)
-                ValueSlider(value: b.trimDB, in: -12...6, step: 0.5)
+                ValueSlider(value: b.trimDB, in: -24...6, step: 0.5)
                 Text(String(format: "%+.1f dB", b.wrappedValue.trimDB)).monospacedDigit().frame(width: 64, alignment: .trailing)
             }
             if sp.setup.autoLevel {
