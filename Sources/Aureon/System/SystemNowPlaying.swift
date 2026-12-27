@@ -70,6 +70,7 @@ struct NowPlayingSnapshot: Equatable {
     var advancing: Bool
     var live: Bool
     var artwork: String
+    var speed = 1.0
 }
 
 struct NowPlayingWrite: Equatable {
@@ -81,7 +82,7 @@ struct NowPlayingWrite: Equatable {
     static func isNeeded(last: NowPlayingWrite?, next: NowPlayingWrite, tolerance: Double = 2) -> Bool {
         guard let last, last.info == next.info else { return true }
         if next.info.live { return false }
-        let expected = last.position + (last.info.advancing ? next.time - last.time : 0)
+        let expected = last.position + (last.info.advancing ? (next.time - last.time) * last.info.speed : 0)
         return abs(next.position - expected) > tolerance
     }
 }
@@ -149,7 +150,7 @@ final class SystemNowPlaying {
         let art = heroIsCurrent ? m.hero.token : (item.thumb == nil ? "" : "thumb " + item.id.uuidString)
         let info = NowPlayingSnapshot(track: item.id.uuidString, title: display.title, artist: display.artist, album: item.album,
                                       duration: item.isStream ? 0 : status.duration, paused: status.state == .paused,
-                                      advancing: status.state == .playing, live: item.isStream, artwork: art)
+                                      advancing: status.state == .playing, live: item.isStream, artwork: art, speed: status.speed)
         let next = NowPlayingWrite(info: info, position: status.position, time: ProcessInfo.processInfo.systemUptime)
         guard NowPlayingWrite.isNeeded(last: last, next: next) else { return }
         last = next
@@ -158,7 +159,7 @@ final class SystemNowPlaying {
 
     private func write(_ w: NowPlayingWrite, image: NSImage?) {
         var d: [String: Any] = [MPMediaItemPropertyTitle: w.info.title, MPMediaItemPropertyArtist: w.info.artist, MPMediaItemPropertyAlbumTitle: w.info.album]
-        d[MPNowPlayingInfoPropertyPlaybackRate] = w.info.advancing ? 1.0 : 0.0
+        d[MPNowPlayingInfoPropertyPlaybackRate] = w.info.advancing ? w.info.speed : 0.0
         d[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
         d[MPNowPlayingInfoPropertyIsLiveStream] = w.info.live
         if !w.info.live {

@@ -186,6 +186,8 @@ private func thePanelIsWrittenWhenNeeded() {
     expect(NowPlayingWrite.isNeeded(last: nil, next: first))
     expect(!NowPlayingWrite.isNeeded(last: first, next: NowPlayingWrite(info: info, position: 15, time: 105)), "playing on")
     expect(NowPlayingWrite.isNeeded(last: first, next: NowPlayingWrite(info: info, position: 90, time: 105)), "a jump")
+    var slow = info; slow.speed = 0.5
+    expect(!NowPlayingWrite.isNeeded(last: NowPlayingWrite(info: slow, position: 10, time: 100), next: NowPlayingWrite(info: slow, position: 20, time: 120)), "half speed counts at half speed")
     var paused = info; paused.paused = true; paused.advancing = false
     expect(NowPlayingWrite.isNeeded(last: first, next: NowPlayingWrite(info: paused, position: 15, time: 105)))
     var live = info; live.live = true

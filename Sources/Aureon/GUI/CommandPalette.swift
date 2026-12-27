@@ -11,6 +11,7 @@ enum PaletteAction: Hashable {
     case search(String)
     case sound(SoundSection), intensity(BackdropIntensity), glass(Bool), pureBlack(Bool), quickPanel, toggleAppearance, levelSpeakers, runSetup
     case addon(AddonPage), toggleNotch, fullScreen, whatsNew
+    case effectsPreset(String)
 }
 
 struct PaletteItem: Identifiable, Hashable {
@@ -41,6 +42,7 @@ enum PaletteCatalog {
             case .home: "home overview recently added"
             case .audio: "sound output pipeline dsd upsampling replaygain dither"
             case .dsp: "equaliser equalizer eq plug-ins audio unit"
+            case .effects: "reverb hall echo chorus 8d slowed nightcore speed pitch vinyl tape tube lofi radio night"
             case .gear: "dac amp headphones eq autoeq squiglink"
             case .rooms: "output device speakers cast airplay zone remote chromecast sonos"
             case .rip: "cd ripping"
@@ -82,6 +84,7 @@ enum PaletteCatalog {
         out += AppearanceMode.pickerOrder.map { PaletteItem(id: "appearance:" + $0.rawValue, title: "Appearance · " + $0.title, group: "Appearance", icon: $0.icon, action: .appearance($0), keywords: "dark light day night") }
         out += BackdropMode.allCases.map { PaletteItem(id: "backdrop:" + $0.rawValue, title: "Backdrop · " + $0.title, group: "Appearance", icon: "circle.lefthalf.filled", action: .backdrop($0), keywords: "background gradient blur") }
         out += SoundSection.allCases.map { PaletteItem(id: "sound:" + $0.rawValue, title: "Sound · " + $0.title, group: "Atelier", icon: $0.icon, action: .sound($0), keywords: "sound audio settings " + $0.blurb) }
+        out += EffectsPreset.builtIn.map { PaletteItem(id: "effects:" + $0.name, title: "Effects · " + $0.name, group: "Sound", icon: Tab.effects.icon, action: .effectsPreset($0.name), keywords: "preset") }
         out += BackdropIntensity.allCases.map { PaletteItem(id: "intensity:" + $0.rawValue, title: "Album backdrop · " + $0.title, group: "Appearance", icon: "circle.lefthalf.filled", action: .intensity($0), keywords: "intensity gradient blur colour") }
         out += [PaletteItem(id: "glass:on", title: "Glass accents · On", group: "Appearance", icon: "square.on.square", action: .glass(true), keywords: "liquid glass blur translucent"),
                 PaletteItem(id: "glass:off", title: "Glass accents · Off", group: "Appearance", icon: "square", action: .glass(false), keywords: "liquid glass flat opaque")]
@@ -213,6 +216,7 @@ enum PaletteRunner {
         case .pureBlack(let on): m.look.pureBlack = on
         case .quickPanel: m.quickPanel = .rail
         case .levelSpeakers: m.showLevelSpeakers()
+        case .effectsPreset(let name): if let p = EffectsPreset.builtIn.first(where: { $0.name == name }) { m.choosePreset(p) }
         case .runSetup: SetupModel.shared.present()
         case .addon(let page): AddonNav.shared.open(page, m)
         case .toggleNotch: NotchController.shared.enabled.toggle()

@@ -150,6 +150,7 @@ final class RemoteController: @unchecked Sendable {
             let data = try JSONSerialization.data(withJSONObject: obj)
             guard let s = try? JSONDecoder().decode(PlaybackSettings.self, from: data) else { throw RemoteError.invalidParams("settings do not match the schema") }
             if let ir = s.rt.convolution.irPath, s.rt.convolution.enabled { try checkAllowed(ir) }
+            if let ir = s.rt.effects.irPath { try checkAllowed(ir) }
             player.settings = s
             return try encode(player.settings)
         case "devices.list": return try encode(listOutputDevices().map { DeviceDTO(id: Int($0.id), name: $0.name, rates: $0.rates) })

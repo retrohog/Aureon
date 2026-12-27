@@ -42,9 +42,9 @@ struct UXTests {
 
     func sidebarLayout() {
         var l = SidebarLayout()
-        expect(l.visible(in: .sound) == [.rooms, .audio, .dsp, .gear] && l.visible(in: .tools) == [.rip, .convert, .cloud, .abx, .lab] && l.visible(in: .listen) == [.home, .player, .radio, .podcasts], "the default is the usual sidebar")
+        expect(l.visible(in: .sound) == [.rooms, .audio, .dsp, .effects, .gear] && l.visible(in: .tools) == [.rip, .convert, .cloud, .abx, .lab] && l.visible(in: .listen) == [.home, .player, .radio, .podcasts], "the default is the usual sidebar")
         l.setHidden(.dsp, true); l.setHidden(.cloud, true)
-        expect(l.visible(in: .sound) == [.rooms, .audio, .gear] && l.hiddenTabs == [.dsp, .cloud] && l.isHidden(.dsp), "hidden pages leave the sidebar")
+        expect(l.visible(in: .sound) == [.rooms, .audio, .effects, .gear] && l.hiddenTabs == [.dsp, .cloud] && l.isHidden(.dsp), "hidden pages leave the sidebar")
         l.setHidden(.settings, true); l.setHidden(.search, true)
         expect(!l.isHidden(.settings) && !l.isHidden(.search), "Settings and search cannot be removed")
         l.move(.convert, by: -1)

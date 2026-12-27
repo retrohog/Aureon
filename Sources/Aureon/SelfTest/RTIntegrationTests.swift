@@ -74,6 +74,35 @@ struct RTIntegrationTests {
         expect(!p.status.errors.contains { $0.contains("crash") })
     }
 
+    func effectsThroughThePlayer() {
+        let f = hardLeft("fx.wav", rate: 44_100, freq: 440, seconds: 3)
+        var rt = RTSettings(); rt.effects.choose(.hall); rt.effects[.reverb]["amount"] = 60
+        let (p, sink) = play([f], rt)
+        expect(p.waitUntilFinished(timeout: 20))
+        let r = amplitude(sink.samples, channels: 2, channel: 1, rate: 44_100, freq: 440, skip: 60_000, count: 60_000)
+        expect(r > 0.001, "the hall is heard on the silent side: \(r)")
+    }
+
+    func speedKeepsTheSongsOwnTime() {
+        let f = hardLeft("sp.wav", rate: 8_000, freq: 100, seconds: 12)
+        var rt = RTSettings(); rt.effects[.speed].on = true; rt.effects[.speed]["speed"] = 0.8
+        let (whole, all) = play([f], rt)
+        expect(whole.waitUntilFinished(timeout: 20))
+        expect(abs(all.frameCount - 120_000) < 200, "12 s at 0.8 lasts 15 s: \(all.frameCount)")
+
+        let (p, _) = play([f], rt, speed: 1)
+        func settle(_ ok: () -> Bool) -> Bool { let end = Date().addingTimeInterval(6); while !ok() && Date() < end { usleep(5_000) }; return ok() }
+        expect(settle { p.status.state == .playing && p.status.position > 0.2 } && abs(p.status.duration - 12) < 0.01, "the length shown is the song's: \(p.status.duration)")
+        p.send(.seekTo(6))
+        expect(settle { p.status.position >= 6 } && p.status.position < 7, "a seek lands in the song's time: \(p.status.position)")
+        var s = p.settings; s.rt.effects[.speed]["speed"] = 1.25; p.settings = s
+        expect(settle { p.status.speed == 1.25 }, "the new speed is taken while playing")
+        expect((6..<8.5).contains(p.status.position) && abs(p.status.duration - 12) < 0.01, "and stays at the same place: \(p.status.position)")
+        s.rt.effects[.speed].on = false; p.settings = s
+        expect(settle { p.status.speed == 1 && p.status.transparentStream }, "off again: the direct path")
+        p.send(.stop); _ = p.waitUntilFinished(timeout: 5)
+    }
+
     func headphoneEQThroughThePlayer() {
         let text = "Preamp: 0 dB\nFilter 1: ON PK Fc 1000 Hz Gain 6 dB Q 1.0"
         let prof = AutoEQParser.parse(text, name: "test")!

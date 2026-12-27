@@ -41,6 +41,8 @@ struct Notice: Equatable {
     var detail: String? = nil
     var undo = false
     var failed = 0
+    /// Set when Undo is to put an effects setup back.
+    var effects: EffectsModel.Undo? = nil
 
     /// Failures that arrive while the last message still shows are counted together.
     static func failure(_ new: [(name: String, reason: String)], after old: Notice?) -> Notice {
@@ -80,7 +82,7 @@ enum Tab: String, CaseIterable, Identifiable {
     case albums = "Albums", artists = "Artists", songs = "Songs", composers = "Composers", works = "Works", conductors = "Conductors", ensembles = "Ensembles"
     case deepDive = "Deep Dive"
     case rooms = "Rooms"
-    case audio = "Audio", dsp = "DSP", gear = "My gear"
+    case audio = "Audio", dsp = "DSP", effects = "Effects", gear = "My gear"
     case rip = "Rip CD", convert = "Convert", cloud = "Cloud"
     case folders = "Folders", abx = "ABX Test"
     case lab = "Lab"
@@ -94,7 +96,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .albums: "square.stack"; case .artists: "music.mic"; case .songs: "music.note"
         case .liked: "heart"; case .playlists: "music.note.list"
         case .composers: "music.quarternote.3"; case .works: "book"; case .conductors: "wand.and.rays"; case .ensembles: "person.3"
-        case .deepDive: "sparkle.magnifyingglass"; case .rooms: "hifispeaker.2"; case .audio: "waveform"; case .dsp: "slider.vertical.3"; case .gear: "headphones"; case .rip: "opticaldisc"; case .convert: "arrow.triangle.2.circlepath"; case .cloud: "icloud"; case .folders: "folder"; case .abx: "ear"; case .lab: "testtube.2"; case .soulseek: "arrow.down.circle"; case .settings: "gearshape"
+        case .deepDive: "sparkle.magnifyingglass"; case .rooms: "hifispeaker.2"; case .audio: "waveform"; case .dsp: "slider.vertical.3"; case .effects: "waveform.path.badge.plus"; case .gear: "headphones"; case .rip: "opticaldisc"; case .convert: "arrow.triangle.2.circlepath"; case .cloud: "icloud"; case .folders: "folder"; case .abx: "ear"; case .lab: "testtube.2"; case .soulseek: "arrow.down.circle"; case .settings: "gearshape"
         }
     }
 
@@ -105,7 +107,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .albums, .artists, .songs, .liked, .playlists, .folders: .library
         case .composers, .works, .conductors, .ensembles: .classical
         case .deepDive: .discover
-        case .rooms, .audio, .dsp, .gear: .sound
+        case .rooms, .audio, .dsp, .effects, .gear: .sound
         case .rip, .convert, .cloud, .abx, .lab, .soulseek: .tools
         case .settings: .footer
         }
@@ -489,6 +491,7 @@ final class PlayerModel: ObservableObject {
                 return
             }
             player.settings = settings; persist(); keepProfile()
+            if settings.rt.effects != oldValue.rt.effects { effects.record(settings.rt.effects) }
         }
     }
     private var skipRules = false
@@ -549,6 +552,8 @@ final class PlayerModel: ObservableObject {
     let system = SystemModel()
     let headphones = HeadphoneModel()
     let gear = GearStore()
+    let effects = EffectsModel()
+    private var albumKeyCache: (item: UUID, text: String, key: String?)?
     @Published var visualizerEnabled = true { didSet { defaults.set(visualizerEnabled, forKey: "aureon.visualizer"); updateAnalysisActivity() } }
     private var lastQueueRev = -1
     private var cancellables = Set<AnyCancellable>()
@@ -1193,6 +1198,7 @@ final class PlayerModel: ObservableObject {
         reportFailures()
         if cleared != nil, !items.isEmpty { dismissNotice() }       // something new is queued: taking the old queue back would throw it away
         refreshHero()
+        followAlbumEffects()
         countPlay()
         trackEpisode()
         let episode = current.map { PodcastPath.isPodcast($0.path) } ?? false        // not a song: stays out of the listening history
@@ -1205,6 +1211,61 @@ final class PlayerModel: ObservableObject {
         let playing = started && s.state == .playing
         social.update(started && !episode ? nowPlayingInfo() : nil, position: s.position, playing: playing)
         SystemFeatures.tick(self)
+    }
+
+    // MARK: effects
+
+    func editEffects(_ change: (inout EffectsSettings) -> Void) {
+        var e = settings.rt.effects
+        change(&e)
+        settings.rt.effects = e
+    }
+
+    /// A setup that was chosen before needs no question when it comes back.
+    private func putEffects(_ e: EffectsSettings) {
+        guard settings.rt.effects != e else { return }
+        skipRules = true; settings.rt.effects = e; skipRules = false
+    }
+
+    private func followAlbumEffects() {
+        if let e = effects.follow(albumKey(of: focusItem)) { putEffects(e) }
+    }
+
+    private func albumKey(of item: QueueItem?) -> String? {
+        guard let item, !item.isStream, !PodcastPath.isPodcast(item.path) else { return nil }
+        let artist = item.albumArtist.isEmpty ? item.artist : item.albumArtist
+        let text = artist + "\n" + item.album
+        if let c = albumKeyCache, c.item == item.id, c.text == text { return c.key }
+        let store = library.store
+        let key = EffectsBook.albumKey(releaseID: store?.track(path: item.path)?.releaseID, artist: artist, album: item.album)
+        if store != nil { albumKeyCache = (item.id, text, key) }
+        return key
+    }
+
+    func setEffectsForAlbumOnly(_ on: Bool) {
+        effects.cancelPending()
+        putEffects(effects.setOnly(on, current: settings.rt.effects))
+    }
+
+    func choosePreset(_ p: EffectsPreset) {
+        replaceEffects("Preset: \(p.name)") { $0 = p.setup }
+    }
+
+    func turnAllEffectsOff() {
+        replaceEffects("All effects off") { $0.allOff() }
+    }
+
+    /// A change of the whole setup, which can be taken back for a few seconds.
+    private func replaceEffects(_ title: String, _ change: (inout EffectsSettings) -> Void) {
+        effects.cancelPending()
+        let old = EffectsModel.Undo(setup: settings.rt.effects, slot: effects.slot)
+        editEffects(change)
+        if settings.rt.effects != old.setup { show(Notice(title: title, undo: true, effects: old), for: 8) }
+    }
+
+    func undoEffects(_ u: EffectsModel.Undo) {
+        dismissNotice()
+        putEffects(effects.restore(u))
     }
 
     // MARK: queue sync, now playing

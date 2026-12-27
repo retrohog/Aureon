@@ -15,7 +15,8 @@ struct RTSettings: Codable, Equatable {
     var crossfeed = CrossfeedSettings()
     var headphoneEQ = HeadphoneEQSettings()
     var dither = DitherSettings()
-    var anyEnabled: Bool { convolution.enabled || crossfeed.enabled || headphoneEQ.enabled }
+    var effects = EffectsSettings()
+    var anyEnabled: Bool { convolution.enabled || crossfeed.enabled || headphoneEQ.enabled || effects.anyLive }
 
     init() {}
     init(from d: Decoder) throws {
@@ -24,6 +25,7 @@ struct RTSettings: Codable, Equatable {
         crossfeed = try c.decodeIfPresent(CrossfeedSettings.self, forKey: .crossfeed) ?? crossfeed
         headphoneEQ = try c.decodeIfPresent(HeadphoneEQSettings.self, forKey: .headphoneEQ) ?? headphoneEQ
         dither = try c.decodeIfPresent(DitherSettings.self, forKey: .dither) ?? dither
+        effects = try c.decodeIfPresent(EffectsSettings.self, forKey: .effects) ?? effects
     }
 }
 
@@ -73,8 +75,8 @@ struct PlaybackSettings: Equatable, Codable {
     }
 
     /// What decides whether the open stream must be rebuilt. The oversampling filter is left out: a running resampler swaps it in itself
-    /// (see `FilterSwitch`), and the DSP, real-time and transition settings are applied without touching the stream.
-    var streamKey: PlaybackSettings { var s = self; s.dsp = DSPSettings(); s.rt = RTSettings(); s.transition = TransitionSettings(); s.upsampling.filter = .standard; return s }
+    /// (see `FilterSwitch`), and the DSP, real-time and transition settings are applied without touching the stream. Of the effects only the speed counts.
+    var streamKey: PlaybackSettings { var s = self; s.dsp = DSPSettings(); s.rt = RTSettings(); if !rt.effects.speed.isNormal { s.rt.effects[.speed] = rt.effects[.speed] }; s.transition = TransitionSettings(); s.upsampling.filter = .standard; return s }
 }
 
 struct PlayerOptions {

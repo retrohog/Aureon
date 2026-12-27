@@ -52,6 +52,8 @@ func extraTests() -> [(String, TestFn)] {
     t += recapPageTests()
     t += playlistImportPageTests()
     t += gearDACTests()
+    t += effectsTests()
+    t += effectsPageTests()
     let d = DSDTests()
     t += [("dsd.dsfDoPExact", d.dsfParsesAndDoPPacksExactly), ("dsd.dffEqualsDsf", d.dffAndDsfGiveIdenticalBits),
           ("dsd.dopMarkerContinuity", d.dopMarkerContinuesAcrossTracks), ("dsd.toPcmSignal", d.dsdToPcmRecoversTheSignal),
@@ -208,7 +210,8 @@ func extraTests() -> [(String, TestFn)] {
           ("rt.liveToggle", ri.switchingOnAndOffMidPlaybackIsClean), ("rt.headphoneEQ", ri.headphoneEQThroughThePlayer),
           ("rt.convolution", ri.convolutionThroughThePlayer), ("rt.irRate", ri.impulseResponseAtAnotherRateIsConverted),
           ("rt.formatChange", ri.filtersAreRebuiltAtAFormatChange), ("rt.errors", ri.unsupportedCombinationsAreReportedNotCrashed),
-          ("rt.oldSettings", ri.oldSavedSettingsStillDecode)]
+          ("rt.oldSettings", ri.oldSavedSettingsStillDecode),
+          ("rt.effects", ri.effectsThroughThePlayer), ("rt.speed", ri.speedKeepsTheSongsOwnTime)]
     let rcu = RCUTests()
     t += [("rcu.basics", rcu.basics), ("rcu.stress", rcu.readerNeverSeesFreedObjects)]
     let an = AnalysisTests()

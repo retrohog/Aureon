@@ -39,7 +39,7 @@ struct ContentView: View {
                             Text(n.title).font(Typo.sans(12.5, .semibold)).lineLimit(1)
                             if let d = n.detail { Text(d).font(Typo.sans(11.5)).foregroundStyle(Brand.inkSecondary).lineLimit(2) }
                         }
-                        if n.undo { Button("Undo") { m.undoClear() }.buttonStyle(.plain).font(Typo.sans(12.5, .semibold)).foregroundStyle(Brand.accentText) }
+                        if n.undo { Button("Undo") { if let u = n.effects { m.undoEffects(u) } else { m.undoClear() } }.buttonStyle(.plain).font(Typo.sans(12.5, .semibold)).foregroundStyle(Brand.accentText) }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(Slab().fill(.regularMaterial)).overlay(Slab().strokeBorder(Brand.ink.opacity(0.15), lineWidth: 0.8))
@@ -227,6 +227,7 @@ struct ContentView: View {
         case .dsp: PageScaffold(title: "DSP", subtitle: "Parametric EQ and plug-ins", ruled: false) { DSPTab() }
         case .deepDive: PageScaffold(title: "Deep Dive", subtitle: "Credits, biographies and releases", ruled: false) { DeepDiveTab() }
         case .rooms: RoomsPage()
+        case .effects: PageScaffold(title: "", bare: true) { EffectsPage(effects: m.effects) }
         case .gear: PageScaffold(title: "", bare: true) { GearPage(gear: m.gear, speakers: m.speakers, hp: m.headphones) }
         case .settings: SettingsPage()
         }

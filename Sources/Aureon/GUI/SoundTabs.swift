@@ -80,11 +80,13 @@ struct SoundVerdictStrip: View {
     static func stages(_ st: PlaybackSettings) -> [(name: String, alters: Bool)] {
         var out: [(String, Bool)] = [("Decode", false)]
         if st.ram.enabled { out.append(("RAM", false)) }
+        if !st.rt.effects.speed.isNormal { out.append(("Speed", true)) }
         if st.upsampling.mode != .off || st.dsdOutput.enabled { out.append(("Resample", true)) }
         if st.dsdOutput.enabled { out.append(("DSD", true)) }
         if st.replayGain.mode != .off { out.append(("Gain", true)) }
         if st.transition.mode != .off { out.append((st.transition.mode == .smart ? "Smart fade" : "Crossfade", true)) }
         out.append(("Ring", false))
+        if st.rt.effects.anyLive { out.append(("Effects", true)) }
         if st.rt.convolution.enabled { out.append(("Room", true)) }
         if st.rt.crossfeed.enabled { out.append(("Crossfeed", true)) }
         if st.rt.headphoneEQ.enabled { out.append(("AutoEQ", true)) }

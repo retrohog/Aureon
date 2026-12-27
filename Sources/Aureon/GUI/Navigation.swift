@@ -31,7 +31,7 @@ enum RailDestination: String, CaseIterable, Identifiable {
         case .radio: [.radio]
         case .podcasts: [.podcasts]
         case .rooms: [.rooms]
-        case .sound: [.audio, .dsp, .gear, .rip, .convert, .abx, .lab]
+        case .sound: [.audio, .dsp, .effects, .gear, .rip, .convert, .abx, .lab]
         case .soulseek: [.soulseek]
         case .settings: [.settings, .cloud]
         }
@@ -45,7 +45,7 @@ enum RailDestination: String, CaseIterable, Identifiable {
         switch self {
         case .library: [.tab(.albums), .tab(.artists), .tab(.songs), .tab(.composers), .tab(.works), .tab(.conductors), .tab(.ensembles), .tab(.folders), .tab(.deepDive)]
         case .playlists: [.tab(.playlists), .tab(.liked)]
-        case .sound: [.tab(.audio), .tab(.dsp), .tab(.gear), .dj, .tab(.rip), .tab(.convert), .tab(.abx), .tab(.lab)]
+        case .sound: [.tab(.audio), .tab(.dsp), .tab(.effects), .tab(.gear), .dj, .tab(.rip), .tab(.convert), .tab(.abx), .tab(.lab)]
         default: []
         }
     }

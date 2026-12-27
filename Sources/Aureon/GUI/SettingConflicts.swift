@@ -30,12 +30,16 @@ enum SettingRules {
         if s.rt.convolution.enabled { out.append("Room correction") }
         if s.rt.crossfeed.enabled { out.append("Crossfeed") }
         if s.rt.headphoneEQ.enabled { out.append("Headphone correction") }
+        if effectsOn(s) { out.append("Effects") }
         return out
     }
+
+    private static func effectsOn(_ s: PlaybackSettings) -> Bool { s.rt.effects.anyLive || !s.rt.effects.speed.isNormal }
 
     static func turnOffPCMOnly(_ s: inout PlaybackSettings) {
         s.upsampling.mode = .off; s.replayGain.mode = .off; s.polarityInverted = false
         s.rt.dither.mode = .off; s.rt.convolution.enabled = false; s.rt.crossfeed.enabled = false; s.rt.headphoneEQ.enabled = false
+        s.rt.effects.allOff()
     }
 
     static func list(_ names: [String]) -> String { names.count <= 1 ? (names.first ?? "") : names.dropLast().joined(separator: ", ") + " and " + names.last! }
@@ -50,11 +54,13 @@ enum SettingRules {
             if s.rt.convolution.enabled { out.append("Room correction") }
             if s.rt.crossfeed.enabled { out.append("Crossfeed") }
             if s.rt.headphoneEQ.enabled { out.append("Headphone correction") }
+            if effectsOn(s) { out.append("Effects") }
             if s.dsp.enabled { out.append("The equalizer and plug-ins") }
             return out
         }
         func clearDSDBlockers(_ s: inout PlaybackSettings) {
             s.rt.dither.mode = .off; s.rt.convolution.enabled = false; s.rt.crossfeed.enabled = false; s.rt.headphoneEQ.enabled = false; s.dsp.enabled = false
+            s.rt.effects.allOff()
         }
         if new.dsdOutput.enabled {
             let blockers = dsdOutputBlockers(new)

@@ -40,6 +40,8 @@ struct PlayerStatus {
     var trackID: UUID?
     var trackIndex = 0
     var position = 0.0
+    /// Seconds of the song played per second.
+    var speed = 1.0
     var duration = 0.0
     var info: StreamInfo?            // what is being delivered to the device
     var sourceInfo: StreamInfo?      // what the file contains
@@ -115,6 +117,12 @@ final class Player: @unchecked Sendable {
     private let rtGeneration = Atomic<Int>(0)
     private var irCache: [String: PreparedIR] = [:]
     private let irLock = NSLock()
+    private var effectsRack: EffectsRack?
+    private var effectsInUse = false, effectsBypassed = false
+    private let effectsLock = NSLock()
+
+    /// Hear the music without the effects for as long as this is on.
+    func setEffectsBypass(_ on: Bool) { effectsLock.lock(); effectsBypassed = on; effectsRack?.bypass = on; effectsLock.unlock() }
     private(set) lazy var analysis = AnalysisEngine(tap: analysisTap)
     /// How tracks start and end (silence, edge loudness, fade-outs), for transitions.
     var edges = EdgeCache.shared
@@ -303,6 +311,8 @@ final class Player: @unchecked Sendable {
         var vocalsAsked = false, vocals = false
         /// Whether a kept voice was there for this song when it was opened.
         var voiceKept = false
+        /// Seconds of the song per second of `source`: the player counts in `source`, the interface in the song.
+        var speed = 1.0
     }
 
     private static func resampleLine(from: Double, to: Double, _ c: ResamplerConfig) -> String {
@@ -410,7 +420,7 @@ final class Player: @unchecked Sendable {
         } else if chain.info.channels > 2 {
             stages.append("\(Self.layoutName(chain.info.channels)) (\(chain.info.channels) channels) played directly, no processing")
         }
-        var neural = false
+        var neural = false, speed = 1.0
         var filterLine: Int?, filterRates = (from: 0.0, to: 0.0)
         let vocalsAsked = vocals.asked
         var vocalsIn = false, voiceKept = false
@@ -493,6 +503,11 @@ final class Player: @unchecked Sendable {
                 } else { stages.append("ReplayGain: none applied (\(r.origin == "none" ? "no tag, no measurement" : "0 dB"))") }
             }
             if s.polarityInverted { chain = InvertSource(chain); stages.append("Polarity inverted") }
+            let sp = s.rt.effects.speed
+            if !sp.isNormal, !isLive, s.deckRate == nil, !PodcastPath.isPodcast(entry.path) {
+                chain = SpeedSource(chain, speed: sp); speed = sp.ratio
+                stages.append(String(format: "Speed %.2f×, pitch %+.1f", sp.ratio, sp.semitones) + (sp.keepsPitch || sp.ratio == 1 ? "" : ", moving with the speed"))
+            }
             if let v = varispeed { chain = VarispeedSource(chain, control: v); stages.append("Pitch control") }
             if let p = dsdPlan {
                 if let d = PCMToDSDSource(chain, plan: p) {
@@ -503,7 +518,7 @@ final class Player: @unchecked Sendable {
                 }
             }
         }
-        return Opened(source: chain, raw: plan.raw, stages: stages, gainDB: gainDB, live: plan.live, neural: neural, filterLine: filterLine, filterRates: filterRates, vocalsAsked: vocalsAsked, vocals: vocalsIn, voiceKept: voiceKept)
+        return Opened(source: chain, raw: plan.raw, stages: stages, gainDB: gainDB, live: plan.live, neural: neural, filterLine: filterLine, filterRates: filterRates, vocalsAsked: vocalsAsked, vocals: vocalsIn, voiceKept: voiceKept, speed: speed)
     }
 
     /// Decodes upcoming tracks into RAM (and warms ReplayGain data) on a background queue.
@@ -529,26 +544,26 @@ final class Player: @unchecked Sendable {
 
     // MARK: real-time processing chain
 
-    /// Builds convolution → crossfeed → headphone EQ for one stream format. Runs off the audio thread; may load an impulse response.
+    /// Builds effects → convolution → crossfeed → headphone EQ for one stream format. Runs off the audio thread; may load an impulse response.
     func makeRTChain(_ s: RTSettings, rate: Double, channels: Int) -> (state: RTChainState?, notes: [String]) {
         guard s.anyEnabled else { return (nil, []) }
         var procs: [RTProcessor] = [], notes: [String] = []
+        if s.effects.anyLive {
+            if channels > 2 { notes.append("Effects support mono and stereo streams only") }
+            else {
+                var own: PreparedIR?
+                if s.effects[.reverb].on, s.effects.space == .own, let path = s.effects.irPath {
+                    do { own = try preparedIR(path: path, rate: rate, gainDB: 0, normalize: true) }
+                    catch { notes.append("Reverb: \((path as NSString).lastPathComponent): \(error.localizedDescription)") }
+                }
+                procs.append(rack(s.effects, own: own, rate: rate, channels: channels))
+            }
+        }
         if s.convolution.enabled {
             if channels > 2 { notes.append("Room correction supports mono and stereo streams only") }
             else if let path = s.convolution.irPath {
-                let mtime = ((try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date)?.timeIntervalSince1970 ?? 0
-                let block = rate >= 88_000 ? 1024 : 512
-                let key = "\(path)|\(Int(rate))|\(block)|\(s.convolution.gainDB)|\(s.convolution.normalize)|\(mtime)"
-                irLock.lock(); var prepared = irCache[key]; irLock.unlock()
-                if prepared == nil {
-                    do {
-                        var ir = IRLoader.trimmed(try IRLoader.readWAV(path: path))
-                        if let r = IRLoader.resampled(ir, to: rate) { ir = r } else { throw AureonError.message("could not resample the impulse response") }
-                        prepared = PreparedIR(ir, block: block, gainDB: s.convolution.gainDB, normalize: s.convolution.normalize)
-                        irLock.lock(); if irCache.count >= 3 { irCache.removeAll() }; irCache[key] = prepared; irLock.unlock()
-                    } catch { notes.append("Room correction: \((path as NSString).lastPathComponent): \(error.localizedDescription)") }
-                }
-                if let p = prepared { procs.append(ConvolutionProcessor(ir: p, channels: channels)) }
+                do { procs.append(ConvolutionProcessor(ir: try preparedIR(path: path, rate: rate, gainDB: s.convolution.gainDB, normalize: s.convolution.normalize), channels: channels)) }
+                catch { notes.append("Room correction: \((path as NSString).lastPathComponent): \(error.localizedDescription)") }
             } else { notes.append("Room correction is on but no impulse response is selected") }
         }
         if s.crossfeed.enabled {
@@ -561,9 +576,42 @@ final class Player: @unchecked Sendable {
         return (procs.isEmpty ? nil : RTChainState(processors: procs, channels: channels, rate: rate), notes)
     }
 
+    private func preparedIR(path: String, rate: Double, gainDB: Double, normalize: Bool) throws -> PreparedIR {
+        let mtime = ((try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date)?.timeIntervalSince1970 ?? 0
+        let block = rate >= 88_000 ? 1024 : 512
+        let key = "\(path)|\(Int(rate))|\(block)|\(gainDB)|\(normalize)|\(mtime)"
+        irLock.lock(); let kept = irCache[key]; irLock.unlock()
+        if let kept { return kept }
+        guard let ir = IRLoader.resampled(IRLoader.trimmed(try IRLoader.readWAV(path: path)), to: rate) else { throw AureonError.message("could not resample the impulse response") }
+        let made = PreparedIR(ir, block: block, gainDB: gainDB, normalize: normalize)
+        irLock.lock(); if irCache.count >= 3 { irCache.removeAll() }; irCache[key] = made; irLock.unlock()
+        return made
+    }
+
+    /// The same rack goes from chain to chain, so a moved slider does not cut off the reverb.
+    private func rack(_ s: EffectsSettings, own: PreparedIR?, rate: Double, channels: Int) -> EffectsRack {
+        effectsLock.lock(); defer { effectsLock.unlock() }
+        let r: EffectsRack
+        if let kept = effectsRack, kept.sampleRate == rate, kept.channels == channels { r = kept } else { r = EffectsRack(sampleRate: rate, channels: channels); effectsRack = r }
+        r.bypass = effectsBypassed
+        r.apply(s, ownReverb: own)
+        effectsInUse = true
+        return r
+    }
+
+    /// Lets the effects fade to the plain sound before the rack leaves the chain.
+    private func fadeEffectsOut(_ s: EffectsSettings) {
+        effectsLock.lock()
+        let fading = effectsInUse
+        if fading { effectsRack?.apply(s, ownReverb: nil); effectsInUse = false }
+        effectsLock.unlock()
+        if fading { usleep(80_000) }
+    }
+
     private func publishRT(_ s: RTSettings, renderer: Renderer, rate: Double, channels: Int, async: Bool) {
         let gen = rtGeneration.add(1, ordering: .sequentiallyConsistent).newValue
         let work = { [self] in
+            if async, !s.effects.anyLive { fadeEffectsOut(s.effects) }
             let (state, notes) = makeRTChain(s, rate: rate, channels: channels)
             guard rtGeneration.load(ordering: .sequentiallyConsistent) == gen else { return }     // superseded by a newer request
             renderer.chain.publish(state)
@@ -649,7 +697,7 @@ final class Player: @unchecked Sendable {
         var pendingFilterFlush = false                 // a new oversampling filter is being built; the buffered audio is replaced once it is ready
         var srcID = startID, tailID = startID
         var exhausted = false, endOfGroup = false, groupNext: UUID? = nil, prefilled = false
-        let startFrame = max(0, min(Self.frames(startSeconds, rate: fmt.sampleRate), max(0, Int(fmt.totalFrames) - 1)))
+        let startFrame = max(0, min(Self.frames(startSeconds / opened0.speed, rate: fmt.sampleRate), max(0, Int(fmt.totalFrames) - 1)))
         if startFrame > 0 { src?.seek(to: Int64(startFrame)) }
         var bounds = [Boundary(ringFrame: 0, entryID: startID, offset: startFrame, opened: opened0, info: fmt)]
         let chunk = 8192
@@ -813,8 +861,10 @@ final class Player: @unchecked Sendable {
             decidedFor = srcID
             guard let a = entry(srcID), let next = transitionTarget(after: srcID), next.id != srcID, !Self.isStreamURL(next.path), !PodcastPath.isPodcast(next.path), !PodcastPath.isPodcast(a.path) else { return }
             if ts.skipSameAlbum, let ka = albumKey(a.path), ka == albumKey(next.path) { return }
-            let ea = edges.cached(path: a.path), eb = edges.cached(path: next.path)
-            if ea == nil || eb == nil { edges.prefetch(paths: [a.path, next.path]) }      // ready for the next decision
+            // the measured edges are in the file's own time, so at another speed the plain fade is used
+            let asRecorded = cfg.rt.effects.speed.isNormal
+            let ea = asRecorded ? edges.cached(path: a.path) : nil, eb = asRecorded ? edges.cached(path: next.path) : nil
+            if asRecorded, ea == nil || eb == nil { edges.prefetch(paths: [a.path, next.path]) }      // ready for the next decision
             guard let o = try? openTrack(next, settings: cfg, rates: rates, clock: clock, loadRAMNow: false) else { return }
             let i = o.source.info
             guard i.sampleRate == fmt.sampleRate, i.channels == fmt.channels, !i.isDoP, !i.isLive, i.totalFrames > 0 else { return }
@@ -857,8 +907,8 @@ final class Player: @unchecked Sendable {
                 switch c {
                 case .togglePause: userPaused.toggle(); if prefilled && !refilling { ring.paused.store(userPaused, ordering: .relaxed) }
                 case .setPaused(let p): userPaused = p; if prefilled && !refilling { ring.paused.store(p, ordering: .relaxed) }
-                case .seekBy(let s): if !b.info.isLive { try seekHeard(to: pos + Self.frames(s, rate: b.info.sampleRate)) }
-                case .seekTo(let s): if !b.info.isLive { try seekHeard(to: Self.frames(s, rate: b.info.sampleRate)) }
+                case .seekBy(let s): if !b.info.isLive { try seekHeard(to: pos + Self.frames(s / b.opened.speed, rate: b.info.sampleRate)) }
+                case .seekTo(let s): if !b.info.isLive { try seekHeard(to: Self.frames(s / b.opened.speed, rate: b.info.sampleRate)) }
                 case .next: if let n = neighbour(of: b.entryID, 1) { return .continueAt(n.id, seconds: 0) }
                 case .previous:
                     if Double(pos) / b.info.sampleRate > 3 && !b.info.isLive { try seekHeard(to: 0) }
@@ -884,11 +934,12 @@ final class Player: @unchecked Sendable {
                         let probe = try openTrack(e, settings: cfg, rates: rates, clock: clock, loadRAMNow: false)
                         let pi = probe.source.info
                         if pi.sampleRate != fmt.sampleRate || pi.channels != fmt.channels || pi.isDoP != fmt.isDoP {
-                            return .continueAt(b.entryID, seconds: Double(pos) / fmt.sampleRate)
+                            return .continueAt(b.entryID, seconds: Double(pos) / fmt.sampleRate * b.opened.speed)
                         }
                         src = probe.source; srcID = b.entryID           // reuse the freshly built chain
-                        try seekHeard(to: pos)
-                        bounds[bounds.count - 1].opened = probe
+                        let target = probe.speed == b.opened.speed ? pos : Int(Double(pos) * b.opened.speed / probe.speed)
+                        bounds[0].opened = probe; bounds[0].info = pi         // the seek takes the song's new length from here
+                        try seekHeard(to: target)
                         pendingFilterFlush = false          // the rebuilt chain was made with the new filter
                     }
                 }
@@ -919,7 +970,7 @@ final class Player: @unchecked Sendable {
                 seenUpscaler = upGen
                 let (b, pos) = heard()
                 if !b.opened.neural, upscaler.wouldInsert(for: b.opened.raw, deckRate: cfg.deckRate) {
-                    return .continueAt(b.entryID, seconds: b.info.isLive ? 0 : Double(pos) / fmt.sampleRate)
+                    return .continueAt(b.entryID, seconds: b.info.isLive ? 0 : Double(pos) / fmt.sampleRate * b.opened.speed)
                 }
             }
 
@@ -1054,7 +1105,7 @@ final class Player: @unchecked Sendable {
                     $0.info = b.info; $0.sourceInfo = b.opened.raw; $0.pipeline = b.opened.stages + (b.mix.map { [$0.note] } ?? [])
                     $0.mixingInto = b.mix?.intoID
                     $0.mixProgress = b.mix.map { max(0, min(1, Double(ring.totalConsumed - $0.startRing) / Double(max(1, $0.frames)))) }
-                    $0.position = Double(pos) / b.info.sampleRate; $0.duration = b.info.duration
+                    $0.position = Double(pos) / b.info.sampleRate * b.opened.speed; $0.duration = b.info.duration * b.opened.speed; $0.speed = b.opened.speed
                     $0.bufferedSeconds = Double(ring.availableToRead) / fmt.sampleRate
                     $0.underruns = underruns.n.load(ordering: .relaxed)
                     $0.transparentStream = b.info.transparent && b.mix == nil && !renderer.useDSP.load(ordering: .relaxed) && $0.rtStages.isEmpty
