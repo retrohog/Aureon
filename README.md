@@ -5,7 +5,7 @@
 <br/><br/>
 
 <a href="https://github.com/retrohog/Aureon/releases/latest"><img src="assets/readme/btn-download.svg" alt="Download for Mac" height="48" /></a>&nbsp;
-<a href="Docs/releases/1.1.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.1" height="48" /></a>&nbsp;
+<a href="Docs/releases/1.2.0.md"><img src="assets/readme/btn-new.svg" alt="What's new in 1.2" height="48" /></a>&nbsp;
 <a href="https://buymeacoffee.com/retrohog0327"><img src="assets/readme/btn-coffee.svg" alt="Buy me a coffee" height="48" /></a>
 
 <br/><br/>
@@ -23,22 +23,22 @@ switch them on; when they are off they are out of the path, not set to neutral.
 
 <a name="whats-new"></a>
 
-## New in 1.1
+## New in 1.2
 
-- **Full screen player** with six looks
-- **Playlist import from links** that downloads the missing songs from Soulseek
-- **Sing with backup** in karaoke: the artist takes over when you stop singing
-- **Undo** for Clear Queue
-- **Double-click the top bar** to fill the screen
-- Fixes to playback, the library, Soulseek and the window
+<img src="assets/release-1.2/effects.webp" alt="Effects: Reverb, Bass boost, Tube, Tape, Vinyl, Lo-fi, Old radio, Echo, Chorus, 8D, Wide stereo, Night mode, Speed and pitch" width="100%" />
 
-[Everything in 1.1](Docs/releases/1.1.0.md). Earlier: [1.0](Docs/releases/1.0.0.md).
+- **Effects:** 13 of them, with presets and setups for a single album
+- **Speed and pitch,** together or separately
+- **My gear:** open EQ files and save an EQ into 62 USB DAC models
+- Fixes to playing through several speakers
+
+[Everything in 1.2](Docs/releases/1.2.0.md). Earlier: [1.1](Docs/releases/1.1.0.md), [1.0](Docs/releases/1.0.0.md).
 
 <a name="install"></a>
 
 ## Install
 
-1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest): **Aureon-1.1.0.dmg** for Apple Silicon, **Aureon-1.1.0-universal.dmg** for Intel Macs.
+1. Download from the [latest release](https://github.com/retrohog/Aureon/releases/latest): **Aureon-1.2.0.dmg** for Apple Silicon, **Aureon-1.2.0-universal.dmg** for Intel Macs.
 2. Drag **Aureon** to **Applications**. The first time, double-click it and close the warning. On macOS 15 (Sequoia) or later, open **System Settings > Privacy & Security**, scroll down, press **Open Anyway** beside the message about Aureon, and confirm. On macOS 13 and 14, right-click it and choose **Open** instead. The app is not notarised yet.
 3. Allow access to your music folders when macOS asks.
 
@@ -72,6 +72,8 @@ switch them on; when they are off they are out of the path, not set to neutral.
 <table>
 <tr><td width="25%" valign="top"><b>Upsampling</b></td><td>A native polyphase sinc resampler for any rational ratio, with four oversampling filters (linear phase, minimum phase, apodizing, brickwall) that change live.</td></tr>
 <tr><td width="25%" valign="top"><b>PCM → DSD</b></td><td>Turns any music into DSD64–DSD512 for a DoP DAC: your filter, half-band interpolation, then a 5th or 7th-order noise-shaping modulator. Off by default. <a href="Docs/DSD-OUTPUT.md">Details</a></td></tr>
+<tr><td width="25%" valign="top"><b>Effects</b></td><td>Reverb (six spaces or your own impulse response), bass boost, tube, tape, vinyl, lo-fi, old radio, echo, chorus, 8D, stereo width, night mode, speed and pitch. Drag to reorder, save presets, keep a setup for one album. Out of the path when off</td></tr>
+<tr><td width="25%" valign="top"><b>My gear</b></td><td>Opens EQ files and saves an EQ into 62 USB DAC models from FiiO, Moondrop, KT Micro, Fosi and WalkPlay-based brands. Not yet confirmed on real devices</td></tr>
 <tr><td width="25%" valign="top"><b>EQ and correction</b></td><td>10-band parametric EQ, AutoEQ headphone profiles, BS2B crossfeed, partitioned-FFT room correction from REW impulse responses, Audio Unit plug-ins.</td></tr>
 <tr><td width="25%" valign="top"><b>Dither</b></td><td>TPDF and noise-shaped dither for the last bits.</td></tr>
 <tr><td width="25%" valign="top"><b>EQ comparison</b></td><td>Two EQs side by side while the music plays, matched in loudness by estimate, with a blind test.</td></tr>
@@ -249,8 +251,8 @@ takes no locks and sends no Swift or Objective-C messages. See [Docs/ARCHITECTUR
 <br/>
 
 <table>
-<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>1.1.0 (arm64 build)</td></tr>
-<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>1.1.0 (universal build). Not yet tested on Intel hardware</td></tr>
+<tr><td width="25%" valign="top"><b>Apple Silicon Mac</b>, macOS 13 or later</td><td>1.2.0 (arm64 build)</td></tr>
+<tr><td width="25%" valign="top"><b>Intel Mac</b>, macOS 13 or later</td><td>1.2.0 (universal build). Not yet tested on Intel hardware</td></tr>
 <tr><td width="25%" valign="top"><b>Windows</b></td><td>In progress: a native Windows 11 app. No date yet</td></tr>
 </table>
 
