@@ -37,6 +37,8 @@ struct TrackDTO: Codable, Identifiable, Hashable {
     // optional so remote peers and libraries from older versions still decode
     var fileSize: Int64? = nil
     var liked: Bool? = nil
+    /// When it was liked; filled in for the Liked Songs page only.
+    var likedAt: Double? = nil
     var playCount: Int? = nil
     var lastPlayedAt: Double? = nil
     // EBU R128 figures, filled in by the loudness analysis

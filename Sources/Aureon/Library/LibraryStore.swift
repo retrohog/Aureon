@@ -685,12 +685,12 @@ extension LibraryStore {
         }
     }
 
-    /// Marks tracks (by file path) as liked or not. Returns how many changed.
+    /// Marks tracks (by file path) as liked or not. Returns how many changed. `at` puts a like back with the time it had.
     @discardableResult
-    func setLiked(paths: [String], liked: Bool) -> Int {
+    func setLiked(paths: [String], liked: Bool, at: Double? = nil) -> Int {
         ctx.performAndWait {
             var n = 0
-            let now = Date().timeIntervalSince1970
+            let now = at ?? Date().timeIntervalSince1970
             for t in fetch("Track", NSPredicate(format: "path IN %@", paths)) {
                 let was = (t.value(forKey: "liked") as? NSNumber)?.boolValue == true
                 guard was != liked else { continue }
@@ -717,7 +717,7 @@ extension LibraryStore {
                 str(l, "path").flatMap(outside).map { (at: dbl(l, "likedAt"), track: $0) }
             }
             if !others.isEmpty { rows = (rows + others).sorted { $0.at > $1.at } }
-            return rows.map(\.track)
+            return rows.map { r in var t = r.track; t.likedAt = r.at > 0 ? r.at : nil; return t }
         }
     }
 

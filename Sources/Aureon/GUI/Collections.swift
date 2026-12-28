@@ -42,6 +42,13 @@ final class CollectionsModel: ObservableObject {
         Task.detached(priority: .userInitiated) { store.setLiked(paths: [path], liked: now); await MainActor.run { self.refresh() } }
     }
 
+    /// Puts a like back where it was in the list.
+    func restoreLike(_ t: TrackDTO) {
+        guard let store else { return }
+        withAnimation(Motion.glide) { _ = liked.insert(t.path) }
+        Task.detached(priority: .userInitiated) { store.setLiked(paths: [t.path], liked: true, at: t.likedAt); await MainActor.run { self.refresh() } }
+    }
+
     func setLiked(_ tracks: [TrackDTO], _ on: Bool) { store?.setLiked(paths: tracks.map(\.path), liked: on); refresh() }
 
     @discardableResult
@@ -163,30 +170,6 @@ struct TrackMenu: View {
 }
 
 // MARK: - Pages
-
-struct LikedPage: View {
-    @EnvironmentObject var m: PlayerModel
-    @EnvironmentObject var c: CollectionsModel
-
-    var body: some View {
-        PageScaffold(title: "Liked Songs", subtitle: "\(c.likedTracks.count) songs", trailing: {
-            if !c.likedTracks.isEmpty { actions }
-        }) {
-            if c.likedTracks.isEmpty {
-                EmptyExplainer(icon: "heart", title: "No liked songs yet",
-                               text: "Tap the heart next to any song, in the player or in a list, and it appears here. Liked songs are also favoured by Balanced Shuffle.")
-            } else { SongList(tracks: c.likedTracks) }
-        }
-        .onAppear { c.refresh() }
-    }
-
-    private var actions: some View {
-        HStack(spacing: 8) {
-            RuleButton(title: "Play", symbol: "play.fill", filled: true) { m.play(tracks: c.likedTracks, at: 0) }
-            RuleButton(title: "Shuffle", symbol: "shuffle") { m.play(tracks: c.likedTracks.shuffled(), at: 0) }
-        }
-    }
-}
 
 struct PlaylistsPage: View {
     @EnvironmentObject var m: PlayerModel

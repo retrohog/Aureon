@@ -114,7 +114,7 @@ func extraTests() -> [(String, TestFn)] {
     let deckT = DJDeckTests()
     t += [("dj.hotcuesLoops", deckT.hotCuesAndLoops)]
     let coll = CollectionTests()
-    t += [("lib.featuring", coll.featuringIsSplit), ("lib.composerSplit", coll.composersAreSplitCleanly), ("lib.guests", coll.guestsLiveUnderTheirHostArtist), ("lib.tidy", coll.existingLibrariesAreTidied), ("lib.collab", coll.collaborationsFoldIntoTheKnownArtist), ("lib.playlists", coll.likesAndPlaylists)]
+    t += [("lib.featuring", coll.featuringIsSplit), ("liked.undo", coll.aLikeComesBackWithItsTime), ("liked.index", coll.likedIndexGroupsAndSizes), ("liked.page", { MainActor.assumeIsolated { coll.theLikedPageDraws() } }), ("lib.composerSplit", coll.composersAreSplitCleanly), ("lib.guests", coll.guestsLiveUnderTheirHostArtist), ("lib.tidy", coll.existingLibrariesAreTidied), ("lib.collab", coll.collaborationsFoldIntoTheKnownArtist), ("lib.playlists", coll.likesAndPlaylists)]
     let dup = DuplicateTests()
     t += [("dup.titles", dup.titlesNormalise), ("dup.songs", dup.songDuplicates), ("dup.albums", dup.albumDuplicates), ("dup.remove", dup.removalFromTheLibrary)]
     let rep = RepeatTests()

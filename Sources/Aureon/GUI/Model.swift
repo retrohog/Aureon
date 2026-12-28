@@ -43,6 +43,8 @@ struct Notice: Equatable {
     var failed = 0
     /// Set when Undo is to put an effects setup back.
     var effects: EffectsModel.Undo? = nil
+    /// Set when Undo is to like a song again.
+    var unliked: TrackDTO? = nil
 
     /// Failures that arrive while the last message still shows are counted together.
     static func failure(_ new: [(name: String, reason: String)], after old: Notice?) -> Notice {
@@ -1266,6 +1268,18 @@ final class PlayerModel: ObservableObject {
     func undoEffects(_ u: EffectsModel.Undo) {
         dismissNotice()
         putEffects(effects.restore(u))
+    }
+
+    /// Takes a song out of Liked Songs, which can be taken back for a few seconds.
+    func unlike(_ t: TrackDTO) {
+        guard collections.isLiked(t.path) else { return }
+        collections.toggleLike(path: t.path)
+        show(Notice(title: "Removed from Liked Songs", detail: t.title, undo: true, unliked: t), for: 8)
+    }
+
+    func undoUnlike(_ t: TrackDTO) {
+        dismissNotice()
+        collections.restoreLike(t)
     }
 
     // MARK: queue sync, now playing
