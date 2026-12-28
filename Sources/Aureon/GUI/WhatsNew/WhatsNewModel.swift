@@ -21,6 +21,11 @@ final class WhatsNewModel: ObservableObject {
             WhatsNewItem(symbol: "quote.bubble", name: "Lyrics", line: "Big on the full screen, in the size you choose."),
             WhatsNewItem(symbol: "list.bullet", name: "Queue", line: "Songs you add stay when you play something else."),
         ],
+        "1.2": [
+            WhatsNewItem(symbol: "waveform.path.badge.plus", name: "Effects", line: "Reverb, echo, 8D, slowed or sped up. Keep a setup for one album."),
+            WhatsNewItem(symbol: "headphones", name: "My gear", line: "Open EQ files and save an EQ into supported USB DACs."),
+            WhatsNewItem(symbol: "hifispeaker.2", name: "Several speakers", line: "One volume moves them all together."),
+        ],
     ]
 
     nonisolated static var running: String? { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String }
