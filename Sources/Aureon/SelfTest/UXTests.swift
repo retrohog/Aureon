@@ -64,7 +64,7 @@ struct UXTests {
         expect(reachable.count == Tab.allCases.count, "hiding everything leaves each page listed under Hidden pages")
         // saved by a version that had fewer pages: new pages still appear
         var old = SidebarLayout(); old.order = [Tab.dsp.rawValue]
-        expect(old.ordered(in: .sound) == [.dsp, .rooms, .audio] && old.visible(in: .tools) == [.rip, .convert, .cloud, .abx, .lab], "pages missing from a saved order keep their place after the listed ones")
+        expect(old.ordered(in: .sound) == [.dsp, .rooms, .audio, .effects, .gear] && old.visible(in: .tools) == [.rip, .convert, .cloud, .abx, .lab], "pages missing from a saved order keep their place after the listed ones")
     }
 
 
